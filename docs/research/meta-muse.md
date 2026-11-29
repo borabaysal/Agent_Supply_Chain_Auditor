@@ -146,6 +146,26 @@ Access).
 `~/Library/Application Support/AddressBook` (2 files). These may be macOS's own background activity; the updated
 script lists them (section 5c) to check.
 
+**Second run (same VM, 29 Nov 02:35, Terminal given Full Disk Access but not yet relaunched):**
+- **Token store still empty** (only `transaction.lock`). The preferences say why tokens wouldn't land there:
+  `tokenstorage_migrated_to_keychain` is set, so tokens go to the **Keychain**. With the `keychain-access-groups`
+  entitlement that's the data-protection keychain, which `security dump-keychain` can't list. That is the safer design.
+- **Preferences file key names** (values not read; sizes are JSON lengths): `endo_has_authenticated` (length 4, i.e.
+  `true`: the email sign-in step completed before the age check), **`endo_native_auth_datr`** (26 chars: the name of
+  Meta's `datr` browser/device identifier), **`kFBQPLLoggingPolicyLastKnownOwnerFbID`** (an account id for logging),
+  `node_id`, several session ids (`endo_analytics_session_id`, `endo_app_run_session_id`, `kFBPreviousAppSessionID`),
+  and **previous-run context**: timestamps for display sleep/wake and screen changes, window count, app active,
+  `agent_activity`. Sparkle `SUAutomaticallyUpdate` is on. The file is 1.2 MB; the large part isn't in these keys and
+  wasn't characterised.
+- **`~/Library/Caches/ConversationCache/`** (`.user_id` 16 B, `.cache_version`), created 02:07, the same minute as
+  Muse's own `Cache.db`; not namespaced to `com.meta.endo`. Most likely Muse's "conversation cache" (the string is in
+  its binary), not confirmed. Mode 0644 under the 0700 `~/Library/Caches`.
+- The System Settings > Full Disk Access list shows **Muse.app** (switched off): it asked for Full Disk Access.
+- AddressBook, Photos and CloudKit writes in the window are not attributed to Muse (no Contacts/Photos permission
+  record was read; the user TCC database needs Terminal to be relaunched after it gets Full Disk Access).
+- Still absent: screen recordings, Chrome native-messaging manifest (extension not installed), Muse login items,
+  listening ports.
+
 **Tooling note:** the first run's masking hid some path fragments, and steps 5 and 10 needed `python3`/`strings`
 (developer tools). The script now uses only built-in tools (`osascript` JavaScript, `grep -a`) and masks only
 slash-free token-like strings.

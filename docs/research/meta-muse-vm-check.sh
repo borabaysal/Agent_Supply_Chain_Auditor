@@ -64,9 +64,9 @@ file "$L/Application Support/com.meta.prototypes.endo.tokens"* 2>&1
 
 section "5. token store shape (file names, sizes, modes; JSON key names + value lengths only)"
 find "$L/Application Support/com.meta.prototypes.endo.tokens"* -type f -exec stat -f '%Sp %z %N' {} \; 2>&1
-for f in $(find "$L/Application Support/com.meta.prototypes.endo.tokens"* -type f 2>/dev/null); do
+find "$L/Application Support/com.meta.prototypes.endo.tokens"* -type f -size +0 2>/dev/null | while IFS= read -r f; do
 osascript -l JavaScript -e 'function run(a){ObjC.import("Foundation");var d=$.NSData.dataWithContentsOfFile(a[0]);
- if(!d||d.length==0)return a[0]+": empty";var j=$.NSJSONSerialization.JSONObjectWithDataOptionsError(d,0,null);
+ if(!d||d.isNil()||d.length==0)return a[0]+": empty";var j=$.NSJSONSerialization.JSONObjectWithDataOptionsError(d,0,null);
  if(!j||j.isNil())return a[0]+": not JSON ("+d.length+" bytes)";var o=ObjC.deepUnwrap(j),r=[];
  for(var k in o){r.push(k+":"+(typeof o[k])+":"+JSON.stringify(o[k]).length)}return a[0]+": "+r.join(", ")}' "$f" 2>&1
 done
@@ -102,7 +102,7 @@ find "$L/Caches/ConversationCache" "$L/Application Support/AddressBook" -newer /
 section "6. native messaging manifest (binary path + allowed extension origins)"
 cat "$L/Application Support/Google/Chrome/NativeMessagingHosts/com.meta.muse.endo.json" 2>&1
 
-section "7. keychain item NAMES (no secrets)"
+section "7. keychain item NAMES (no secrets; login keychain only - the data-protection keychain apps with keychain-access-groups use isn't listable from Terminal)"
 security dump-keychain "$L/Keychains/login.keychain-db" 2>/dev/null \
   | grep -E '"(svce|labl)"<blob>=' | grep -i -E 'meta|muse|endo|hatch|chromium|facebook' | sort -u
 
