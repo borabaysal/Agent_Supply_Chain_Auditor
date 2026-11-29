@@ -14,7 +14,7 @@ SHARE="/Volumes/My Shared Files"
 L="$HOME/Library"
 
 mask() { sed -E -e "s#$HOME#~#g" -e 's/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/<email>/g' \
-               -e 's/[A-Za-z0-9_+\/=-]{40,}/<x>/g'; }
+               -e 's/[A-Za-z0-9_+=-]{40,}/<x>/g' -e 's/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9._-]+/<jwt>/g'; }
 section() { echo; echo "===== $*"; }
 
 if [ "$MODE" = "before" ]; then
@@ -62,8 +62,16 @@ for p in "Application Support/com.meta.prototypes.endo.tokens" "Application Supp
 done
 file "$L/Application Support/com.meta.prototypes.endo.tokens"* 2>&1
 
-section "5. token store shape (key names + value lengths only)"
-python3 - <<'EOF' 2>&1
+section "5. token store shape (file names, sizes, modes; JSON key names + value lengths only)"
+find "$L/Application Support/com.meta.prototypes.endo.tokens"* -type f -exec stat -f '%Sp %z %N' {} \; 2>&1
+for f in $(find "$L/Application Support/com.meta.prototypes.endo.tokens"* -type f 2>/dev/null); do
+osascript -l JavaScript -e 'function run(a){ObjC.import("Foundation");var d=$.NSData.dataWithContentsOfFile(a[0]);
+ if(!d||d.length==0)return a[0]+": empty";var j=$.NSJSONSerialization.JSONObjectWithDataOptionsError(d,0,null);
+ if(!j||j.isNil())return a[0]+": not JSON ("+d.length+" bytes)";var o=ObjC.deepUnwrap(j),r=[];
+ for(var k in o){r.push(k+":"+(typeof o[k])+":"+JSON.stringify(o[k]).length)}return a[0]+": "+r.join(", ")}' "$f" 2>&1
+done
+: <<'UNUSED_PY'
+
 import glob, json, os
 for p in glob.glob(os.path.expanduser("~/Library/Application Support/com.meta.prototypes.endo.tokens*")):
     items = [p] if os.path.isfile(p) else [os.path.join(r, f) for r, _, fs in os.walk(p) for f in fs]
@@ -79,7 +87,17 @@ for p in glob.glob(os.path.expanduser("~/Library/Application Support/com.meta.pr
         except Exception:
             print("   not JSON; printable ratio:", round(sum(32 <= b < 127 for b in raw) / max(1, len(raw)), 2),
                   "; starts with bplist:", raw[:6] == b"bplist")
-EOF
+UNUSED_PY
+
+section "5b. preferences plist: top-level key names + value sizes (no values)"
+osascript -l JavaScript -e 'function run(a){ObjC.import("Foundation");var d=$.NSDictionary.dictionaryWithContentsOfFile(a[0]);
+ if(!d||d.isNil())return "unreadable";var o=ObjC.deepUnwrap(d),r=[];for(var k in o){var n;try{n=JSON.stringify(o[k]).length}catch(e){n="?"}
+ r.push([n,k])}r.sort(function(x,y){return (y[0]|0)-(x[0]|0)});return r.slice(0,60).map(function(x){return x[0]+"  "+x[1]}).join("\n")}' \
+ "$L/Preferences/com.meta.endo.plist" 2>&1
+
+section "5c. other folders the app touched (names, sizes, modes only)"
+ls -la@ "$L/Caches/ConversationCache" "$L/Application Support/AddressBook" 2>&1 | head -30
+find "$L/Caches/ConversationCache" "$L/Application Support/AddressBook" -newer /tmp/muse-start -exec stat -f '%Sp %z %N' {} \; 2>/dev/null | head -20
 
 section "6. native messaging manifest (binary path + allowed extension origins)"
 cat "$L/Application Support/Google/Chrome/NativeMessagingHosts/com.meta.muse.endo.json" 2>&1
@@ -93,7 +111,7 @@ sudo sfltool dumpbtm 2>/dev/null | grep -i -B3 -A10 -E 'meta|muse|endo' | grep -
 ls -la "$L/LaunchAgents" /Library/LaunchAgents /Library/LaunchDaemons 2>/dev/null > /tmp/muse-launch-after.txt
 diff /tmp/muse-launch-before.txt /tmp/muse-launch-after.txt 2>&1
 
-section "9. privacy (TCC) grants - needs Full Disk Access for Terminal"
+section "9. privacy (TCC) grants - user database needs Full Disk Access for Terminal (auth_value 0=denied, 2=allowed)"
 sqlite3 "$L/Application Support/com.apple.TCC/TCC.db" \
   "select service, client, auth_value from access where client like '%meta%' or client like '%endo%';" 2>&1
 sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
@@ -102,8 +120,8 @@ sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
 section "10. Chrome extension storage (file names, sizes, key NAMES, token-shaped count)"
 EXT="$L/Application Support/Google/Chrome/Default/Local Extension Settings/jnakhhjmpmoohbjgfccbccfoifnmbdjd"
 ls -la "$EXT" 2>&1
-cat "$EXT"/*.log "$EXT"/*.ldb 2>/dev/null | strings | grep -oE 'muse\.[A-Za-z.]+|hatch\.[A-Za-z.-]+' | sort -u
-echo "JWT-shaped values: $(cat "$EXT"/*.log "$EXT"/*.ldb 2>/dev/null | strings | grep -c -E 'eyJ[A-Za-z0-9_-]{20,}')"
+cat "$EXT"/*.log "$EXT"/*.ldb 2>/dev/null | LC_ALL=C grep -a -o -E 'muse\.[A-Za-z.]+|hatch\.[A-Za-z.-]+' | sort -u
+echo "JWT-shaped values: $(cat "$EXT"/*.log "$EXT"/*.ldb 2>/dev/null | LC_ALL=C grep -a -o -E 'eyJ[A-Za-z0-9_-]{20,}' | wc -l)"
 ls -la "$L/Application Support/Google/Chrome/Default/Extensions/jnakhhjmpmoohbjgfccbccfoifnmbdjd" 2>&1
 
 section "10b. built-in browser profile (folders only)"

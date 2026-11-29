@@ -1,6 +1,8 @@
 # Meta Muse: what it can leave on a Mac (research, step 1)
 
-Status: **static findings only, not yet observed on a real install.** Everything below was read from the
+Status: **static findings + one observed run before sign-in** (section 3a). The signed-in state is not observed
+yet: in the UK, sign-in stops at an age check (ID photos, a credit card, or linking Instagram/Facebook), which a
+throwaway test account can't pass without tying it to a real person. Everything below was read from the
 public downloads without installing or running them. Paths named here are paths the code *refers to*; whether and
 when they're written, and with what permissions, must be confirmed on a throwaway macOS VM (plan at the end). No
 asca checks are proposed until then.
@@ -106,6 +108,47 @@ What that means:
   `Local Extension Settings/jnakhhjmpmoohbjgfccbccfoifnmbdjd` (LevelDB). Its session key pair is generated as a
   **non-extractable** X25519 WebCrypto key, which is good practice. Whether any auth token sits in that storage needs
   the VM.
+
+## 3a. Observed before sign-in (macOS 27.2.1 VM on Apple silicon, Muse 14.1 build 1124369063, 29 Nov 2026)
+
+Install, first launch and onboarding up to the age check. Output of `meta-muse-vm-check.sh` (paths, modes, sizes only).
+
+**Signature (confirmed):** Developer ID Application: Meta Platforms, Inc. (V9WTTPBFK9), notarized, hardened runtime.
+Entitlements: `com.apple.security.automation.apple-events`, `device.audio-input`, `device.camera`,
+`keychain-access-groups`. **No `com.apple.security.app-sandbox`: the app is not sandboxed.**
+
+**Written before any sign-in:**
+
+| Location | What | Mode |
+|---|---|---|
+| `~/Library/Application Support/com.meta.endo/analytics/FFLogger.sql` (+ 2.3 MB `-wal`) | analytics event database, already 2.3 MB of queued events before sign-in | 0644 |
+| `~/Library/Application Support/com.meta.endo/AuthRollout/.../native-auth-user-v1.json` (194 B) and `~/Library/Caches/com.meta.endo/AuthRollout/.../device-v1.json` (2.2 KB) | auth rollout / device state | 0644 |
+| `~/Library/Application Support/com.meta.endo/MobileConfigRuntime/`, mobile-config tables and `*.ratelimiter` files | remote feature configuration | 0644 |
+| `~/Library/Application Support/Hatch/node-id.txt` (36 B, a UUID-sized device id) and `AvatarCache/` | device identifier | 0644 |
+| `~/Library/Application Support/com.meta.prototypes.endo.tokens/` | token store: **folder 0700, only an empty `transaction.lock` before sign-in** | 0700 / 0600 |
+| `~/Library/Preferences/com.meta.endo.plist` | **1.2 MB** preferences file before sign-in (contents not yet characterised) | 0600 |
+| `~/Library/WebKit/com.meta.endo/WebsiteData/` (LocalStorage, IndexedDB, MediaKeys, ...) and `~/Library/HTTPStorages/com.meta.endo/httpstorages.sqlite` | embedded web views and their cookie store | dirs 0755, salts 0600, `httpstorages.sqlite` 0644 |
+| `~/Library/Caches/com.meta.endo/` (Cache.db, Crashpad, empty `DebugLogs/` 0700, MobileConfig) | caches and crash reporter | mostly 0644 |
+
+Note on the 0644 files: they sit under `~/Library`, which macOS creates 0700, so other local users can't reach them
+unless the home folder permissions were loosened. (asca already judges reachability this way for transcripts.)
+
+**Not present yet:** `PrivateScreenRecordings/`, the Chrome native-messaging manifest `com.meta.muse.endo.json`
+(the extension wasn't paired), keychain items with Meta/Muse names, any login item or LaunchAgent from Muse (the only
+new LaunchAgents were Chrome's own updater), listening TCP ports.
+
+**Privacy database (system TCC.db):** entries for `com.meta.endo` exist for **Full Disk Access
+(`kTCCServiceSystemPolicyAllFiles`) and Accessibility**, both with `auth_value 0` (not granted). So onboarding asks for
+both before sign-in, and they were declined/left off. The user TCC database wasn't readable (Terminal lacked Full Disk
+Access).
+
+**Other activity in the same window, not attributed yet:** writes under `~/Library/Caches/ConversationCache` (2 files) and
+`~/Library/Application Support/AddressBook` (2 files). These may be macOS's own background activity; the updated
+script lists them (section 5c) to check.
+
+**Tooling note:** the first run's masking hid some path fragments, and steps 5 and 10 needed `python3`/`strings`
+(developer tools). The script now uses only built-in tools (`osascript` JavaScript, `grep -a`) and masks only
+slash-free token-like strings.
 
 ## 3. Questions only a real install can answer
 
