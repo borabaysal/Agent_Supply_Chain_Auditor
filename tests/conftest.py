@@ -117,6 +117,7 @@ def _no_host_browsers_or_apps(monkeypatch):
     """Browser profiles come from LOCALAPPDATA on Windows and host manifests from /Library, /etc; agent apps from
     /Applications. Tests see only what they plant in their own home unless they pass env/system/app_dirs."""
     real = browserext.audit
+    monkeypatch.setattr(browserext, "SYSTEM_NM_DIRS", [])       # macOS runners have Google's hosts in /Library
 
     def isolated(home, stats, *, env=None, system=False):
         if pathlib.Path(home).resolve() == REAL_HOME:
