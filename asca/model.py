@@ -62,6 +62,7 @@ class Report:
     fail_on: Severity = Severity.HIGH
     generated_at: str = ""
     version: str = ""
+    discovery: list = field(default_factory=list)      # agents found on the host (asca.discovery)
 
     def active(self) -> list[Finding]:
         return [f for f in self.findings if not f.suppressed]

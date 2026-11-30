@@ -204,7 +204,8 @@ def run(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     fsutil.HOME_ONLY = bool(args.home_only)
     if args.home_only:                        # host-wide checks have nothing to read inside a home folder
-        args.no_docker_daemon = args.no_tcc = args.no_agent_versions = True
+        # (agent versions stay on: with HOME_ONLY, agentvers only reads installs inside the home folder)
+        args.no_docker_daemon = args.no_tcc = True
     env_or_none = {} if args.home_only else None
     mcpvers.LAUNCHES.clear()                  # pinned MCP launches seen in this run (online lookup)
     try:
@@ -420,8 +421,15 @@ def run(argv: list[str] | None = None) -> int:
             print(f"asca: cannot read baseline: {exc}", file=sys.stderr)
             return 2
 
+    # Every run lists the agents on this host and their versions, whatever checks were switched off.
+    from . import discovery
+    agents = discovery.collect(Path.home(), hermes_install=targets.get("hermes_install") or None,
+                               hermes_version=stats.get("hermes_version"))
+    discovery.annotate(agents, findings)
+    targets["host_audit"] = True
     rep = Report(targets=targets, findings=findings, stats=stats, fail_on=fail_on,
-                 generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), version=__version__)
+                 generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), version=__version__,
+                 discovery=agents)
 
     md_path = args.output.with_suffix(".md") if args.output.suffix != ".md" else args.output
     json_path = md_path.with_suffix(".json")
@@ -481,6 +489,10 @@ def _print_summary(rep: Report, md: Path, js: Path) -> None:
     c = rep.counts()
     print(f"asca {rep.version}: {'PASS' if rep.passed else 'FAIL'} (fail-on {rep.fail_on.name.lower()})")
     print("  " + "  ".join(f"{k}={v}" for k, v in c.items()))
+    if rep.targets.get("host_audit"):
+        from . import discovery
+        for line in discovery.text_lines(rep.discovery):
+            print(line)
     for f in rep.failing[:15]:
         print(f"  [{f.severity.name}] {f.title}\n      {f.location}")
     if len(rep.failing) > 15:

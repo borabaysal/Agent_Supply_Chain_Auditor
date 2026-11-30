@@ -31,6 +31,7 @@ import urllib.error
 from pathlib import Path
 
 from . import advisories as adv
+from . import fsutil
 from .model import Finding, Severity
 
 AGENTS: dict[str, dict] = {
@@ -160,6 +161,8 @@ def _npm_roots(home: Path, env: dict) -> list[Path]:
             roots.append(d / "node_modules")
         elif (d / "node").is_file():
             roots.append(d.parent / "lib" / "node_modules")
+    if fsutil.HOME_ONLY:          # --home-only (and `asca demo`): never list the machine's own global installs
+        roots = [r for r in roots if fsutil.inside(r, home)]
     seen, uniq = set(), []
     for r in roots:
         k = os.path.normcase(os.path.normpath(str(r)))
@@ -200,8 +203,8 @@ def _npmrc_prefixes(home: Path, env: dict) -> list[Path]:
 
 
 def _brew_dirs() -> list[Path]:
-    return [Path(p) for p in ("/opt/homebrew/Cellar", "/opt/homebrew/Caskroom", "/usr/local/Cellar", "/usr/local/Caskroom",
-                              "/home/linuxbrew/.linuxbrew/Cellar")]
+    return fsutil.system(*[Path(p) for p in ("/opt/homebrew/Cellar", "/opt/homebrew/Caskroom", "/usr/local/Cellar", "/usr/local/Caskroom",
+                              "/home/linuxbrew/.linuxbrew/Cellar")])
 
 
 def _pkg_version(p: Path) -> str | None:
@@ -258,7 +261,7 @@ def installed(home: Path | None = None, env: dict | None = None, brew_dirs: list
                                   key=lambda n: parse(n.split("_")[0]))
                     if vers:
                         add(agent, vers[-1].split("_")[0], d / vers[-1])
-    for apps in (app_dirs if app_dirs is not None else [Path("/Applications"), home / "Applications"]):
+    for apps in (app_dirs if app_dirs is not None else fsutil.system(Path("/Applications")) + [home / "Applications"]):
         plist = apps / "Claude.app" / "Contents" / "Info.plist"
         try:
             with plist.open("rb") as fh:

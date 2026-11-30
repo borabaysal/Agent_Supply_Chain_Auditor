@@ -74,7 +74,7 @@ Planted: a key-shaped string in a Claude Code transcript, an unpinned and an arc
 
 The website's interactive demo replays real output from this command: [`examples/demo-report.json`](examples/demo-report.json) (the planted setup, FAIL) and [`examples/demo-report-fixed.json`](examples/demo-report-fixed.json) (after every planted fix, PASS). They're regenerated with `python3 -m asca demo --write-reports examples` (Linux, Python 3.11+), and a test fails if they no longer match what asca reports.
 
-`--home-only` also works on its own: it reads only the home folder, `--repos` and paths given on the command line. That's useful for a mounted home or a CI job.
+`--home-only` also works on its own: it reads only the home folder, `--repos` and paths given on the command line. That's useful for a mounted home or a CI job. Agent versions are still checked, but only for installs inside the home folder (per-user npm prefixes, nvm, the native Claude installer, `~/Applications`).
 
 ## Usage
 
@@ -90,6 +90,21 @@ asca --session-budget-mb 4096          # read more history per run (default 1024
 asca --model-hash-budget-mb 20000      # verify more cached model weights per run (default 2048 MiB)
 asca --instructions-dir ~/shared       # also look for stray AGENTS.md/CLAUDE.md here
 ```
+
+### Agents on this host (every run)
+
+Every audit starts by listing the agents it found and their versions, read from files only, whatever checks you switched off. For example:
+
+```text
+asca 0.5.0: FAIL (fail-on high)
+  critical=0  high=2  medium=1  low=3  info=1  suppressed=0
+  agents on this host:
+    ✅ Hermes Agent 0.23.4 (agent): no known vulnerabilities
+    ⚠️ Claude Code 2.1.128 (CLI): 6 known vulnerabilities (worst: high)
+    ✅ Meta Muse 14.1 (1124369063) (desktop app): no known vulnerabilities
+```
+
+It covers Hermes Agent, Claude Code, Codex CLI, Gemini CLI, goose, OpenCode and Claude Desktop (every copy, e.g. two npm prefixes give two rows) and, on macOS, the ChatGPT, Codex and Meta Muse apps. The same table is the "Agents on this host" section of the Markdown report and the `agents` list in the JSON (`name`, `version`, `kind`, `where`, `known_vulnerabilities`, `worst`). The vulnerability count comes from the same run's version checks, so it's 0 when `--no-agent-versions` is set. A host with none says so. Telegram alerts carry it as one line (`🤖 Agents: Hermes Agent 0.23.4 ✅ · Claude Code 2.1.128 ⚠️ 6`). `asca demo` plants an outdated Claude Code in its fake home so the section has something to show; with `--home-only` (which the demo uses) only installs inside the home folder are listed.
 
 Exit codes: `0` PASS · `1` FAIL · `2` usage/config/alert-delivery error.
 
@@ -997,6 +1012,7 @@ asca reads the Chromium profiles (Chrome, Chrome Beta/Canary, Chromium, Edge, Br
 | `browser.nm-host-writable`: a host manifest or the program it starts, or a folder holding them, is writable by other users (not admin/wheel or your own private group) | high |
 | `browser.nm-host-missing`: the program a host names doesn't exist (an uninstalled app's leftover) | low |
 | `browser.nm-host-unknown-origins`: a host accepts extension ids that aren't installed in that browser (Muse's accepts three; two aren't in the Chrome Web Store) | low |
+| `browser.nm-host-orphan`: the host program is still there but the app it belongs to isn't installed any more. After Meta Muse was uninstalled its manifest and whole `ChromeBridge` folder stayed ([research, 3d](docs/research/meta-muse.md)). The owner comes from a table of hosts seen in research or from a `.app` path the host's launcher script names; with no Applications folder (Linux, Windows) nothing is called uninstalled | medium when it accepts extensions that aren't installed, else low |
 | `browser.nm-host`: one per host: the program it starts, script or binary, and which allowed extensions are installed | info |
 
 Nothing is run; host programs are only opened to tell a script from a binary. Not covered: Windows hosts
@@ -1187,7 +1203,10 @@ asca opens the privacy database (`TCC.db`, system and user) with sqlite in read-
 | `host.tcc-full-disk`: Full Disk Access for a terminal (Terminal, iTerm2, Warp, Ghostty …), an IDE (VS Code, Cursor, Windsurf, Zed, JetBrains …), an agent app (Claude Desktop, ChatGPT, Codex, Meta Muse, Hermes Desktop) or a raw `node`/`python`/`bun`/agent binary | high |
 | `host.tcc-app-control`: Accessibility, or Automation of Terminal / System Events / Finder / Mail / Messages, for one of those. An agent inside can click, type and approve its own prompts, or send mail and messages as you | medium |
 | `host.tcc-agent-full-control`: one of those holds Full Disk Access **and** Accessibility **and** Screen & System Audio Recording. One finding instead of the two above: it can read, see and do everything, and the app's own "read only"/"off" switches are then rules it keeps itself. Meta Muse's onboarding got all three in one 76-second visit to System Settings in our test | high |
+| `host.tcc-orphan-grant`: Full Disk Access, Accessibility or Screen Recording still granted to an app that's no longer installed, or to a binary path that no longer exists. Reported instead of the findings above | medium for terminals, IDEs and agent apps; low for other apps and paths |
 | `host.tcc-unreadable`: the database couldn't be read | low |
+
+**Orphan grants.** Deleting an app doesn't remove its privacy grants: macOS keys them to the bundle id and the developer's signing requirement, so a reinstall gets them back without asking, and System Settings keeps listing an app you think is gone. In our Meta Muse test all three grants were still on after the app and its Chrome extension were removed ([research, 3d](docs/research/meta-muse.md)). To decide an app is gone, asca reads the `Info.plist` of every app, extension and helper bundle under `/Applications`, `/System/Applications`, CoreServices, `/Library/Application Support` and your home's `Applications`, `Library/Application Support`, `Downloads` and `Desktop` (nested helpers count). Apple's own `com.apple.*` clients are skipped, MDM grants are left alone, and if the scan hits its folder cap no orphan is reported rather than guessed. The fix is in the finding: `tccutil reset All <bundle id>`, or remove the entry in System Settings.
 
 **TCC.db is itself protected:** only a process with Full Disk Access can read it. From a scheduled job you'll usually get the low "couldn't read" finding instead of a silent pass, with the place to check by hand. If asca *can* read it, whatever launched asca has Full Disk Access, and the report's stats say so. asca never asks for or changes a permission. Grants to other apps (backup tools and the like) aren't reported.
 

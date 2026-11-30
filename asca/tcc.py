@@ -13,7 +13,15 @@ MDM-pushed grants (``MDMOverrides.plist``), which aren't in TCC.db:
 | ``host.tcc-full-disk``: Full Disk Access for a terminal, IDE, agent app, or a raw ``node``/``python``/agent binary | high |
 | ``host.tcc-app-control``: Accessibility (control any app's UI) or Automation of Terminal / System Events / Mail / Messages for one of those | medium |
 | ``host.tcc-agent-full-control``: one of those holds Full Disk Access **and** Accessibility **and** Screen Recording (reported instead of the two above) | high |
+| ``host.tcc-orphan-grant``: Full Disk Access, Accessibility or Screen Recording still granted to an app that is no longer installed (or a binary path that no longer exists); reported instead of the findings above | medium for terminals, IDEs and agent apps; low for other apps |
 | ``host.tcc-unreadable``: the database can't be read | low, never a silent pass |
+
+**Orphan grants.** Deleting an app doesn't remove its grants: macOS keys them to the bundle id (plus the signing
+requirement), and a reinstall gets them back without asking. Seen with Meta Muse (docs/research/meta-muse.md, 3d):
+after the app and its extension were removed, all three grants were still on. asca reads every app bundle's
+``Info.plist`` under the Applications folders, CoreServices, ``/Library/Application Support`` and the home folder's
+usual app places (nested helpers and extensions included). Apple's own ``com.apple.*`` clients are skipped. If the
+scan can't finish (too many folders) no orphan is reported, so a missing app is never guessed.
 
 TCC.db is itself protected: only a process with Full Disk Access can read it. So "unreadable" is the
 normal result from a scheduled job, and if asca *can* read it, whatever launched asca has Full Disk
@@ -47,6 +55,14 @@ IDES = {"com.microsoft.VSCode": "VS Code", "com.microsoft.VSCodeInsiders": "VS C
         "com.vscodium": "VSCodium", "com.google.antigravity": "Antigravity", "com.trae.app": "Trae"}
 from .macapp import AGENT_APPS             # Claude Desktop, ChatGPT, Codex app, Meta Muse
 ENABLED = sys.platform == "darwin"     # tests switch this off so the host's real TCC.db is never read
+STRONG = {FDA: "Full Disk Access", ACCESSIBILITY: "Accessibility", SCREEN: "Screen Recording"}
+APP_ROOTS = [Path("/Applications"), Path("/System/Applications"), Path("/System/Library/CoreServices"),
+             Path("/Library/Application Support"), Path("/System/Cryptexes/App/System/Applications")]
+HOME_APP_ROOTS = ("Applications", "Library/Application Support", "Downloads", "Desktop")
+BUNDLE_SUFFIXES = (".app", ".appex", ".xpc", ".systemextension")
+SKIP_IN_BUNDLE = {"Resources", "_CodeSignature", "Headers", "Modules", "PrivateHeaders", "lib", "include", "share"}
+MAX_DIRS = 300_000
+MAX_DEPTH = 12
 RAW_BINARIES = ("node", "python", "python3", "bun", "deno", "claude", "codex", "gemini", "goose", "hermes", "uv", "npx")
 
 
@@ -94,6 +110,81 @@ def read_db(path: Path) -> tuple[list[dict] | None, str]:
     return None, last
 
 
+def installed_bundle_ids(roots: list[Path]) -> set[str] | None:
+    """CFBundleIdentifier of every app/extension bundle under ``roots`` (nested ones too), or None when the walk
+    hit its cap, so the caller reports nothing rather than calling an installed app missing."""
+    import os
+    ids: set[str] = set()
+    seen = 0
+    for root in roots:
+        try:
+            if not root.is_dir():
+                continue
+        except OSError:
+            continue
+        base = len(root.parts)
+        for dirpath, dirnames, _files in os.walk(root, onerror=lambda e: None):
+            seen += 1
+            if seen > MAX_DIRS:
+                return None
+            d = Path(dirpath)
+            if d.name.endswith(BUNDLE_SUFFIXES):
+                try:
+                    with (d / "Contents" / "Info.plist").open("rb") as fh:
+                        info = plistlib.load(fh)
+                    if isinstance(info, dict) and info.get("CFBundleIdentifier"):
+                        ids.add(str(info["CFBundleIdentifier"]))
+                except (OSError, plistlib.InvalidFileException, ValueError):
+                    pass
+            dirnames[:] = [x for x in dirnames if x not in SKIP_IN_BUNDLE and not x.endswith(".lproj")
+                           and not os.path.islink(os.path.join(dirpath, x)) and len(d.parts) - base < MAX_DEPTH]
+    return ids
+
+
+def default_app_roots(home: Path) -> list[Path]:
+    from . import fsutil
+    return fsutil.system(*APP_ROOTS) + [home / r for r in HOME_APP_ROOTS]
+
+
+def orphan_findings(grants: list[dict], installed: set[str]) -> tuple[list[Finding], set[str]]:
+    """One finding per client whose strong grants outlive the app; returns the findings and those clients."""
+    by_client: dict[tuple[str, int], dict[str, set[str]]] = {}
+    for g in grants:
+        if g["service"] not in STRONG or g.get("db") == "MDM profile":
+            continue
+        c, t = g["client"], g["client_type"]
+        if t == 1 or c.startswith("/"):
+            if Path(c).exists():
+                continue
+        elif c.startswith("com.apple.") or c in installed:
+            continue
+        by_client.setdefault((c, t), {}).setdefault(STRONG[g["service"]], set()).add(g["db"])
+    out = []
+    for (client, ctype), svcs in sorted(by_client.items()):
+        cls = classify(client, ctype)
+        name = cls[1] if cls else client
+        kind = cls[0] if cls else ("binary" if ctype == 1 or client.startswith("/") else "app")
+        what = ", ".join(sorted(svcs))
+        dbs = sorted({db for v in svcs.values() for db in v})
+        path_client = ctype == 1 or client.startswith("/")
+        out.append(Finding(
+            rule="host.tcc-orphan-grant", category="host",
+            severity=Severity.MEDIUM if cls and kind != "binary" else Severity.LOW,
+            title=f"{name} is no longer installed but still has {what}",
+            location=f"TCC {', '.join(dbs)}", subject=f"tcc:orphan:{client}",
+            detail=(f"{'The binary ' + client + ' no longer exists' if path_client else 'No app with bundle id ' + client + ' was found on this Mac'}"
+                    f", yet the privacy database still grants it {what}. Deleting an app doesn't remove its grants: "
+                    f"a reinstall (or a newer copy from the same developer) gets them back without asking, and "
+                    f"System Settings keeps listing an app you think is gone."
+                    + (" After Meta Muse was uninstalled, its Full Disk Access, Accessibility and Screen Recording "
+                       "stayed on exactly like this." if client == "com.meta.endo" else "")),
+            remediation=(f"`tccutil reset All {client}`, or remove it under System Settings → Privacy & Security → "
+                         f"{', '.join(sorted(svcs))} (select it, press −)." if not path_client else
+                         f"System Settings → Privacy & Security → {', '.join(sorted(svcs))}: remove the stale entry "
+                         f"for {client} (select it, press −).")))
+    return out, {c for c, _ in by_client}
+
+
 def read_mdm(path: Path) -> list[dict]:
     try:
         with path.open("rb") as fh:
@@ -112,7 +203,7 @@ def read_mdm(path: Path) -> list[dict]:
 
 
 def audit(stats: dict, *, home: Path | None = None, system_db: Path = SYSTEM_DB, mdm_plist: Path = MDM_PLIST,
-          force: bool = False) -> list[Finding]:
+          force: bool = False, app_roots: list[Path] | None = None) -> list[Finding]:
     if not ENABLED and not force:
         return []
     home = home or Path.home()
@@ -141,6 +232,17 @@ def audit(stats: dict, *, home: Path | None = None, system_db: Path = SYSTEM_DB,
             remediation="Check by hand: System Settings → Privacy & Security → Full Disk Access, and Accessibility. "
                         "Remove terminals, IDEs and agent apps you don't need there. (Granting Full Disk Access to "
                         "asca's runner just to read this would itself be the risk this check is about.)"))
+    # Orphans first: an uninstalled app's grants get one finding, not "can read your whole disk". Only on a real run
+    # (or when a test passes app_roots), never against the CI runner's own Applications folder.
+    if app_roots is not None or not force:
+        installed = installed_bundle_ids(app_roots if app_roots is not None else default_app_roots(home))
+        if installed is None:
+            stats["tcc_orphan_check"] = "skipped: too many folders to be sure an app is missing"
+        else:
+            found, gone = orphan_findings(grants, installed)
+            out += found
+            stats["tcc_orphan_grants"] = len(found)
+            grants = [g for g in grants if g["client"] not in gone]
     fda, control, screen, control_ax = {}, {}, {}, set()
     for g in grants:
         cls = classify(g["client"], g["client_type"])
