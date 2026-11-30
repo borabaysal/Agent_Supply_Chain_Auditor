@@ -10,7 +10,6 @@ import os
 import random
 import string
 import struct
-import sys
 from pathlib import Path
 
 import pytest
@@ -167,7 +166,10 @@ def test_windows_profiles_come_from_localappdata(tmp_path):
 def test_system_host_dirs_follow_the_system_switch(tmp_path, monkeypatch):
     sysdir = tmp_path / "etc-chrome"
     sysdir.mkdir()
-    (sysdir / "com.example.host.json").write_text(json.dumps({"name": "com.example.host", "path": sys.executable,
+    prog = sysdir / "host-bin"                       # a binary-looking program only this user can write
+    prog.write_bytes(b"\x7fELF" + b"\0" * 12)
+    prog.chmod(0o755)
+    (sysdir / "com.example.host.json").write_text(json.dumps({"name": "com.example.host", "path": str(prog),
                                                               "allowed_origins": []}))
     monkeypatch.setattr(browserext, "SYSTEM_NM_DIRS", [("Chrome", str(sysdir))])
     home = tmp_path / "home"
