@@ -25,12 +25,13 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Pinning** | Hermes Skills Hub installs with no upstream commit pin · skill taps that track a branch · plugins checked out on a moving branch · MCP servers launched with `npx`/`bunx`/`uvx`/`pipx` without an exact version · `docker run` images without `@sha256:` digest · `git+https://` installs without a commit SHA · skills that tell the agent to `curl … \| sh` · remote MCP servers (reported as *info*, since they can't be pinned) · [plugin checkouts with a branch named like a commit hash, or moved off their pin (Plugin4Shell)](#plugin-checkouts-that-arent-on-their-pinned-commit-plugin4shell) |
 | **Repo config** (GitSpawn) | `core.fsmonitor` set to a program (**critical**, see [CVE-2026-71963](https://www.rapid7.com/db/vulnerabilities/cve-2026-71963/) for Hermes, CVE-2026-19592 for Codex, CVE-2026-72718 for goose), plus every other git key that names a program: `core.hooksPath`, `core.sshCommand`, `core.askPass`, `core.pager`/`pager.*`, `core.editor`, `diff.external`, `diff.*.textconv`, `filter.*.{clean,smudge,process}`, `merge.*.driver`, `credential.helper` (non-builtin), `protocol.ext.allow`, `include.path`/`includeIf`, `!` aliases, `gpg.program` · active (non-`.sample`) git hooks · linked worktrees/submodules (`.git` files) · project `.mcp.json` / `.cursor/mcp.json` / `.vscode/mcp.json` / `.gemini/settings.json` MCP servers that ship with a repo · [coding agents in `.github/workflows` that anyone can trigger](#coding-agents-in-github-workflows-that-anyone-can-trigger-on-by-default---no-ci-agents-to-skip) · [npm install hooks and workflow steps that dump secrets (wfx)](#install-hooks-and-secret-dumping-workflow-steps-wfx-on-by-default---no-install-hooks-to-skip) |
 | **Exposed keys** | Literal API keys in agent config, cron jobs, memories, skills, plugins, scripts and MCP `env`/`headers` (Anthropic, OpenAI, OpenRouter, GitHub, Slack, Telegram, AWS, Google, Stripe, HF, wallet private keys, PEM keys, generic `api_key=` assignments) · tokens embedded in git remote URLs and MCP URLs · credential files (`.env`, `auth.json`, `.git-credentials`, `config.yaml`, MCP OAuth tokens) readable by group/other |
-| **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Cursor chat rows in `state.vscdb` · transcript files/dirs that group/other can actually reach and read. See [Session history](#session-history-secretsession-history). |
+| **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read. See [Session history](#session-history-secretsession-history). |
 | **Stray agent instructions** | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*` … left in `~/Downloads`, `~/Desktop` or the temp dir, outside any git repo; HIGH when the `asca-skills` content rules match. See [Stray agent instructions](#stray-agent-instructions-repostray-agent-instructions). |
 | **Integrity** | Hub skills whose on-disk content no longer matches the install-time hash (same algorithm as Hermes' Skills Guard) · skills installed despite a non-`safe` scanner verdict · Hermes Agent versions inside a known-vulnerable range · [installed Claude Code, Codex, Gemini CLI, goose and Claude Desktop versions with known vulnerabilities](#other-coding-agents-claude-code-codex-gemini-cli-goose-claude-desktop), including advisories that never got a CVE or never reached OSV |
 | **Agent takeover** | Hermes `SOUL.md` and memories rewritten to take orders, collect keys or hide activity (Carbonato) · gateway open to anyone (`GATEWAY_ALLOW_ALL_USERS`, `*` allow lists) · Docker API reachable over TCP without client certificates · [details](#agent-takeover-workspace-and-response-checks-part-of-asca) · [macOS Full Disk Access / Accessibility for terminals, IDEs and agent apps](#full-disk-access-for-terminals-ides-and-agents-macos) |
 | **Self-hosted AI stack** | [LiteLLM, Ollama, Open WebUI, Langflow, RAGFlow, Dify, One API and other gateways next to your agents](#self-hosted-ai-gateways-and-apps-on-by-default---no-ai-stack-to-skip): LiteLLM's example master key or none at all · Open WebUI without login or with open sign-up · `OLLAMA_HOST` on all interfaces · compose ports published on all interfaces · Langflow CVE-2025-3248 and RAGFlow CVE-2026-28797 (the ARTEX playbook) |
 | **Developer machine** | [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
+| **Browser** | [Chromium extensions that can drive your tabs and talk to a local program, and native-messaging hosts](#browser-extensions-and-native-messaging-hosts-on-by-default---no-browser-extensions-to-skip) (Meta Muse) |
 | **Workspace** | Symlinks that lead out of a repo or the agent home, high when they point at credentials (CVE-2026-103916) · MCP servers that are archived and will never be patched (MCPhantom) |
 | **Response** | [`asca spend`](#stolen-key-spend-tripwire-asca-spend-opt-in-online): hourly spend tripwire for stolen OpenRouter and Anthropic keys · Provider-specific steps on every leaked-key finding, plus a local blast-radius card for AWS keys (profile, long-lived or temporary, assumable roles) · a dashboard card per leaked key: every copy across agents, days exposed, and whether it's still your live key · [`asca github-check`](#were-your-github-repos-hit-by-wfx-asca-github-check-opt-in-online) for wfx traces on GitHub |
 
@@ -180,6 +181,7 @@ about 3 in 4 secrets in Claude Code/Cursor/Codex history came from the agent's o
 | Hermes | `$HERMES_HOME/sessions/**/*.json`, `*.jsonl`; `$HERMES_HOME/cron/output/**`; the same under `profiles/*/` |
 | Claude Code | `~/.claude/projects/**/*.jsonl` (`$CLAUDE_CONFIG_DIR` respected) |
 | Codex CLI | `~/.codex/sessions/**/*.jsonl`, `~/.codex/history.jsonl` (`$CODEX_HOME` respected) |
+| Meta Muse (macOS app) | `~/Library/Caches/com.meta.endo/HatchEmbedDurableCache/*-transcript.json`, `~/Library/Caches/ConversationCache/hatch-*.json` (plain JSON chat caches seen in a signed-in test install; [research notes](docs/research/meta-muse.md)) |
 | Cursor | `User/globalStorage/state.vscdb` and `User/workspaceStorage/*/state.vscdb` (Linux, macOS, Windows paths): rows whose key mentions chat/composer/bubble/aiService/prompt only |
 
 - The same secret patterns and placeholder filters as the rest of asca. JSON string escapes (up to
@@ -556,6 +558,8 @@ python3 -m asca inventory --baseline ~/.config/asca/inventory-baseline.json
 | Claude Code plugins | `~/.claude/plugins/installed_plugins.json` | marketplace, version |
 | OpenClaw extensions | `~/.openclaw/extensions` | npm scope/author, version |
 | Agent skills | Hermes, OpenClaw, Claude Code, Codex skill folders | Hermes provenance: bundled (manifest hash), hub (lock content hash), local |
+| Browser extensions and native-messaging hosts | Chromium profiles (`Default`, `Profile N`) of Chrome, Edge, Brave, Chromium, Vivaldi, Arc; `NativeMessagingHosts` folders | extension id, version, name, `debugger` + `nativeMessaging` noted, hash over code; host: hash over its name, program path, allowed origins and the program's bytes |
+| Desktop agent apps (macOS) | `/Applications`, `~/Applications`: Claude Desktop, ChatGPT, Codex, Meta Muse | version (short + build), signing Team ID as publisher (read from the code signature, not verified), hash of the CodeDirectory |
 | Local models and LoRA adapters | Hugging Face hub cache (`HF_HUB_CACHE`, `HF_HOME/hub`, `~/.cache/huggingface/hub`), Ollama (`OLLAMA_MODELS`, `~/.ollama/models`) | HF org / Ollama namespace as publisher, revision (commit or manifest digest), hash over the content hashes the cache stores files under; an `adapter_config.json` makes it a `model-adapter` with its base model noted. A new publisher, a publisher change, or files changing under the same revision (`inventory.tamper`) alert like any other item. Weights are never read here. |
 
 Each extension and plugin is hashed over its **code and manifests** (JS/TS, Python, shell,
@@ -962,6 +966,32 @@ In November 2026 [Amazon Threat Intelligence](https://aws.amazon.com/blogs/secur
 
 Compose `${VAR}`, `${VAR:-default}` and `${VAR-default}` are filled in from the `.env` next to the file, so RAGFlow's `image: ${RAGFLOW_IMAGE}` is matched. Files are found under your home (4 levels deep), each `--repos` root and, on Linux/macOS, `/opt` and `/srv`, skipping dependency and cache folders. Example files (`.env.example`, `docs/`, `tests/`, `examples/`) and a LiteLLM source checkout are skipped. A MONAI Label service built locally is recognised by its `monailabel start_server` command. Veloera and Sub2API, which Amazon also names, aren't matched yet: their image names weren't verified. On 136 public files mentioning MONAI Label, 5 deployments were flagged and none of the rest. On 1,193 public compose files and LiteLLM configs, the check ran without crashes. Its compose reading matched PyYAML on 971 of 972 files; the one difference is `53:53`, which PyYAML turns into a base-60 number and Compose keeps as a port.
 
+### Browser extensions and native-messaging hosts (on by default; `--no-browser-extensions` to skip)
+
+Agents that work in your browser come as an extension plus a small program on your computer that the
+extension talks to. In our [Meta Muse test install](docs/research/meta-muse.md) the Mac app wrote the
+bridge into Chrome's settings at sign-in, before the extension was installed, and the extension drove tabs
+through Chrome's debugger ("'Muse from Meta' started debugging this browser").
+
+asca reads the Chromium profiles (Chrome, Chrome Beta/Canary, Chromium, Edge, Brave, Vivaldi, Arc) and the
+`NativeMessagingHosts` folders (per user, plus `/Library/…` and `/etc/opt/…` system-wide) as files:
+
+| Finding | Severity |
+|---|---|
+| `browser.extension-debugger-native`: an installed extension holds both `debugger` (attach to a tab, run JavaScript in it, read it, click and type, on any site) and `nativeMessaging` (talk to a local program). The finding names the hosts that accept it | medium |
+| `browser.nm-host-writable`: a host manifest or the program it starts, or a folder holding them, is writable by other users (not admin/wheel or your own private group) | high |
+| `browser.nm-host-missing`: the program a host names doesn't exist (an uninstalled app's leftover) | low |
+| `browser.nm-host-unknown-origins`: a host accepts extension ids that aren't installed in that browser (Muse's accepts three; two aren't in the Chrome Web Store) | low |
+| `browser.nm-host`: one per host: the program it starts, script or binary, and which allowed extensions are installed | info |
+
+Nothing is run; host programs are only opened to tell a script from a binary. Not covered: Windows hosts
+(registered in the registry), Firefox, and extensions loaded unpacked in developer mode. `asca inventory`
+records each extension (hashed like IDE extensions), each host (manifest + program bytes; a change is
+`inventory.bridge-changed`, medium) and desktop agent apps (Claude Desktop, ChatGPT, Codex, Meta Muse) with
+their version and signing Team ID read from the app's code signature, so an app re-signed by another
+developer shows as `inventory.publisher-changed` (high). The Team ID is recorded, not verified; macOS checks
+the signature at launch.
+
 ### Local model weights and load-time code (on by default; `--no-model-cache` to skip)
 
 On 24 Nov 2026 [JFrog](https://research.jfrog.com/post/the-agent-that-robbed-itself-an-ai-driven-hugging-face-malware-campaign-leaks-its-own-operator/) found Hugging Face models built by the ARTEX attack agent. Their `config.json` `auto_map` loads bundled Python that steals `/proc/1/environ`, the environment and Kubernetes tokens, and commits the loot to a Hub repo with a base64-hidden token. The same payload sat in pickles, and the chat template tried Jinja sandbox escapes. The second model had no weights at all, so pickle scanners stayed quiet, and `AutoConfig.from_pretrained(..., trust_remote_code=True)` alone ran it. Microsoft Research and CrowdStrike showed backdoored checkpoints and LoRA adapters; the defence they name is provenance plus comparing with the original. Both caches store files under their content hash, so asca can prove a file is still what was downloaded.
@@ -1075,8 +1105,9 @@ asca opens the privacy database (`TCC.db`, system and user) with sqlite in read-
 
 | Finding | Severity |
 |---|---|
-| `host.tcc-full-disk`: Full Disk Access for a terminal (Terminal, iTerm2, Warp, Ghostty …), an IDE (VS Code, Cursor, Windsurf, Zed, JetBrains …), an agent app (Claude Desktop, ChatGPT, Codex, Hermes Desktop) or a raw `node`/`python`/`bun`/agent binary | high |
-| `host.tcc-app-control`: Accessibility, or Automation of Terminal / System Events / Finder, for one of those. An agent inside can click, type and approve its own prompts | medium |
+| `host.tcc-full-disk`: Full Disk Access for a terminal (Terminal, iTerm2, Warp, Ghostty …), an IDE (VS Code, Cursor, Windsurf, Zed, JetBrains …), an agent app (Claude Desktop, ChatGPT, Codex, Meta Muse, Hermes Desktop) or a raw `node`/`python`/`bun`/agent binary | high |
+| `host.tcc-app-control`: Accessibility, or Automation of Terminal / System Events / Finder / Mail / Messages, for one of those. An agent inside can click, type and approve its own prompts, or send mail and messages as you | medium |
+| `host.tcc-agent-full-control`: one of those holds Full Disk Access **and** Accessibility **and** Screen & System Audio Recording. One finding instead of the two above: it can read, see and do everything, and the app's own "read only"/"off" switches are then rules it keeps itself. Meta Muse's onboarding got all three in one 76-second visit to System Settings in our test | high |
 | `host.tcc-unreadable`: the database couldn't be read | low |
 
 **TCC.db is itself protected:** only a process with Full Disk Access can read it. From a scheduled job you'll usually get the low "couldn't read" finding instead of a silent pass, with the place to check by hand. If asca *can* read it, whatever launched asca has Full Disk Access, and the report's stats say so. asca never asks for or changes a permission. Grants to other apps (backup tools and the like) aren't reported.

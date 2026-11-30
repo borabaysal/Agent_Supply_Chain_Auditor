@@ -112,7 +112,8 @@ def diff(prev: dict, items: list[Item], *, approved: set[str], same_limits: bool
     prev_kinds = {d.get("kind") for d in prev.values()}
     for k, it in sorted(cur.items()):
         p = prev.get(k)
-        if p is None and it.kind in ("agent-persona", "agent-access", "agent-hook") and it.kind not in prev_kinds:
+        if p is None and it.kind in ("agent-persona", "agent-access", "agent-hook", "browser-extension",
+                                     "native-messaging-host", "agent-app") and it.kind not in prev_kinds:
             continue                     # first run with these item kinds: learn, don't alert
         if p is None and it.kind == "agent-hook":
             out.append(_f("inventory.hook-changed", Severity.MEDIUM, f"New agent hook: {it.name} ({it.note})", it,
@@ -194,6 +195,13 @@ def diff(prev: dict, items: list[Item], *, approved: set[str], same_limits: bool
                               f"Command, arguments, URL or env/header *names* changed in {it.source} (values are "
                               f"never read into the inventory).",
                               "Check the config change was yours (or an install you ran)."))
+            elif it.policy == "bridge":
+                out.append(_f("inventory.bridge-changed", Severity.MEDIUM,
+                              f"Native-messaging host {it.name} changed", it, f"{k}:{it.hash[:12]}",
+                              f"The manifest's program or allowed extensions, or the program file itself, changed "
+                              f"({it.note}). The browser starts that program as you when an allowed extension "
+                              f"connects.", "Check that an app update you expect made the change; otherwise compare "
+                              "the manifest and program with a fresh install of the app."))
             elif it.policy == "bundled":
                 out.append(_f("inventory.modified-bundled", Severity.LOW,
                               f"Bundled skill {it.name} was edited locally", it, f"{k}:{it.hash[:12]}",
