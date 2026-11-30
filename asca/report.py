@@ -18,7 +18,7 @@ def to_json(r: Report) -> str:
     return json.dumps({
         "tool": "agent-supply-chain-auditor", "version": r.version, "generated_at": r.generated_at,
         "result": "PASS" if r.passed else "FAIL", "fail_on": r.fail_on.name.lower(),
-        "targets": r.targets, "stats": r.stats, "counts": r.counts(),
+        "targets": r.targets, "agents": r.discovery, "stats": r.stats, "counts": r.counts(),
         "findings": [f.to_dict() for f in r.sorted_findings()],
     }, indent=2, ensure_ascii=False) + "\n"
 
@@ -77,6 +77,9 @@ def to_markdown(r: Report) -> str:
     if r.stats:
         lines.append("- **inventory**: " + ", ".join(f"{k}={v}" for k, v in sorted(r.stats.items())))
     lines.append("")
+    if r.targets.get("host_audit"):
+        from . import discovery
+        lines += discovery.markdown(r.discovery)
 
     active = [f for f in r.sorted_findings() if not f.suppressed]
     if r.failing:

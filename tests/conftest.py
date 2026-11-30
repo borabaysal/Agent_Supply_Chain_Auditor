@@ -157,6 +157,13 @@ def _no_host_agent_extras(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_apps_in_discovery(monkeypatch):
+    """The "agents on this host" section reads /Applications; tests see only apps they plant in their home."""
+    from asca import discovery
+    monkeypatch.setattr(discovery, "SYSTEM_APP_DIRS", [])
+
+
+@pytest.fixture(autouse=True)
 def _no_windows_permissions_note(monkeypatch):
     # The once-per-run low note on Windows would change every exact finding list; test_windows.py covers it.
     # (Only the note: the mode-bit checks themselves skip Windows on their own.)
