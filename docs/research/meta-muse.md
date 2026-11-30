@@ -261,6 +261,117 @@ launched Mail when Automation was granted), Safari container (759 files), Addres
 No Contacts permission record was readable (the user TCC database stayed unreadable even with Full Disk Access for
 Terminal).
 
+## 3c. Settings, connectors and the data export (same VM, 30 Nov 2026)
+
+From Bora's screenshots of Muse 14.1's settings and of the Chrome extension, plus the "Export your information"
+package (file names, sizes and key names only; no content was copied out of the VM).
+
+**Muse writes first.** At 7:17 the next morning Muse posted, unprompted: "Good morning, Bora — the Notes, TextEdit and
+example.com tests all worked, so we're set up. Want to finish the last onboarding step and connect Gmail…", with two
+reply buttons. The export shows where it came from (see below).
+
+**A connector Bora didn't add.** Settings → Connectors → Connected listed **OpenTable**. Bora did not connect it and
+did not change its permissions, so these are Muse's defaults:
+
+| OpenTable action | Default |
+|---|---|
+| View reservations, Search restaurants | Allow |
+| Book reservations, Modify reservations, Release a temporary reservation hold | Ask |
+| **Cancel reservations** | **Allow** |
+| Background sync | Allow |
+
+Cancelling is the one irreversible action in the list, and it is the one write action that runs without asking.
+
+**The per-app list is not a boundary, and the app says so.** Settings → File system access shows Full disk access
+granted ("Turn off in System Settings"), Mail, Messages and Notes on "Read and interact", WhatsApp "Not installed", an
+empty "Blocked folders" list, and the note: *"Muse can still access apps outside of this list which also store
+information on your disk when requested."* This matches 3b: with Full Disk Access the Off/Read/Interact list is
+enforced by Muse itself, not by macOS.
+
+**Data controls.** "Help improve our AI models" is on by default ("Allow us to use your interactions with Muse to
+develop and improve AI at Meta"); Import memory; Export your information; Reset Muse ("Permanently deletes all of your
+Muse data, including chat history, files and active tasks").
+
+**Chrome extension details page** (`chrome://extensions/?id=jnakhhjmpmoohbjgfccbccfoifnmbdjd`): version 2.1.12, 7.9 MB,
+source Chrome Web Store. Permissions as Chrome words them: "Access the page debugger backend", "Read and change all
+your data on all websites", "Communicate with cooperating native applications", "View and manage your tab groups".
+Site access is granted automatically to six origins: `agent.meta.ai`, `hatch.club`, `hatch.ecto1.ai`,
+`hatch.meta.ai`, `muse.ai`, `production.museai.com` (the `hatch`/`ecto1` names match the internal names in the app).
+Not allowed in Incognito; every per-site permission at Chrome's default.
+
+**What "Export your information" returns.** The prompt says it exports "a copy of your chats, files and other
+information". The zip (5,187 bytes) held three files:
+
+| Size | File |
+|---|---|
+| 2,701 | `Conversation with Muse AI_<date>_<id>.txt`: the chat |
+| 1,955 | `workspace/your_files/proactive_messages/research/proactive_notification:phase-…:research/run:proactive_notification:…:regular:item:1.md` |
+| 10,489 | `manifest.json` |
+
+- The workspace file is the unprompted message: its headings are `# Finish the one setup step left from onboarding —
+  connect Gmail, or tell Muse what's on today`, `## Look up`, `## Why this matters`. Muse ran a "research" job of type
+  `proactive_notification` on its own and stored the result in a per-user workspace (`your_files`). No matching folder
+  was found on the Mac, so the workspace is most likely kept on Meta's side (not proven).
+- `manifest.json` keys: `exported_at`, `file_name`, `workspace_files[1]` (`source`, `workspace_path`,
+  `bundled_file_path`, `size_bytes`, `unresolved_reason`), `voice_audio[0]`, `voice_audio_inventory_unavailable`
+  (false), `mail` (null), `blobs` (null), `turns[22]` (`turn_id`, `role`, `content`, `source`, `created_at`,
+  `channels[1]`, `transcript_file`, `resources[0]`).
+- Turns: 15 assistant + 7 user, **all** `source: runtime`, `channels: ["main"]`. The proactive message looks exactly
+  like an answer; only the workspace file shows Muse started it.
+- No voice audio was stored (the inventory was available and empty).
+- Not in the export at all: memory, connectors, devices, Secure Store passwords, Wallet, settings.
+
+## 3d. What an uninstall leaves behind (same VM, 30 Nov 2026 15:02 GMT)
+
+Bora signed out, quit Muse, moved it to the Trash, emptied the Trash and removed the Chrome extension from Chrome,
+then ran the VM script again (the baseline in /tmp was gone after a restart, so section 3 of the script listed the
+last 3 hours) and a few direct `ls` checks.
+
+**Removed:** `/Applications/Muse.app`; the Chrome extension and its storage; the chat transcript caches
+(`HatchEmbedDurableCache` gone, 0 `ConversationCache/hatch-*` files); the token (only an empty `transaction.lock`
+left in the token folder, and no Keychain item named after Meta/Muse/endo/hatch among 21 readable entries). No
+LaunchAgent/LaunchDaemon, user or system, and no listening port.
+
+**Left behind:**
+
+| Item | State after uninstall |
+|---|---|
+| Privacy grants (system TCC.db) | `kTCCServiceAccessibility`, `kTCCServiceScreenCapture`, `kTCCServiceSystemPolicyAllFiles` for `com.meta.endo` all still `2` (allowed) |
+| Chrome native-messaging manifest | `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.meta.muse.endo.json` (411 B, 0644), still allowing the 3 extension ids, 2 of them not in the Web Store |
+| The bridge it points to | `~/Library/Application Support/Muse/ChromeBridge/` (0700): `host` (195 B, 0700), `chrome-native-host.py` (1,700 B), `config.json` (346 B), all unchanged since sign-in on 29 Nov 23:24 |
+| Device identity | `~/Library/Application Support/Hatch/node-id.txt` (36 B) and `~/Library/Caches/com.meta.endo/AuthRollout/com.meta.endo/device-v1.json` (2.2 KB) |
+| Analytics | `~/Library/Application Support/com.meta.endo/analytics/FFLogger.sql` + 1.2 MB write-ahead log, written up to sign-out |
+| Web data | `~/Library/HTTPStorages/com.meta.endo/httpstorages.sqlite` (cookies), `~/Library/Caches/com.meta.endo/Cache.db`, WebKit data |
+| Preferences | `~/Library/Preferences/com.meta.endo.plist`, now 4 KB (was 1.2 MB before sign-out) |
+
+What this means for a user who "deleted Muse":
+
+- **The grants come back with the app.** macOS keys them to `com.meta.endo` and Meta's signing requirement, so another
+  app can't take them over, but a reinstall gets Full Disk Access, Accessibility and Screen Recording without a prompt.
+  Until someone removes them in System Settings (or `tccutil reset All com.meta.endo`), the Privacy panes still list
+  an app that isn't there.
+- **Chrome still has a registered bridge to a deleted app.** Any extension with one of the three allowed ids can still
+  start `host` through Chrome. With the app gone it probably has nothing to talk to; what `host` does on its own was
+  not tested.
+- **A reinstall is likely to be the same device to Meta** (`node-id.txt`, `device-v1.json`), which links a new account
+  to the old one on this Mac.
+- Sign-out did clear the chat caches and the token, and most of the preferences.
+
+Manual cleanup used on the VM:
+
+```bash
+tccutil reset All com.meta.endo
+rm -f "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.meta.muse.endo.json"
+rm -rf "$HOME/Library/Application Support/Muse" "$HOME/Library/Application Support/com.meta.endo" \
+       "$HOME/Library/Application Support/Hatch" "$HOME/Library/Application Support/com.meta.prototypes.endo.tokens" \
+       "$HOME/Library/Caches/com.meta.endo" "$HOME/Library/Caches/endo-mosaic-cache" \
+       "$HOME/Library/HTTPStorages/com.meta.endo" "$HOME/Library/Preferences/com.meta.endo.plist"
+```
+
+What asca already reports on a Mac in this state: `browser.nm-host` (info) and `browser.nm-host-unknown-origins` (low)
+for the leftover bridge (the host program still exists, so not `-missing`), and `host.tcc-agent-full-control` (high)
+for the three grants. It does not yet say that the app the grants and the bridge belong to is gone (proposal 6 below).
+
 ## 3. Questions only a real install can answer
 
 1. Which of the paths above exist after sign-in and one task, with what owner and permissions (0600/0700, or readable
@@ -363,3 +474,7 @@ Each one comes only from what 3a/3b observed:
 4. **Browser extensions with `debugger` + `nativeMessaging`**: inventory installed Chrome extensions and flag that
    permission pair (it lets an extension drive tabs and talk to a local program). Muse's extension has both.
 5. **Inventory entry** for Muse itself: app version, Developer ID team `V9WTTPBFK9`, extension version.
+6. **Leftovers of an uninstalled agent app** (from 3d; not approved yet): `host.tcc-orphan-grant` when Full Disk
+   Access, Accessibility or Screen Recording is still granted to a bundle id with no installed app (any app, not only
+   Muse), and a note on `browser.nm-host` when the manifest's host belongs to an app that is no longer installed. The
+   cleanup commands in 3d would go in the remediation.
