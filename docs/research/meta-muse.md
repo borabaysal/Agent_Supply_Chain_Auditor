@@ -474,7 +474,7 @@ Each one comes only from what 3a/3b observed:
 4. **Browser extensions with `debugger` + `nativeMessaging`**: inventory installed Chrome extensions and flag that
    permission pair (it lets an extension drive tabs and talk to a local program). Muse's extension has both.
 5. **Inventory entry** for Muse itself: app version, Developer ID team `V9WTTPBFK9`, extension version.
-6. **Leftovers of an uninstalled agent app** (from 3d; not approved yet): `host.tcc-orphan-grant` when Full Disk
+6. **Leftovers of an uninstalled agent app** (from 3d; Bora approved the TCC part, built as `host.tcc-orphan-grant`; the nm-host note is not built): `host.tcc-orphan-grant` when Full Disk
    Access, Accessibility or Screen Recording is still granted to a bundle id with no installed app (any app, not only
    Muse), and a note on `browser.nm-host` when the manifest's host belongs to an app that is no longer installed. The
    cleanup commands in 3d would go in the remediation.
