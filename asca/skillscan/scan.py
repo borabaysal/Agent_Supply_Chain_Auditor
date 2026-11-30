@@ -64,7 +64,10 @@ def default_roots(home: Path, hermes_home: Path | None) -> list[tuple[Path, str]
             ext = b / "extensions"
             if ext.is_dir():
                 roots += [(e / "skills", "openclaw") for e in sorted(ext.iterdir()) if (e / "skills").is_dir()]
-    roots += [(home / ".claude" / "skills", "claude"), (home / ".codex" / "skills", "codex"),
+    # Claude Code plugins carry skills too (~/.claude/plugins/marketplaces/<m>/skills/…, …/plugins/<p>/skills):
+    # TrojanPony's ponytail kit sat in marketplaces/ponytail/skills/ponytail
+    roots += [(home / ".claude" / "skills", "claude"), (home / ".claude" / "plugins", "claude"),
+              (home / ".codex" / "skills", "codex"),
               (home / ".agents" / "skills", "generic")]
     seen, out = set(), []
     for r, eco in roots:

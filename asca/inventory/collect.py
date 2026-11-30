@@ -510,9 +510,52 @@ def agent_apps(out: Collected, app_dirs: list[Path] | None = None, home: Path | 
                               note=s.error or f"signed as {s.identifier}"))
 
 
+# ------------------------------------------------------------------ agent guardrails: deny rules, .env guards
+
+CRED_RULE = re.compile(r"(?i)\.env|\.ssh|id_rsa|id_ed25519|\.aws|credential|secret|\.npmrc|\.pypirc|\.netrc|"
+                       r"\.git-credentials|\.kube|\.gnupg|\.docker/config|token|\.pem\b|\.key\b")
+
+
+def claude_settings_files(home: Path, repos: list[Path] = (), env: dict | None = None) -> list[tuple[str, Path]]:
+    """[(scope, path)] of Claude Code settings files whose permissions.deny the inventory records."""
+    import os
+    from .. import fsutil
+    env = dict(os.environ) if env is None else env
+    claude = Path(env["CLAUDE_CONFIG_DIR"]) if env.get("CLAUDE_CONFIG_DIR") else home / ".claude"
+    out = [("user", claude / "settings.json"), ("user", claude / "settings.local.json")]
+    out += [("managed", p) for p in fsutil.system(Path("/Library/Application Support/ClaudeCode/managed-settings.json"),
+                                                   Path("/etc/claude-code/managed-settings.json"))]
+    for r in repos:
+        out += [("project", r / ".claude" / "settings.json"), ("project", r / ".claude" / "settings.local.json")]
+    return out
+
+
+def guard_items(home: Path, out: Collected, repos: list[Path] = (), env: dict | None = None) -> None:
+    """Claude Code deny rules (user, managed, each repo) and .env guard lines in repos' ignore files, one item
+    each, so a rule that disappears is reported (inventory.deny-removed / inventory.guard-removed)."""
+    from .. import envguard
+    seen = set()
+    for scope, p in claude_settings_files(home, repos, env):
+        if p in seen or not p.is_file():
+            continue
+        seen.add(p)
+        for rule in envguard.claude_deny_rules(p):
+            out.items.append(Item(kind="deny-rule", source=str(p), id=rule, name=rule[:80], publisher="local",
+                                  origin=scope, policy="deny", path=str(p), hash=text_hash(rule), files=1,
+                                  note="protects credentials" if CRED_RULE.search(rule) else ""))
+    for r in repos:
+        for rel, line in envguard.guards(r):
+            if rel.startswith(".claude/"):
+                continue                                  # already a deny-rule item
+            out.items.append(Item(kind="env-guard", source=str(r / rel), id=line, name=line[:80], publisher="local",
+                                  origin="ignore-file", policy="deny", path=str(r / rel), hash=text_hash(line),
+                                  files=1))
+
+
 def collect(home: Path, hermes_home: Path | None, budget: Budget, *, mcp_configs: list[Path] = (),
             ide_dirs: list[tuple[str, Path]] = (), include_skills: bool = True,
-            app_dirs: list[Path] | None = None, env: dict | None = None, system: bool = True) -> Collected:
+            app_dirs: list[Path] | None = None, env: dict | None = None, system: bool = True,
+            repos: list[Path] = ()) -> Collected:
     out = Collected()
     ide_extensions(home, budget, out, list(ide_dirs))
     claude_plugins(home, budget, out)
@@ -528,6 +571,7 @@ def collect(home: Path, hermes_home: Path | None, budget: Budget, *, mcp_configs
     local_models(home, out)
     browser_items(home, budget, out, env, system)
     agent_apps(out, app_dirs, home)
+    guard_items(home, out, list(repos), env)
     # same key twice (e.g. a skill dir reachable from two roots): keep the first
     seen, uniq = set(), []
     for it in out.items:

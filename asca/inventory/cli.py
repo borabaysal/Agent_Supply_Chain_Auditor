@@ -49,6 +49,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--ide-dir", action="append", default=[], metavar="LABEL=PATH",
                    help="extra extensions folder, e.g. trae=~/.trae/extensions (repeatable)")
     p.add_argument("--mcp-config", type=Path, action="append", default=[], metavar="FILE")
+    p.add_argument("--repos", type=Path, action="append", default=[], metavar="DIR",
+                   help="repo or folder of repos whose .claude deny rules and .env guard lines to record (repeatable)")
     p.add_argument("--item-cap-mb", type=int, default=64, help="max MiB hashed per item (default 64)")
     p.add_argument("--node-modules-cap-mb", type=int, default=16, help="max MiB of node_modules per item (default 16)")
     p.add_argument("--total-mb", type=int, default=1024, help="max MiB hashed per run (default 1024)")
@@ -163,8 +165,10 @@ def run(argv: list[str] | None = None) -> int:
     hermes_home = None if args.no_hermes else (args.hermes_home or _default_home())
     limits = Limits(item_cap=args.item_cap_mb * MiB, node_modules_cap=args.node_modules_cap_mb * MiB,
                     total=args.total_mb * MiB)
+    from .. import discover
+    repos = discover.find_repos(args.repos) if args.repos else []
     col = collect.collect(args.home, hermes_home, Budget(limits), mcp_configs=args.mcp_config,
-                          ide_dirs=ide_dirs, include_skills=not args.no_skills)
+                          ide_dirs=ide_dirs, include_skills=not args.no_skills, repos=repos)
 
     if args.write_approved:
         try:

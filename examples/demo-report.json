@@ -31,6 +31,7 @@
   "stats": {
     "plugin_checkouts": 0,
     "mcp_servers": 2,
+    "mcp_local_servers": 0,
     "git_repos": 1,
     "agent_allowlist_files": 1,
     "session_history_files": 1,
@@ -41,6 +42,10 @@
     "agent_endpoints": 1,
     "session_secrets_sent_to_provider": 0,
     "user_hooks": 0,
+    "permission_hooks": 0,
+    "opencode_databases": 0,
+    "skill_binaries": 0,
+    "ide_app_files": 0,
     "python_sites": 1,
     "python_dists": 0,
     "python_pth_targets": 1,

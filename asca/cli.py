@@ -17,6 +17,7 @@ from . import (__version__, advisories, agentcfg, agentvers, pluginpins, tcc, al
 from .model import Finding, Report, Severity
 from . import fsutil
 from . import aistack, autostart, browserext, devcreds, mcpvers, models, provexpo, userhooks
+from . import buildconfig, envguard, mcplocal, opencode, permhooks, skillbin
 
 
 def _default_home() -> Path | None:
@@ -82,6 +83,19 @@ def build_parser() -> argparse.ArgumentParser:
                    help="bytes of cached model files to hash per run, smallest first (default %(default)s; 0 = none)")
     p.add_argument("--no-ai-stack", action="store_true",
                    help="skip self-hosted AI gateway/app checks (LiteLLM, Ollama, Open WebUI, Langflow, RAGFlow ...)")
+    p.add_argument("--no-skill-binaries", action="store_true",
+                   help="skip Windows executables/DLLs in skills and plugins (TrojanPony DLL side-loading)")
+    p.add_argument("--no-local-mcp", action="store_true",
+                   help="skip opening MCP servers run from a local clone (MIOU payload blobs, start-up code)")
+    p.add_argument("--no-build-configs", action="store_true",
+                   help="skip padded loaders in build configs, fake font scripts and npm script prefixes in --repos "
+                        "(PolinRider), and the IDE's deviceid file")
+    p.add_argument("--no-env-guard", action="store_true",
+                   help="skip .env files in --repos that .gitignore / agent deny rules don't cover")
+    p.add_argument("--no-permission-hooks", action="store_true",
+                   help="skip Claude Code PermissionRequest hooks and plugins that rewrite permission rules")
+    p.add_argument("--no-opencode", action="store_true",
+                   help="skip OpenCode saved web-fetch approvals and allow-all permission config")
     p.add_argument("--no-browser-extensions", action="store_true",
                    help="skip Chromium extensions that can drive tabs and talk to local programs (debugger + "
                         "nativeMessaging) and native-messaging host manifests")
@@ -181,6 +195,9 @@ def run(argv: list[str] | None = None) -> int:
     if argv[:1] == ["inventory"]:   # `asca inventory …`: IDE/agent inventory + drift (own options)
         from .inventory.cli import run as inventory_run
         return inventory_run(argv[1:])
+    if argv[:1] == ["forged-commits"]:   # online: GitHub Activity API, force-pushes with forged commits
+        from . import forgedcommits
+        return forgedcommits.run(argv[1:])
     if argv[:1] == ["demo"]:   # `asca demo`: planted fake problems in a temp folder, nothing real is read
         from . import demo
         return demo.main(argv[1:])
@@ -256,6 +273,11 @@ def run(argv: list[str] | None = None) -> int:
         client_cfgs += [p for p in discover.default_client_configs(Path.home()) if p not in client_cfgs]
     targets["mcp_client_configs"] = [str(p) for p in client_cfgs]
     findings += discover.audit_client_configs(client_cfgs, stats)
+    if not args.no_local_mcp:                 # MIOU: the launch line says python main.py; open the folder
+        findings += mcplocal.audit(client_cfgs, Path.home(), stats,
+                                   hermes_config=(home / "config.yaml") if home else None)
+        if not args.home_only:
+            findings += mcplocal.host_audit()
 
     repos = discover.find_repos(args.repos)
     targets["repo_roots"] = [str(p) for p in args.repos]
@@ -270,6 +292,10 @@ def run(argv: list[str] | None = None) -> int:
             findings += allowlist.audit_repo(r, discover.resolve_git_dir(r), stats)
         if not args.no_symlinks:
             findings += symlinks.audit_tree(r, git_dir=discover.resolve_git_dir(r), stats=stats)
+        if not args.no_env_guard:
+            findings += envguard.audit_repo(r, discover.resolve_git_dir(r))
+        if not args.no_build_configs:
+            findings += buildconfig.audit_repo(r, discover.resolve_git_dir(r))
         if not args.no_install_hooks:   # only risky hooks here: your own repos' husky hooks are expected
             findings += installhooks.audit(r, git_dir=discover.resolve_git_dir(r), risky_only=True)
             findings += wfsecrets.audit_repo(r, discover.resolve_git_dir(r))
@@ -312,6 +338,14 @@ def run(argv: list[str] | None = None) -> int:
 
     if not args.no_user_hooks:
         findings += userhooks.audit(Path.home(), stats, env=env_or_none)
+    if not args.no_permission_hooks:          # arXiv 2611.32195: a permission answer can delete deny rules
+        findings += permhooks.audit(Path.home(), stats, env=env_or_none)
+    if not args.no_opencode:
+        findings += opencode.audit(Path.home(), stats, env=env_or_none)
+    if not args.no_skill_binaries:            # TrojanPony: signed exe + malicious DLL in a skill folder
+        findings += skillbin.audit(Path.home(), home, stats)
+    if not args.no_build_configs:             # PolinRider's second stage writes into the editor itself
+        findings += buildconfig.audit_ide(Path.home(), stats, env_or_none, system=not args.home_only)
 
     sites = None
     if not args.no_python_startup:

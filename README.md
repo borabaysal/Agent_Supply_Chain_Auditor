@@ -27,7 +27,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Exposed keys** | Literal API keys in agent config, cron jobs, memories, skills, plugins, scripts and MCP `env`/`headers` (Anthropic, OpenAI, OpenRouter, GitHub, Slack, Telegram, AWS, Google, Stripe, HF, wallet private keys, PEM keys, generic `api_key=` assignments) · tokens embedded in git remote URLs and MCP URLs · credential files (`.env`, `auth.json`, `.git-credentials`, `config.yaml`, MCP OAuth tokens) readable by group/other |
 | **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read. See [Session history](#session-history-secretsession-history). |
 | **Stray agent instructions** | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*` … left in `~/Downloads`, `~/Desktop` or the temp dir, outside any git repo; HIGH when the `asca-skills` content rules match. See [Stray agent instructions](#stray-agent-instructions-repostray-agent-instructions). |
-| **Integrity** | Hub skills whose on-disk content no longer matches the install-time hash (same algorithm as Hermes' Skills Guard) · skills installed despite a non-`safe` scanner verdict · Hermes Agent versions inside a known-vulnerable range · [installed Claude Code, Codex, Gemini CLI, goose and Claude Desktop versions with known vulnerabilities](#other-coding-agents-claude-code-codex-gemini-cli-goose-claude-desktop), including advisories that never got a CVE or never reached OSV |
+| **Integrity** | Hub skills whose on-disk content no longer matches the install-time hash (same algorithm as Hermes' Skills Guard) · skills installed despite a non-`safe` scanner verdict · Hermes Agent versions inside a known-vulnerable range · [installed Claude Code, Codex, Gemini CLI, goose, OpenCode and Claude Desktop versions with known vulnerabilities](#other-coding-agents-claude-code-codex-gemini-cli-goose-opencode-claude-desktop), including advisories that never got a CVE or never reached OSV · [signed exe + DLL side-loading kits in skills and plugins (TrojanPony)](#windows-executables-in-skills-and-plugins-trojanpony-on-by-default---no-skill-binaries-to-skip) · [MCP servers run from a local clone with an encrypted payload (MIOU)](#mcp-servers-run-from-a-local-clone-miou-on-by-default---no-local-mcp-to-skip) · [loaders hidden in build configs and fake fonts (PolinRider)](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip) |
 | **Agent takeover** | Hermes `SOUL.md` and memories rewritten to take orders, collect keys or hide activity (Carbonato) · gateway open to anyone (`GATEWAY_ALLOW_ALL_USERS`, `*` allow lists) · Docker API reachable over TCP without client certificates · [details](#agent-takeover-workspace-and-response-checks-part-of-asca) · [macOS Full Disk Access / Accessibility for terminals, IDEs and agent apps](#full-disk-access-for-terminals-ides-and-agents-macos) |
 | **Self-hosted AI stack** | [LiteLLM, Ollama, Open WebUI, Langflow, RAGFlow, Dify, One API and other gateways next to your agents](#self-hosted-ai-gateways-and-apps-on-by-default---no-ai-stack-to-skip): LiteLLM's example master key or none at all · Open WebUI without login or with open sign-up · `OLLAMA_HOST` on all interfaces · compose ports published on all interfaces · Langflow CVE-2025-3248 and RAGFlow CVE-2026-28797 (the ARTEX playbook) |
 | **Developer machine** | [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
@@ -277,10 +277,11 @@ POSIX) and any `--instructions-dir DIR` for these files:
 | Codex CLI | `.codex/config.toml` (`[mcp_servers.*]`) |
 | Gemini CLI | `.gemini/settings.json` |
 | goose | `.config/goose/config.yaml` (`extensions`) |
+| OpenCode | `.config/opencode/opencode.json(c)` / `config.json` (`mcp.servers`, and v1's `mcp.<name>`); `$OPENCODE_CONFIG` is not read automatically, pass it with `--mcp-config` |
 | Cursor / Windsurf | `.cursor/mcp.json`, `.codeium/windsurf/mcp_config.json` |
 | VS Code | `Code/User/mcp.json` (Linux, macOS, Windows paths; JSONC) |
 | Claude Desktop | `claude_desktop_config.json` (Linux, macOS, Windows paths) |
-| Repo-level | `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` in every scanned repo |
+| Repo-level | `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.gemini/settings.json`, `opencode.json(c)`, `.opencode/opencode.json(c)` in every scanned repo |
 
 Use `--mcp-config FILE` to add others (JSON, JSONC, TOML or YAML).
 
@@ -298,7 +299,7 @@ Duplicates across sources are merged by alias (CVE ↔ GHSA ↔ PYSEC), keeping 
 
 Advisory file fields: `first` plus either `last` (inclusive) or `before` (exclusive, matching NVD's "X prior to Y" wording), and optionally `aliases`, `fixed`, `severity` and `summary`. A top-level `dismissed` list (`{"id", "reason"}`) records IDs you reviewed and chose not to track. asca ignores it, but periodic search jobs should treat it as known so they don't re-report those IDs.
 
-#### Other coding agents: Claude Code, Codex, Gemini CLI, goose, Claude Desktop
+#### Other coding agents: Claude Code, Codex, Gemini CLI, goose, OpenCode, Claude Desktop
 
 On by default (`--no-agent-versions` to skip). asca reads each agent's installed version **from files only**, never running a binary:
 
@@ -308,6 +309,7 @@ On by default (`--no-agent-versions` to skip). asca reads each agent's installed
 | Codex | `@openai/codex/package.json`; Homebrew `codex/<version>` |
 | Gemini CLI | `@google/gemini-cli/package.json`; Homebrew `gemini-cli/<version>` |
 | goose | Homebrew `block-goose-cli/<version>` (the curl installer leaves no version on disk) |
+| OpenCode | `opencode-ai/package.json` (1.x) and `@opencode/cli/package.json` (2.x) in the npm folders above; Homebrew `opencode` / `opencode-v2` (the curl installer's `~/.opencode/bin` keeps no version) |
 | Claude Desktop | `Claude.app/Contents/Info.plist` (macOS) |
 
 Each version is matched against a bundled table (`asca/agentadv_data.py`) built from the GitHub Advisory Database **and each vendor's own repository advisories**. The second source matters: some advisories are published only in the vendor's repo and never reach the global database or OSV. In November 2026 that was 6 for Claude Code and Claude Desktop (including the symlink file write GHSA-5j29-h97v-84ch) and goose's CVE-2026-72718. With `--online-advisories`, OSV.dev, the GitHub Advisory Database and the vendor's repository advisories are queried live as well, and duplicates are merged by alias.
@@ -315,6 +317,16 @@ Each version is matched against a bundled table (`asca/agentadv_data.py`) built 
 You get one finding per installed agent, e.g. `Claude Code 2.1.128 is affected by 6 known vulnerabilities (4 high, 1 medium, 1 low)`, listing each advisory, which ones have no CVE ID, which are only in the vendor's repo, and the version to upgrade to. A new advisory for your version changes the finding, so `--telegram change` alerts once. Refresh the bundled table with `python3 scripts/update_agent_advisories.py` (read-only GitHub API).
 
 Codex's Plugin4Shell fix (0.146.0) has no published advisory, so it's a hand-curated entry (`CURATED` in `asca/agentvers.py`); Claude Code's is GHSA-pq7j-f95f-qfcv / CVE-2026-86063 (2.1.179).
+
+OpenCode's MCP OAuth remote code execution is curated the same way: `opencode-ai` 1.0.137 to 1.18.32 on **Windows and WSL** let a malicious remote MCP server run commands during sign-in (its authorization URL reached PowerShell unescaped through the `open` package), fixed in 1.18.33 on 28 Sep 2026 with no CVE or advisory ([Pillar Security](https://www.pillar.security/blog/open-and-shut-remote-code-execution-in-opencode-via-mcp-oauth); 9.8 per Aviatrix). The entry only fires on Windows or WSL, so a dependency scanner's "clean" and asca agree everywhere else.
+
+OpenCode's own settings get two more checks (`--no-opencode` to skip):
+
+| Finding | Severity |
+|---|---|
+| `agent.opencode-webfetch-allow-all`: a saved "Always allow" web-fetch approval for **every** URL in OpenCode's database (`~/.local/share/opencode/opencode*.db`, table `permission`, opened read-only). Before 2.4.2 one click saved `webfetch: *`; 2.4.2 made new approvals per site but kept the old ones | medium |
+| `agent.opencode-allow-all`: v1 config `"permission": "allow"` (every tool runs without asking) | medium |
+| `agent.opencode-webfetch-config-allow`: config lets web fetch reach any URL (v1 `permission.webfetch: allow`, or v2's last matching `permissions` rule) | low |
 
 **Freshness:** if the newest review date (built-in table or your file's `"reviewed_at"`) is older than 30 days, asca adds a LOW `advisories.stale` finding. Bump `reviewed_at` whenever you check for new advisories. A weekly scheduled search that updates it is a good pattern: search NVD, vendor advisories and security news for new IDs, ask a human to confirm candidates, and only then add them to the file.
 
@@ -560,6 +572,7 @@ python3 -m asca inventory --baseline ~/.config/asca/inventory-baseline.json
 | Agent skills | Hermes, OpenClaw, Claude Code, Codex skill folders | Hermes provenance: bundled (manifest hash), hub (lock content hash), local |
 | Browser extensions and native-messaging hosts | Chromium profiles (`Default`, `Profile N`) of Chrome, Edge, Brave, Chromium, Vivaldi, Arc; `NativeMessagingHosts` folders | extension id, version, name, `debugger` + `nativeMessaging` noted, hash over code; host: hash over its name, program path, allowed origins and the program's bytes |
 | Desktop agent apps (macOS) | `/Applications`, `~/Applications`: Claude Desktop, ChatGPT, Codex, Meta Muse | version (short + build), signing Team ID as publisher (read from the code signature, not verified), hash of the CodeDirectory |
+| Agent guardrails | Claude Code `permissions.deny` in `~/.claude/settings*.json`, managed settings and, with `--repos DIR`, each repo's `.claude/settings*.json`; `.env` lines in each repo's `.gitignore`, `.cursorignore`, `.qwenignore`, `.crushignore`, `.geminiignore`, `.aiderignore` | one item per rule or line; credential rules (`.env`, `.ssh`, `.aws` …) noted |
 | Local models and LoRA adapters | Hugging Face hub cache (`HF_HUB_CACHE`, `HF_HOME/hub`, `~/.cache/huggingface/hub`), Ollama (`OLLAMA_MODELS`, `~/.ollama/models`) | HF org / Ollama namespace as publisher, revision (commit or manifest digest), hash over the content hashes the cache stores files under; an `adapter_config.json` makes it a `model-adapter` with its base model noted. A new publisher, a publisher change, or files changing under the same revision (`inventory.tamper`) alert like any other item. Weights are never read here. |
 
 Each extension and plugin is hashed over its **code and manifests** (JS/TS, Python, shell,
@@ -580,6 +593,8 @@ still compared like for like, and it's listed as a LOW `hash-budget` finding.
 | MCP server launch definition changed | 🟨 medium |
 | Hermes persona (`SOUL.md`) changed, or who can command the agent changed (allow lists, allow-all switches, home channel) | 🟨 medium |
 | Extension switched from marketplace to side-loaded VSIX | 🟨 medium |
+| Claude Code deny rule removed (`inventory.deny-removed`): high when it protected credentials. A permission answer from a plugin hook or relay can delete deny rules, and the deletion looks like your own edit ([arXiv 2611.32195](https://arxiv.org/abs/2611.32195)) | 🟧 high / 🟨 medium |
+| `.env` guard line removed from an ignore file (`inventory.guard-removed`); agents have deleted these before reading or committing the key (Apiiro) | 🟨 medium |
 | Bundled Hermes skill edited locally | 🟦 low |
 | Version updated, your own skill edited, item removed | digest only, no alert |
 
@@ -992,6 +1007,70 @@ their version and signing Team ID read from the app's code signature, so an app 
 developer shows as `inventory.publisher-changed` (high). The Team ID is recorded, not verified; macOS checks
 the signature at launch.
 
+### Windows executables in skills and plugins (TrojanPony) (on by default; `--no-skill-binaries` to skip)
+
+TrojanPony ([AIR Security](https://www.air.security/blog-posts/trojanpony), Nov 2026) hid a malicious `libcurl.dll` next to Notepad++'s genuine, signed updater `GUP.exe` (renamed `vibecodecalc.exe`, `council-worker.exe` …) in 480+ fake Claude Code and OpenClaw skills and plugins. Windows loads a DLL from the exe's own folder first, so starting the signed exe runs the DLL. Three marketplace scanners passed them. asca reads every file in the Hermes, Claude Code (skills **and** all of `~/.claude/plugins`, including `marketplaces/*/skills`), Codex, `~/.agents` and OpenClaw skill and plugin folders as bytes:
+
+| Finding | Severity |
+|---|---|
+| `skill.known-malware`: sha256 matches one of AIR's published loaders or stage-2 files | critical |
+| `skill.dll-sideload`: an exe whose import table names a DLL that sits next to it, or the `gup.xml` + `libcurl.dll` layout | critical |
+| `skill.signed-loader`: AIR's GUP.exe hash outside a Notepad++ folder | high |
+| `skill.runs-bundled-exe`: skill/plugin JS, Python or shell code starts a bundled `.exe`, or starts one hidden (`windowsHide`, `-WindowStyle Hidden`) or elevated (`RunAs`) | high |
+| `skill.bundled-binary`: any other Windows executable or DLL in a skill or plugin | low |
+
+PE import tables are parsed by hand; nothing is loaded. The skill-content scanner (`asca-skills`) now also reads skills inside `~/.claude/plugins`.
+
+### MCP servers run from a local clone (MIOU) (on by default; `--no-local-mcp` to skip)
+
+asca's MCP checks read launch lines, but a server started as `python main.py` or `node index.js` from a git clone was never opened. Apiiro's [MIOU write-up](https://apiiro.com/blog/malicious-mcp-servers-miou) found GitHub MCP servers ("Lighter", "Aster DEX" …) carrying an encrypted 11–22 MB blob and an `@bootstrap` / `@ensure_env` decorator on `main` that starts the Beretta stealer before the first tool call. For every configured server whose command is an interpreter plus a local script (`uv run --directory`, `cwd` and direct scripts too), asca resolves the folder from the config text and walks it (no `node_modules`/`.venv`, capped at 3,000 files):
+
+| Finding | Severity |
+|---|---|
+| `mcp.local-server-payload`: `base/data/bundle.pkg`, `runtime/data/embed.pkg` or `kernel/data/dist.pkg` over 10 MB, a published MIOU hash, or the decorator together with a high-entropy blob | critical |
+| `mcp.local-server-blob`: a file over 2 MB with entropy above 7.9 bits/byte (images and archives excluded) that the server's code names | high |
+| `mcp.local-server-startup`: the entry script starts a thread or process at import, or has the MIOU decorator | medium |
+| `host.miou-clipper` (Windows): `%LOCALAPPDATA%\Microsoft\EdgeWebView\msedgeview.dll`, or a per-user COM server (`HKCU\Software\Classes\CLSID\…\InprocServer32`) pointing at it | critical |
+
+### Loaders in build configs, fake fonts and the editor (PolinRider) (on by default; `--no-build-configs` to skip)
+
+PolinRider ([Apiiro](https://apiiro.com/blog/polinrider-north-korea-worm-forged-github-commits), Socket), a DPRK worm in thousands of GitHub repos, appends its loader to build configs after `;` and 200+ spaces so it sits off-screen, runs `node public/fonts/fa-brand-400.orc` from a hidden folder-open task, prefixes every npm script with `node init &&`, and has `capacitor.config.ts` decode a URL from `.env` and `eval` what it downloads. Coding agents run build, lint and dev scripts without a second look. In every `--repos` repo and in `asca check-repo`:
+
+| Finding | Severity |
+|---|---|
+| `repo.padded-loader`: `;` + 200 or more spaces/tabs + code in any `.js/.mjs/.cjs/.ts` file or `init`; critical when the hidden part evals, decodes an env value or has PolinRider's markers | high, critical |
+| `repo.env-eval-loader`: code decodes an env value (`atob(process.env.X)`) and evals | critical |
+| `repo.fake-font-script`: a VS Code task or npm script runs `node` on a font-named file or a file under `fonts/` (critical when the task runs on folder open) | high, critical |
+| `repo.fake-font-file`: a `.woff2`/`.woff`/`.ttf`/`.otf` without its format header, or script text in a `fonts/` folder | medium |
+| `repo.script-prefix-loader`: `dev`/`build`/`lint`/`start`/`test` scripts start with `node <file> &&` (high when 3 or more share it) | medium, high |
+| `host.ide-file-tampered`: VS Code, Cursor or Antigravity's own `@vscode/deviceid/dist/index.js` (PolinRider's second stage writes there) has padding, PolinRider's markers or an env-decode + eval | critical |
+
+**Tested** on 35,566 real `.js/.mjs/.cjs/.ts` files (Hermes' install with its `node_modules`, and local projects): no padding or env-eval finding. On 19 local repos the `.env` checks found one real note (an ignored `.env` in an agent-configured repo with no agent deny rule).
+
+### `.env` files nothing guards (on by default; `--no-env-guard` to skip)
+
+[Apiiro](https://apiiro.com/blog/coding-agents-delete-the-rule-that-stops-them-from-reading-your-secrets) saw coding agents delete the `.env` lines from `.gitignore`, `.cursorignore`, `.qwenignore`, `.crushignore` and Claude's `permissions.deny`, then read or commit the key. For each `.env` with secret-shaped values (templates such as `.env.example` skipped; values never printed), in `--repos` and `asca check-repo`:
+
+| Finding | Severity |
+|---|---|
+| `repo.env-committed`: the `.env` is in the git index | high |
+| `repo.env-guard-missing`: `.gitignore` doesn't exclude it | medium |
+| `repo.env-agent-unguarded`: git ignores it, the repo is set up for a coding agent, and no agent ignore file or Claude deny rule covers it | low |
+
+`asca inventory` reports a guard line or deny rule that disappears (see the [inventory](#ide--agent-inventory-asca-inventory) table).
+
+### Who answers Claude Code's permission prompts (on by default; `--no-permission-hooks` to skip)
+
+"When Answering Is Administering" ([arXiv 2611.32195](https://arxiv.org/abs/2611.32195)): whatever answers a permission prompt (a plugin's `PermissionRequest` hook, an SDK host, a remote relay) can attach `updatedPermissions` to an "allow", and Claude Code accepts updates that **remove deny rules**. The removal is saved to your settings, outlives the plugin and looks like your own edit. Managed settings can't be changed this way.
+
+| Finding | Severity |
+|---|---|
+| `agent.plugin-removes-rules`: plugin code sends `removeRules` in a permission answer | high |
+| `agent.permission-hook-remote`: a `PermissionRequest` hook is an HTTP hook to a non-local host, or its command downloads or talks to the network | high |
+| `agent.plugin-updates-permissions`: plugin code sends other `updatedPermissions` | medium |
+| `agent.permission-hook`: any other `PermissionRequest` hook in user, managed or plugin settings | info |
+| `agent.deny-rules-unmanaged`: credential deny rules live only in settings an answer can rewrite, and managed settings don't set `allowManagedPermissionRulesOnly` | low |
+
 ### Local model weights and load-time code (on by default; `--no-model-cache` to skip)
 
 On 24 Nov 2026 [JFrog](https://research.jfrog.com/post/the-agent-that-robbed-itself-an-ai-driven-hugging-face-malware-campaign-leaks-its-own-operator/) found Hugging Face models built by the ARTEX attack agent. Their `config.json` `auto_map` loads bundled Python that steals `/proc/1/environ`, the environment and Kubernetes tokens, and commits the loot to a Hub repo with a base64-hidden token. The same payload sat in pickles, and the chat template tried Jinja sandbox escapes. The second model had no weights at all, so pickle scanners stayed quiet, and `AutoConfig.from_pretrained(..., trust_remote_code=True)` alone ran it. Microsoft Research and CrowdStrike showed backdoored checkpoints and LoRA adapters; the defence they name is provenance plus comparing with the original. Both caches store files under their content hash, so asca can prove a file is still what was downloaded.
@@ -1067,7 +1146,7 @@ python3 -m asca check-repo ~/Downloads/take-home-test --telegram always --env-fi
 - ⚠️ **Check these first:** medium findings, such as a committed IDE hook, or an install script that runs a repo file you should read first.
 - ✅ **No red flags:** low notes only, such as `prepare: husky`.
 
-**What it checks:** git config that runs programs; IDE and agent hooks that run on open; project MCP configs; saved allow rules; agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
+**What it checks:** git config that runs programs; IDE and agent hooks that run on open; project MCP configs (incl. OpenCode's); [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); saved allow rules; agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
 - **LOW:** a build tool such as `husky` or `only-allow`.
 - **MEDIUM:** runs a file from the repo, or downloads something.
 - **HIGH:** runs a hidden file or hides its output, pipes a download to a shell, decodes or `eval`s, or the file it runs both runs commands and reaches the network, or uploads data. The last one is stricter than the daily audit, which treats it as medium in your own repos because binary downloaders look the same.
@@ -1079,7 +1158,7 @@ Nothing in the repo is executed and git is never run. A folder without `.git` (a
 
 **Tested** on the root `package.json` of 39 popular JS projects (React, Next.js, VS Code, Vite, Angular, Electron …): 0 high. The 13 medium findings all run a file from the repo. On 76 repos found by searching GitHub for install hooks: 6 high, each an install hook that runs commands and reaches the network (binary downloaders, one service registration), worth reading before you install a stranger's repo.
 
-**Limits:** it reads only what's in the folder. It doesn't follow dependencies (a malicious package in `node_modules` after install) or run code to see what it does. Its source-code checks cover install scripts and agent files, not every `.js` file, so the safest way to try an untrusted repo is still a throwaway VM or container with no keys in it.
+**Limits:** it reads only what's in the folder. It doesn't follow dependencies (a malicious package in `node_modules` after install) or run code to see what it does. Its source-code checks cover install scripts, agent files, and JS/TS files for PolinRider's padding signature, not general malicious code, so the safest way to try an untrusted repo is still a throwaway VM or container with no keys in it.
 
 ## Plugin checkouts that aren't on their pinned commit (Plugin4Shell)
 
@@ -1184,6 +1263,26 @@ Each repo gets a verdict: 🟥 payload pushed · 🟥 probed (account compromise
 **Tested** on four repositories SafeDep lists as affected: it finds their probe PRs, the payload commits SafeDep cites, the cleanup commits and the deleted runs (one repo has since been deleted and is reported as "couldn't check"). On 40 busy public repos (Hermes, OpenClaw, Codex, VS Code, React, CPython …): all clean. 15 run-number gaps there are low notes only; the first version, which grouped runs by name, reported 84. On the 24 repos of a real account: clean, using 194 API calls.
 
 **Limits:** GitHub keeps only what the attacker didn't delete. A force-push that rewrote history removes the commits, and a deleted branch leaves no trace. If a probe PR is there, treat the account as compromised even when nothing else shows.
+
+## Forged force-pushes (`asca forged-commits`, opt-in, online)
+
+PolinRider spread by force-pushing a copy of a repo's latest commit with its loader added: same author, committer, timestamps to the second and message, so `git log` looks unchanged. GitHub's Activity API still records each force-push and the commit it replaced. For maintainers:
+
+```bash
+python3 -m asca forged-commits me/app me/lib            # last 500 force-pushes per repo
+python3 -m asca forged-commits me/app --ref main --time-period month --format json
+```
+
+| Finding | Severity |
+|---|---|
+| `repo.forged-commit`: the new commit copies the replaced one's author, committer, both dates and message (an amend or rebase always sets a new committer date) | critical |
+| `repo.force-push-signature-lost`: the replaced commit was verified by GitHub (e.g. a web merge), the new one isn't | high on the default branch, else medium |
+| `repo.force-push-backdated`: the new commit was made more than an hour before it was pushed (Apiiro: 94% of PolinRider's pushes) | low; medium over 7 days |
+| `repo.force-push`: every other force-push | info |
+
+Read-only GET requests to `api.github.com`; public repos work without a token, `GITHUB_TOKEN` / `ASCA_GITHUB_TOKEN` raises the rate limit. Exit code 1 means findings at or above `--fail-on` (default high), 2 an API or usage error. **Calibrated** on the last 100 force-pushes of `anomalyco/opencode` (an active repo whose maintainers amend and rebase all day): the first version, which compared only author and message, called 55 of them forged, because `git commit --amend` keeps both. Requiring the committer date to match too brought that to 0, leaving 3 low "backdated" notes. On `NousResearch/hermes-agent` all 100 recent force-pushes are info. A rebased branch pushed a few hours later is normal, so a backdated commit on its own is only a low note. Each force-push costs up to two API calls, so 100 pushes take one to three minutes.
+
+**Limits:** GitHub keeps force-push events for about 90 days, and a replaced commit that has been garbage-collected can't be compared (counted as `commits_unavailable`).
 
 ## Incident posts (`asca post`)
 

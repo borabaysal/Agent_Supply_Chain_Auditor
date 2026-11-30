@@ -11,8 +11,8 @@ import pathlib
 
 import pytest
 
-from asca import (agentvers, aistack, autostart, browserext, devcreds, models, pthtargets, pystartup, secrets, tcc,
-                  userhooks)
+from asca import (agentvers, aistack, autostart, browserext, buildconfig, devcreds, mcplocal, models, opencode,
+                  permhooks, pthtargets, pystartup, secrets, skillbin, tcc, userhooks)
 from asca.inventory import collect as inv_collect
 
 REAL_HOME = pathlib.Path.home().resolve()     # captured before any test changes HOME
@@ -130,6 +130,30 @@ def _no_host_browsers_or_apps(monkeypatch):
         home, budget, out, {} if env is None else env, False))
     monkeypatch.setattr(inv_collect, "agent_apps", lambda out, app_dirs=None, home=None: real_apps(
         out, app_dirs if app_dirs is not None else ([home / "Applications"] if home else []), home))
+
+
+@pytest.fixture(autouse=True)
+def _no_host_agent_extras(monkeypatch):
+    """OpenCode, Claude permission hooks, skill binaries, IDE app files and the Windows clipper/registry check read
+    the real home, XDG/LOCALAPPDATA, /Applications and HKCU. Tests see only what they plant."""
+    for mod in (opencode, permhooks):
+        real = mod.audit
+
+        def isolated(home, stats, env=None, _real=real):
+            if pathlib.Path(home).resolve() == REAL_HOME:
+                return []
+            return _real(home, stats, env={} if env is None else env)
+
+        monkeypatch.setattr(mod, "audit", isolated)
+    real_bin = skillbin.audit
+    monkeypatch.setattr(skillbin, "audit", lambda home, hermes_home, stats, scan_roots=None: [] if pathlib.Path(
+        home).resolve() == REAL_HOME else real_bin(home, hermes_home, stats, scan_roots=scan_roots))
+    real_ide = buildconfig.audit_ide
+    monkeypatch.setattr(buildconfig, "audit_ide", lambda home, stats, env=None, system=True: [] if pathlib.Path(
+        home).resolve() == REAL_HOME else real_ide(home, stats, {} if env is None else env, system=False))
+    real_host = mcplocal.host_audit
+    monkeypatch.setattr(mcplocal, "host_audit", lambda env=None, registry=None: [] if env is None else real_host(
+        env, registry=registry or (lambda dll: [])))
 
 
 @pytest.fixture(autouse=True)

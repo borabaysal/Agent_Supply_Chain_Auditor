@@ -76,7 +76,7 @@ def test_finding_groups_advisories_and_names_repo_only_ones(tmp_path):
 
 def test_patched_versions_are_clean():
     inst = [{"agent": "claude-code", "version": "2.99.0", "where": "/x"}, {"agent": "codex", "version": "0.146.0", "where": "/y"},
-            {"agent": "goose", "version": "1.44.0", "where": "/z"}]
+            {"agent": "goose", "version": "1.61.1", "where": "/z"}]
     assert A.audit({}, installs=inst) == []
 
 
@@ -138,7 +138,9 @@ def test_bundled_table_is_well_formed():
     for agent, rows in table.items():
         for r in rows:
             assert r["id"].startswith("GHSA-") and r["ranges"] and r["severity"] in A._SEV
-            assert all(A.parse(w) for rng in r["ranges"] for w in [x.strip().split()[-1] for x in rng.split(",")])
+            # vendor advisories sometimes omit the space (OpenCode: ">=1.14.30")
+            assert all(A.parse(w.lstrip("<>=!")) for rng in r["ranges"]
+                       for w in [x.strip().split()[-1] for x in rng.split(",")])
 
 
 def test_cli_flag(tmp_path, monkeypatch):

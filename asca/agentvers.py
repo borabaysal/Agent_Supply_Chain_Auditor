@@ -9,6 +9,7 @@ Installed versions are read from files only; no agent binary is ever run:
 | Codex | ``@openai/codex/package.json``; Homebrew ``Cellar``/``Caskroom`` ``codex/<version>`` |
 | Gemini CLI | ``@google/gemini-cli/package.json``; Homebrew ``gemini-cli/<version>`` |
 | goose | Homebrew ``block-goose-cli/<version>`` (the curl installer leaves no version on disk) |
+| OpenCode | ``opencode-ai/package.json`` (1.x) and ``@opencode/cli/package.json`` (2.x); Homebrew ``opencode``/``opencode-v2`` (the curl installer's ``~/.opencode/bin`` has no version on disk) |
 | Claude Desktop | ``Claude.app/Contents/Info.plist`` (macOS) |
 
 Versions are matched against a bundled table (``asca/agentadv_data.py``) built from the GitHub
@@ -44,6 +45,10 @@ AGENTS: dict[str, dict] = {
                    "upgrade": "`npm install -g @google/gemini-cli@latest` or `brew upgrade gemini-cli`"},
     "goose": {"label": "goose", "npm": None, "repos": ("block/goose",), "repo_packages": {"goose", "goose-cli"},
               "brew": ("block-goose-cli",), "upgrade": "`goose update` or `brew upgrade block-goose-cli`"},
+    "opencode": {"label": "OpenCode", "npm": "opencode-ai", "npm_alt": ("@opencode/cli",),
+                 "repos": ("anomalyco/opencode",), "repo_packages": {"opencode-ai", "@opencode/cli", "opencode"},
+                 "brew": ("opencode", "opencode-v2"),
+                 "upgrade": "`npm install -g @opencode/cli@latest` (or `opencode-ai@latest` for 1.x) or `brew upgrade opencode`"},
     "claude-desktop": {"label": "Claude Desktop", "npm": None, "repos": ("anthropics/claude-code",),
                        "repo_packages": {"Claude Desktop"}, "brew": (),
                        "upgrade": "Claude menu → Check for Updates, or download it again from claude.ai/download"},
@@ -55,7 +60,32 @@ CURATED: dict[str, list[dict]] = {
                           "auto-update (no advisory published; fix per Air Security and the CSA research note)",
                "source": "Air Security / CSA research note",
                "url": "https://labs.cloudsecurityalliance.org/research/csa-research-note-plugin4shell-ai-coding-agent-supply-chain/"}],
+    "opencode": [{"id": "OPENCODE-MCP-OAUTH-RCE", "cve": "", "severity": "critical",
+                  "ranges": [">= 1.0.137, <= 1.18.32"], "fixed": "1.18.33", "platforms": ["windows", "wsl"],
+                  "summary": "a malicious remote MCP server runs commands during OAuth sign-in on Windows/WSL (its "
+                             "authorization URL went unescaped into PowerShell via `open` 10.1.2); fixed in 1.18.33 "
+                             "with no CVE or advisory (proposed CVSS 9.8)",
+                  "source": "Pillar Security; Aviatrix",
+                  "url": "https://www.pillar.security/blog/open-and-shut-remote-code-execution-in-opencode-via-mcp-oauth"}],
 }
+
+
+def host_platforms() -> set[str]:
+    """{"windows"} / {"linux", "wsl"} / {"macos"} / {"linux"}: curated entries can be limited to some."""
+    import sys
+    if os.name == "nt":
+        return {"windows"}
+    if sys.platform == "darwin":
+        return {"macos"}
+    try:
+        with open("/proc/version", encoding="utf-8", errors="replace") as fh:
+            wsl = "microsoft" in fh.read().lower()
+    except OSError:
+        wsl = False
+    return {"linux", "wsl"} if wsl else {"linux"}
+
+
+PLATFORMS = host_platforms
 _SEV = {"critical": Severity.CRITICAL, "high": Severity.HIGH, "moderate": Severity.MEDIUM, "medium": Severity.MEDIUM,
         "low": Severity.LOW}
 _VER = re.compile(r"^v?(\d+(?:\.\d+){0,3})(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$")
@@ -204,8 +234,8 @@ def installed(home: Path | None = None, env: dict | None = None, brew_dirs: list
 
     for root in _npm_roots(home, env):
         for agent, spec in AGENTS.items():
-            if spec["npm"]:
-                pj = root / spec["npm"] / "package.json"
+            for pkg in ([spec["npm"]] if spec["npm"] else []) + list(spec.get("npm_alt", ())):
+                pj = root / pkg / "package.json"
                 if pj.is_file():
                     add(agent, _pkg_version(pj), pj)
     # Claude Code native installer: versions/<version>; the active one is what ~/.local/bin/claude points to
@@ -258,8 +288,20 @@ def bundled() -> tuple[str, dict]:
     return agentadv_data.REVIEWED_AT, agentadv_data.ADVISORIES
 
 
+def _hits(version: str, ranges: list[str], fixed: str) -> bool:
+    """in_range, but an open-ended range (">=1.14.30" with no upper bound) stops at a single stated fixed
+    version. Vendor repository advisories sometimes leave the bound out: OpenCode's GHSA-632h-h47v-g4x4 says
+    ">=1.14.30" and "patched: 1.18.22", which would otherwise flag every later release, 2.x included."""
+    if not any(in_range(version, r) for r in ranges):
+        return False
+    fx = [f.strip() for f in str(fixed or "").split(",") if f.strip()]
+    if len(fx) == 1 and parse(fx[0]) and not any("<" in r for r in ranges):
+        return not in_range(version, f">= {fx[0]}")
+    return True
+
+
 def match(version: str, table: list[dict]) -> list[dict]:
-    return [a for a in table if any(in_range(version, r) for r in a.get("ranges") or [])]
+    return [a for a in table if _hits(version, a.get("ranges") or [], a.get("fixed", ""))]
 
 
 def query_repo(repo: str, packages: set[str], version: str, timeout: float = 20.0, get=adv._get_json) -> list[dict]:
@@ -272,7 +314,8 @@ def query_repo(repo: str, packages: set[str], version: str, timeout: float = 20.
     for a in data or []:
         vulns = [v for v in a.get("vulnerabilities") or [] if (v.get("package") or {}).get("name") in packages]
         rngs = [v.get("vulnerable_version_range") for v in vulns if v.get("vulnerable_version_range")]
-        if rngs and any(in_range(version, r) for r in rngs):
+        fixed = ", ".join(sorted({str(v.get("patched_versions") or "").strip() for v in vulns} - {""}))
+        if rngs and _hits(version, rngs, fixed):
             out.append({"id": a["ghsa_id"], "cve": a.get("cve_id") or "", "severity": a.get("severity") or "medium",
                         "summary": (a.get("summary") or "")[:200], "ranges": rngs,
                         "fixed": ", ".join(sorted({str(v.get("patched_versions") or "").strip() for v in vulns} - {""})),
@@ -368,7 +411,9 @@ def audit(stats: dict, *, use_online: bool = False, home: Path | None = None, in
     reviewed, table = bundled()
     out: list[Finding] = []
     for inst in installs:
-        rows = match(inst["version"], table.get(inst["agent"], []) + CURATED.get(inst["agent"], []))
+        here = PLATFORMS()
+        rows = match(inst["version"], table.get(inst["agent"], []) + [
+            c for c in CURATED.get(inst["agent"], []) if not c.get("platforms") or here & set(c["platforms"])])
         if use_online:
             live, errors = online_fn(inst["agent"], inst["version"])
             rows += live
