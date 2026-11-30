@@ -8,6 +8,9 @@ Try it on sample data first: `python3 -m asca demo`
 $ asca --repos ~/Projects --telegram fail --env-file ~/.hermes/.env
 asca 0.5.0: FAIL (fail-on high)
   critical=1  high=2  medium=1  low=5  info=2  suppressed=0
+  agents on this host:
+    ✅ Hermes Agent 0.23.4 (agent): no known vulnerabilities
+    ⚠️ Claude Code 2.1.128 (CLI): 6 known vulnerabilities (worst: high)
   [CRITICAL] core.fsmonitor names a program git runs on every index refresh
       ~/Projects/downloaded-repo/.git/config:3
   [HIGH] Hub skill `some-community-skill` is not pinned to a commit
