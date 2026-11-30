@@ -48,12 +48,12 @@ def main() -> int:
     data: dict[str, list] = {}
     for key, spec in AGENTS.items():
         rows: dict[str, dict] = {}
-        if spec.get("npm"):
-            for a in pages(f"{API}/advisories?ecosystem=npm&affects={spec['npm']}"):
+        for npm in ([spec["npm"]] if spec.get("npm") else []) + list(spec.get("npm_alt", ())):
+            for a in pages(f"{API}/advisories?ecosystem=npm&affects={npm}"):
                 ranges = [v.get("vulnerable_version_range") for v in a["vulnerabilities"]
-                          if (v.get("package") or {}).get("name") == spec["npm"] and v.get("vulnerable_version_range")]
+                          if (v.get("package") or {}).get("name") == npm and v.get("vulnerable_version_range")]
                 fixed = sorted({v.get("first_patched_version") for v in a["vulnerabilities"]
-                                if (v.get("package") or {}).get("name") == spec["npm"] and v.get("first_patched_version")})
+                                if (v.get("package") or {}).get("name") == npm and v.get("first_patched_version")})
                 if ranges:
                     rows[a["ghsa_id"]] = {"id": a["ghsa_id"], "cve": a.get("cve_id") or "", "severity": a["severity"],
                                           "summary": (a.get("summary") or "")[:200], "ranges": ranges,

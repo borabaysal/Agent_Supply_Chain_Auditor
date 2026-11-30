@@ -17,6 +17,9 @@ What runs (all static; nothing in the repo is executed, git is never run):
 - npm lifecycle scripts (``preinstall``/``install``/``postinstall``/``prepare``) that run on
   ``npm install`` (see asca.installhooks), and workflow steps that hand out every secret or the
   Actions runtime token (asca.wfsecrets); wfx stealer indicators are critical
+- PolinRider: code after ``;`` + 200 spaces in build configs, node running "font" files, npm scripts that all
+  start with ``node <file> &&``, env-decode + eval (asca.buildconfig)
+- ``.env`` files with secrets that are committed or not git-ignored (asca.envguard)
 
 A folder without ``.git`` (a zip) is treated as if every file were committed.
 Exit codes: 0 no finding at or above ``--fail-on`` (default medium), 1 there are, 2 usage error.
@@ -32,7 +35,8 @@ import sys
 from html import escape
 from pathlib import Path
 
-from . import __version__, ciagent, discover, installhooks, repohooks, report, symlinks, wfsecrets
+from . import __version__, buildconfig, ciagent, discover, envguard, installhooks, repohooks, report, symlinks, \
+    wfsecrets
 from .model import Finding, Severity
 
 INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md", "CLAUDE.local.md", "GEMINI.md", ".cursorrules", ".windsurfrules",
@@ -88,7 +92,7 @@ def check(root: Path, stats: dict | None = None) -> list[Finding]:
     if git_dir:
         findings += discover.audit_repo(root)
     else:
-        for name in (".mcp.json", ".cursor/mcp.json", ".vscode/mcp.json", ".gemini/settings.json"):
+        for name in discover.PROJECT_MCP:
             if (root / name).is_file():
                 findings += discover.audit_json_mcp(root / name)
     findings += repohooks.audit_repo(root, git_dir, assume_committed=archive)
@@ -99,6 +103,8 @@ def check(root: Path, stats: dict | None = None) -> list[Finding]:
     findings += audit_instructions(root)
     findings += audit_package_scripts(root, git_dir, assume_committed=archive)
     findings += wfsecrets.audit_repo(root, git_dir, assume_committed=archive)
+    findings += envguard.audit_repo(root, git_dir, assume_committed=archive)
+    findings += buildconfig.audit_repo(root, git_dir)
     uniq: dict[str, Finding] = {}
     for f in findings:
         uniq.setdefault(f.fingerprint, f)

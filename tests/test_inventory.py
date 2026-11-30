@@ -449,3 +449,32 @@ def test_never_executes_or_runs_git(env, monkeypatch):
     item = next(i for i in rep["items"] if i["id"] == "gitplug")
     assert item["version"] == "c" * 12 and item["publisher"] == "someone" and item["origin"] == "git"
     assert not Path("/tmp/pwned").exists()
+
+
+# ------------------------------------------------------------------ guardrails: deny rules and .env guards
+
+def test_deny_rule_and_env_guard_removal(env, tmp_path):
+    c = env.home / ".claude"
+    c.mkdir()
+    settings = c / "settings.json"
+    settings.write_text(json.dumps({"permissions": {"deny": ["Read(./.env)", "Bash(curl:*)", "Read(~/.ssh/**)"]}}))
+    repos = tmp_path / "code"
+    repo = repos / "app"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+    (repo / ".gitignore").write_text("node_modules/\n.env\n.env.*\n")
+    (repo / ".cursorignore").write_text(".env\n")
+    rc, rep = env.run("--repos", str(repos))
+    kinds = {i["kind"] for i in rep["items"]}
+    assert {"deny-rule", "env-guard"} <= kinds
+    assert not any(f["rule"].startswith("inventory.") and f["severity"] != "info" for f in rep["findings"])
+    # an agent (or a permission answer) deletes two deny rules and a guard line
+    settings.write_text(json.dumps({"permissions": {"deny": ["Read(~/.ssh/**)"]}}))
+    (repo / ".gitignore").write_text("node_modules/\n.env.*\n")
+    rc, rep = env.run("--repos", str(repos))
+    got = _rules(rep, "low")
+    assert ("inventory.deny-removed", "high") in got          # Read(./.env) protected credentials
+    assert ("inventory.deny-removed", "medium") in got        # Bash(curl:*)
+    assert ("inventory.guard-removed", "medium") in got
+    titles = [f["title"] for f in rep["findings"] if f["rule"] == "inventory.deny-removed"]
+    assert any("Read(./.env)" in t for t in titles)

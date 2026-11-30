@@ -14,6 +14,9 @@
 | version changed (same publisher), your own skill edited, removed | inventory.version-changed / .edited / .removed | info (digest only) |
 | Hermes persona (SOUL.md) changed | inventory.persona-changed | medium |
 | who can command the agent changed (allow lists, allow-all switches, home channel) | inventory.access-changed | medium |
+| Claude Code deny rule removed (``--repos`` adds project settings) | inventory.deny-removed | high if it protected credentials, else medium; low if the file is gone |
+| ``.env`` line removed from .gitignore / .cursorignore / .qwenignore / .crushignore … | inventory.guard-removed | medium |
+| native-messaging host changed | inventory.bridge-changed | medium |
 
 Persona and access items are learned silently the first time they appear (upgrades don't alert).
 """
@@ -90,6 +93,37 @@ def state_findings(items: list[Item], known_bad: list[dict]) -> list[Finding]:
     return out
 
 
+def _guard_removed(k: str, d: dict) -> Finding:
+    """A Claude deny rule or a .env guard line is gone. Removing a rule looks the same whether you, an agent or
+    a permission reply from a hook did it (arXiv 2611.32195), so it's reported either way."""
+    path = Path(d.get("path", ""))
+    still = path.is_file()
+    rule = d.get("id", "")
+    if d.get("kind") == "deny-rule":
+        cred = bool(d.get("note"))
+        sev = (Severity.HIGH if cred else Severity.MEDIUM) if still else Severity.LOW
+        return Finding(
+            rule="inventory.deny-removed", category="inventory", severity=sev,
+            title=f"Claude Code deny rule removed: `{rule}`" + (" (protected credentials)" if cred else ""),
+            location=str(path), subject=f"{k}:removed",
+            detail=(f"`{rule}` was in permissions.deny of {path} ({d.get('origin', '')} settings) at the last run "
+                    f"and isn't now." if still else f"{path} itself is gone (it held `{rule}`).")
+                   + " A deny rule can be deleted by you, by an agent editing settings, or by an approval reply "
+                     "from a plugin hook or remote relay, and the result looks the same.",
+            remediation="If you didn't remove it, put it back, check which plugins register PermissionRequest hooks "
+                        "(the audit lists them), and move rules that must hold into managed settings with "
+                        "`allowManagedPermissionRulesOnly`.")
+    sev = Severity.MEDIUM if still else Severity.LOW
+    return Finding(
+        rule="inventory.guard-removed", category="inventory", severity=sev,
+        title=f".env guard removed from {path.name}: `{rule}`", location=str(path), subject=f"{k}:removed",
+        detail=(f"`{rule}` was in {path} at the last run and isn't now." if still else
+                f"{path} itself is gone (it held `{rule}`).")
+               + " Apiiro saw coding agents delete these lines before reading or committing the key.",
+        remediation=f"Restore `{rule}` in {path.name} unless you meant to remove it, and check that no .env was "
+                    f"committed since (`git log --all -- '*.env*'`).")
+
+
 def diff(prev: dict, items: list[Item], *, approved: set[str], same_limits: bool = True) -> list[Finding]:
     """prev: {key: item-dict} from the last state. Returns change findings."""
     out: list[Finding] = []
@@ -113,8 +147,13 @@ def diff(prev: dict, items: list[Item], *, approved: set[str], same_limits: bool
     for k, it in sorted(cur.items()):
         p = prev.get(k)
         if p is None and it.kind in ("agent-persona", "agent-access", "agent-hook", "browser-extension",
-                                     "native-messaging-host", "agent-app") and it.kind not in prev_kinds:
+                                     "native-messaging-host", "agent-app", "deny-rule", "env-guard") \
+                and it.kind not in prev_kinds:
             continue                     # first run with these item kinds: learn, don't alert
+        if p is None and it.kind in ("deny-rule", "env-guard"):
+            out.append(_f("inventory.guard-added", Severity.INFO, f"New {it.kind}: `{it.name}`", it,
+                          f"{k}:added", f"Added in {it.path}.", ""))
+            continue
         if p is None and it.kind == "agent-hook":
             out.append(_f("inventory.hook-changed", Severity.MEDIUM, f"New agent hook: {it.name} ({it.note})", it,
                           f"{k}:{it.hash[:12]}", f"A hook was added at {it.id} in {it.path}. It runs in every "
@@ -217,6 +256,9 @@ def diff(prev: dict, items: list[Item], *, approved: set[str], same_limits: bool
                           "marketplace's checks.", "Reinstall from the marketplace unless you side-loaded it."))
     for k, d in sorted(removed.items()):
         if (d.get("kind"), d.get("source"), d.get("id")) in swapped_removed:
+            continue
+        if d.get("kind") in ("deny-rule", "env-guard"):
+            out.append(_guard_removed(k, d))
             continue
         out.append(Finding(rule="inventory.removed", category="inventory", severity=Severity.INFO,
                            title=f"Removed: {_label(d)} {d.get('version', '')}".rstrip(), location=d.get("path", ""),

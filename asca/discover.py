@@ -59,6 +59,10 @@ def find_repos(roots: list[Path]) -> list[Path]:
     return uniq
 
 
+PROJECT_MCP = (".mcp.json", ".cursor/mcp.json", ".vscode/mcp.json", ".gemini/settings.json", "opencode.json",
+               "opencode.jsonc", ".opencode/opencode.json", ".opencode/opencode.jsonc")
+
+
 def audit_repo(worktree: Path) -> list[Finding]:
     git_dir = resolve_git_dir(worktree)
     if not git_dir:
@@ -72,7 +76,7 @@ def audit_repo(worktree: Path) -> list[Finding]:
         except OSError:
             pass
     # project-level MCP configs travel with the repo, so they are attacker-influenced too
-    for name in (".mcp.json", ".cursor/mcp.json", ".vscode/mcp.json", ".gemini/settings.json"):
+    for name in PROJECT_MCP:
         p = worktree / name
         if p.is_file():
             out += audit_json_mcp(p)
@@ -137,9 +141,13 @@ def load_mcp_doc(path: Path):
         # Codex: [mcp_servers.<name>] -> same shape as Hermes, iter_servers handles it
         return doc
     try:
-        return json.loads(text)
+        doc = json.loads(text)
     except ValueError:
-        return json.loads(_strip_jsonc(text))
+        doc = json.loads(_strip_jsonc(text))
+    from . import opencode
+    if opencode.is_opencode_config(path, doc):         # mcp.servers.<name> (v2) / mcp.<name> (v1), command array
+        return opencode.mcp_shape(doc)
+    return doc
 
 
 def _strip_jsonc(text: str) -> str:
@@ -199,6 +207,9 @@ CLIENT_CONFIGS = [
     ".codeium/windsurf/mcp_config.json",                               # Windsurf
     ".gemini/settings.json",                                           # Gemini CLI
     ".codex/config.toml",                                              # OpenAI Codex CLI
+    ".config/opencode/opencode.json",                                  # OpenCode
+    ".config/opencode/opencode.jsonc",
+    ".config/opencode/config.json",
     ".config/goose/config.yaml",                                       # goose (YAML: parsed via yamlmini)
     ".config/Claude/claude_desktop_config.json",                       # Claude Desktop (Linux)
     "Library/Application Support/Claude/claude_desktop_config.json",   # Claude Desktop (macOS)
