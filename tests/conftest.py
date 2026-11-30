@@ -161,6 +161,7 @@ def _no_host_apps_in_discovery(monkeypatch):
     """The "agents on this host" section reads /Applications; tests see only apps they plant in their home."""
     from asca import discovery
     monkeypatch.setattr(discovery, "SYSTEM_APP_DIRS", [])
+    monkeypatch.setattr(browserext, "APP_DIRS", [])
 
 
 @pytest.fixture(autouse=True)

@@ -86,6 +86,17 @@ def text_lines(rows: list[dict]) -> list[str]:
     return out
 
 
+def telegram_line(rows: list[dict], max_items: int = 8) -> str:
+    """One HTML line for the Telegram alert: "🤖 Agents: Hermes Agent 0.23.4 ✅ · Claude Code 2.1.128 ⚠️ 6"."""
+    import html
+    if not rows:
+        return "🤖 Agents: none found"
+    bits = [f"{html.escape(r['name'])} {html.escape(str(r['version']))} "
+            + (f"⚠️ {r['known_vulnerabilities']}" if r.get("known_vulnerabilities") else "✅") for r in rows[:max_items]]
+    more = f" · +{len(rows) - max_items} more" if len(rows) > max_items else ""
+    return "🤖 Agents: " + " · ".join(bits) + more
+
+
 def markdown(rows: list[dict]) -> list[str]:
     out = ["## Agents on this host", ""]
     if not rows:

@@ -139,6 +139,9 @@ def telegram_text(r: Report, *, host: str, report_path: str | None, max_items: i
         f"🟥 {c['critical']} · 🟧 {c['high']} · 🟨 {c['medium']} · 🟦 {c['low']}"
         + (f" · suppressed {c['suppressed']}" if c["suppressed"] else ""),
     ]
+    if r.targets.get("host_audit"):
+        from . import discovery
+        parts.append(discovery.telegram_line(r.discovery))
     items = r.failing or []
     if items:
         parts.append("")

@@ -16,7 +16,13 @@ Two things an agent with a browser extension adds to your machine (seen with Met
 | ``browser.nm-host-writable``: a host manifest or the program it starts is writable by other users | high |
 | ``browser.nm-host-missing``: the program a host names doesn't exist | low |
 | ``browser.nm-host-unknown-origins``: a host allows extension ids that aren't installed in that browser | low |
+| ``browser.nm-host-orphan``: the host program is still there but the app it belongs to is uninstalled (Meta Muse left its whole ``ChromeBridge`` folder and manifest behind) | medium when it accepts extensions that aren't installed, else low |
 | ``browser.nm-host``: one per host, what it starts and for which extensions | info |
+
+Which app a host belongs to: a table of hosts seen in our research (``KNOWN_HOST_APPS``), or a ``.app`` path the
+host program's own text names (a launcher script pointing into ``/Applications/X.app``). Installed apps are read
+from the Applications folders' ``Info.plist`` files. Hosts whose program is inside the missing app are already
+``browser.nm-host-missing``.
 
 Manifests and the first bytes of host programs are read as files; nothing is run. Windows registers hosts
 in the registry, which isn't read (only extensions are checked there); Firefox isn't covered.
@@ -60,6 +66,11 @@ RISKY_PAIR = ("debugger", "nativeMessaging")
 EXT_ID = re.compile(r"^[a-p]{32}$")
 ORIGIN = re.compile(r"^chrome-extension://([a-p]{32})/?$")
 MAX_MANIFEST = 1024 * 1024
+# native-messaging host name -> (bundle id, app) for hosts whose program lives outside the app bundle.
+# Observed: Meta Muse writes ~/Library/Application Support/Muse/ChromeBridge/host (docs/research/meta-muse.md 3b/3d).
+KNOWN_HOST_APPS = {"com.meta.muse.endo": ("com.meta.endo", "Meta Muse")}
+APP_DIRS = [Path("/Applications")]          # tests set this to [] so the CI runner's apps never count
+APP_REF = re.compile(rb"((?:/Applications|~/Applications|\$HOME/Applications)/[^\x00\n\r\"'`]{1,120}?\.app)(?=/|[\"'`\s]|$)")
 SCRIPT_SUFFIXES = (".py", ".sh", ".js", ".rb", ".pl", ".command", ".bash", ".zsh")
 
 
@@ -252,6 +263,52 @@ def _writable_by_others(p: Path) -> list[str]:
     return bad
 
 
+def installed_apps(home: Path) -> dict[str, str] | None:
+    """{bundle id: app path} for apps at the top of the Applications folders; None off macOS-style layouts (no
+    Applications folder anywhere), so nothing is called uninstalled on Linux or Windows."""
+    import plistlib
+    dirs = [d for d in fsutil.system(*APP_DIRS) + [home / "Applications"] if fsutil.is_dir(d)]
+    if not dirs:
+        return None
+    out: dict[str, str] = {}
+    for d in dirs:
+        try:
+            bundles = sorted(p for p in d.iterdir() if p.suffix == ".app")
+        except OSError:
+            continue
+        for b in bundles:
+            try:
+                with (b / "Contents" / "Info.plist").open("rb") as fh:
+                    info = plistlib.load(fh)
+            except (OSError, plistlib.InvalidFileException, ValueError):
+                continue
+            if isinstance(info, dict) and info.get("CFBundleIdentifier"):
+                out[str(info["CFBundleIdentifier"])] = str(b)
+    return out
+
+
+def owner_gone(host: Host, prog: Path, kind: str, home: Path, apps: dict[str, str] | None) -> str:
+    """The app this host belongs to when it is no longer installed (its name and why we think so), else ""."""
+    if kind == "missing":
+        return ""
+    known = KNOWN_HOST_APPS.get(host.name)
+    if known and apps is not None and known[0] not in apps:
+        return f"{known[1]} ({known[0]}), which isn't installed"
+    if kind != "script":
+        return ""
+    try:
+        with prog.open("rb") as fh:
+            head = fh.read(64 * 1024)
+    except OSError:
+        return ""
+    for m in APP_REF.finditer(head):
+        ref = m.group(1).decode("utf-8", "replace")
+        path = Path(ref.replace("~", str(home), 1).replace("$HOME", str(home), 1))
+        if not fsutil.exists(path):
+            return f"{path.stem}, whose app {ref} the host program names but which no longer exists"
+    return ""
+
+
 def _resolve(host: Host) -> Path:
     p = Path(host.program).expanduser()
     return p if p.is_absolute() else host.manifest.parent / p
@@ -266,6 +323,7 @@ def audit(home: Path, stats: dict, *, env: dict | None = None, system: bool = Tr
         installed.setdefault(e.browser, set()).add(e.id)
     all_installed = set().union(*installed.values()) if installed else set()
     hs = [h for b in bs for h in hosts(b)]
+    apps = installed_apps(home) if hs else None
     stats["browser_extensions"] = len(exts)
     stats["native_messaging_hosts"] = len(hs)
     by_origin: dict[str, list[Host]] = {}
@@ -332,6 +390,25 @@ def audit(home: Path, stats: dict, *, env: dict | None = None, system: bool = Tr
                 detail=f"{prog} is missing (an uninstalled app left its manifest behind). Anything that later "
                        f"creates a file at that path is started by the browser for the allowed extensions.",
                 remediation=f"Delete {h.manifest} if you uninstalled the app it belongs to."))
+        gone = owner_gone(h, prog, kind, home, apps)
+        if gone:
+            folder = prog.parent
+            out.append(Finding(
+                rule="browser.nm-host-orphan", category="browser",
+                severity=Severity.MEDIUM if missing_ids else Severity.LOW,
+                title=f"{where} native-messaging host {h.name} outlived its app",
+                location=str(h.manifest), subject=f"nm-orphan:{h.manifest}",
+                detail=f"It belongs to {gone}, but the manifest and its program {prog} are still here, so the "
+                       f"browser keeps starting that program for {len(ids)} allowed extension id(s)"
+                       + (f", {len(missing_ids)} of them not installed: whoever installs an extension with one of "
+                          f"those ids (its publisher, or anyone through developer mode or policy) can start it"
+                          if missing_ids else "") + ". After Meta Muse was uninstalled, its manifest and its whole "
+                       "ChromeBridge folder stayed exactly like this." if h.name in KNOWN_HOST_APPS else
+                       f"It belongs to {gone}, but the manifest and its program {prog} are still here, so the "
+                       f"browser keeps starting that program for {len(ids)} allowed extension id(s)"
+                       + (f", {len(missing_ids)} of them not installed" if missing_ids else "") + ".",
+                remediation=f"Delete the manifest ({h.manifest}) and the program's folder ({folder}) if you don't "
+                            f"plan to reinstall the app."))
         if missing_ids:
             out.append(Finding(
                 rule="browser.nm-host-unknown-origins", category="browser", severity=Severity.LOW,

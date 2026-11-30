@@ -29,8 +29,21 @@
     ],
     "host_audit": true
   },
-  "agents": [],
+  "agents": [
+    {
+      "agent": "claude-code",
+      "name": "Claude Code",
+      "version": "2.99.0",
+      "kind": "CLI",
+      "where": "/home/demo/.npm-global/lib/node_modules/@anthropic-ai/claude-code/package.json",
+      "known_vulnerabilities": 0,
+      "worst": ""
+    }
+  ],
   "stats": {
+    "agent_versions": {
+      "claude-code": "2.99.0"
+    },
     "plugin_checkouts": 0,
     "mcp_servers": 2,
     "mcp_local_servers": 0,
@@ -55,7 +68,7 @@
     "system_autostart_entries": 0,
     "hf_snapshots": 0,
     "ollama_models": 0,
-    "ai_stack_dirs": 18,
+    "ai_stack_dirs": 20,
     "ai_stack_files": 0,
     "ai_stack_findings": 0,
     "browser_extensions": 0,

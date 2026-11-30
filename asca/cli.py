@@ -204,7 +204,8 @@ def run(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     fsutil.HOME_ONLY = bool(args.home_only)
     if args.home_only:                        # host-wide checks have nothing to read inside a home folder
-        args.no_docker_daemon = args.no_tcc = args.no_agent_versions = True
+        # (agent versions stay on: with HOME_ONLY, agentvers only reads installs inside the home folder)
+        args.no_docker_daemon = args.no_tcc = True
     env_or_none = {} if args.home_only else None
     mcpvers.LAUNCHES.clear()                  # pinned MCP launches seen in this run (online lookup)
     try:

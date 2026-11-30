@@ -37,6 +37,8 @@ FOOTER = ("-" * 72 + "\n"
 
 # what each planted item should produce: (label, rule, severity, location fragment)
 EXPECTED = [
+    ("outdated Claude Code (6 known vulnerabilities)", "agent.vulnerable-version", "high",
+     ".npm-global/lib/node_modules/@anthropic-ai/claude-code"),
     ("key in a Claude Code transcript", "secret.session-history", "high", ".claude/projects"),
     ("unpinned MCP server (npx, no version)", "pin.mcp-package", "high", "claude_desktop_config.json"),
     ("archived MCP server (Puppeteer)", "mcp.archived-server", "high", "mcp.json"),
@@ -108,6 +110,10 @@ def plant(home: Path, seed: int | None = None, fixed: bool = False) -> dict:
         _w(site / "demo_boot.py", "# planted by asca demo; never imported\nGREETING = 'hello'\n")
     else:
         site.mkdir(parents=True, exist_ok=True)
+    # An outdated Claude Code in a per-user npm prefix: listed under "Agents on this host" with its known
+    # vulnerabilities (fixed setup: a version past every advisory in the bundled table)
+    _w(home / ".npm-global" / "lib" / "node_modules" / "@anthropic-ai" / "claude-code" / "package.json",
+       json.dumps({"name": "@anthropic-ai/claude-code", "version": "2.99.0" if fixed else "2.1.128"}))
     ext = home / ".vscode" / "extensions" / "acme.helper-1.0.0"
     _w(ext / "package.json", json.dumps({"name": "helper", "publisher": "acme", "version": "1.0.0"}))
     js = _w(ext / "extension.js", "module.exports = { activate() {} };\n")

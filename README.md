@@ -74,7 +74,7 @@ Planted: a key-shaped string in a Claude Code transcript, an unpinned and an arc
 
 The website's interactive demo replays real output from this command: [`examples/demo-report.json`](examples/demo-report.json) (the planted setup, FAIL) and [`examples/demo-report-fixed.json`](examples/demo-report-fixed.json) (after every planted fix, PASS). They're regenerated with `python3 -m asca demo --write-reports examples` (Linux, Python 3.11+), and a test fails if they no longer match what asca reports.
 
-`--home-only` also works on its own: it reads only the home folder, `--repos` and paths given on the command line. That's useful for a mounted home or a CI job.
+`--home-only` also works on its own: it reads only the home folder, `--repos` and paths given on the command line. That's useful for a mounted home or a CI job. Agent versions are still checked, but only for installs inside the home folder (per-user npm prefixes, nvm, the native Claude installer, `~/Applications`).
 
 ## Usage
 
@@ -104,7 +104,7 @@ asca 0.5.0: FAIL (fail-on high)
     ✅ Meta Muse 14.1 (1124369063) (desktop app): no known vulnerabilities
 ```
 
-It covers Hermes Agent, Claude Code, Codex CLI, Gemini CLI, goose, OpenCode and Claude Desktop (every copy, e.g. two npm prefixes give two rows) and, on macOS, the ChatGPT, Codex and Meta Muse apps. The same table is the "Agents on this host" section of the Markdown report and the `agents` list in the JSON (`name`, `version`, `kind`, `where`, `known_vulnerabilities`, `worst`). The vulnerability count comes from the same run's version checks, so it's 0 when `--no-agent-versions` is set. A host with none says so.
+It covers Hermes Agent, Claude Code, Codex CLI, Gemini CLI, goose, OpenCode and Claude Desktop (every copy, e.g. two npm prefixes give two rows) and, on macOS, the ChatGPT, Codex and Meta Muse apps. The same table is the "Agents on this host" section of the Markdown report and the `agents` list in the JSON (`name`, `version`, `kind`, `where`, `known_vulnerabilities`, `worst`). The vulnerability count comes from the same run's version checks, so it's 0 when `--no-agent-versions` is set. A host with none says so. Telegram alerts carry it as one line (`🤖 Agents: Hermes Agent 0.23.4 ✅ · Claude Code 2.1.128 ⚠️ 6`). `asca demo` plants an outdated Claude Code in its fake home so the section has something to show; with `--home-only` (which the demo uses) only installs inside the home folder are listed.
 
 Exit codes: `0` PASS · `1` FAIL · `2` usage/config/alert-delivery error.
 
@@ -1012,6 +1012,7 @@ asca reads the Chromium profiles (Chrome, Chrome Beta/Canary, Chromium, Edge, Br
 | `browser.nm-host-writable`: a host manifest or the program it starts, or a folder holding them, is writable by other users (not admin/wheel or your own private group) | high |
 | `browser.nm-host-missing`: the program a host names doesn't exist (an uninstalled app's leftover) | low |
 | `browser.nm-host-unknown-origins`: a host accepts extension ids that aren't installed in that browser (Muse's accepts three; two aren't in the Chrome Web Store) | low |
+| `browser.nm-host-orphan`: the host program is still there but the app it belongs to isn't installed any more. After Meta Muse was uninstalled its manifest and whole `ChromeBridge` folder stayed ([research, 3d](docs/research/meta-muse.md)). The owner comes from a table of hosts seen in research or from a `.app` path the host's launcher script names; with no Applications folder (Linux, Windows) nothing is called uninstalled | medium when it accepts extensions that aren't installed, else low |
 | `browser.nm-host`: one per host: the program it starts, script or binary, and which allowed extensions are installed | info |
 
 Nothing is run; host programs are only opened to tell a script from a binary. Not covered: Windows hosts

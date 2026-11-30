@@ -29,8 +29,21 @@
     ],
     "host_audit": true
   },
-  "agents": [],
+  "agents": [
+    {
+      "agent": "claude-code",
+      "name": "Claude Code",
+      "version": "2.1.128",
+      "kind": "CLI",
+      "where": "/home/demo/.npm-global/lib/node_modules/@anthropic-ai/claude-code/package.json",
+      "known_vulnerabilities": 6,
+      "worst": "high"
+    }
+  ],
   "stats": {
+    "agent_versions": {
+      "claude-code": "2.1.128"
+    },
     "plugin_checkouts": 0,
     "mcp_servers": 2,
     "mcp_local_servers": 0,
@@ -56,7 +69,7 @@
     "system_autostart_entries": 0,
     "hf_snapshots": 0,
     "ollama_models": 0,
-    "ai_stack_dirs": 18,
+    "ai_stack_dirs": 20,
     "ai_stack_files": 0,
     "ai_stack_findings": 0,
     "browser_extensions": 0,
@@ -65,7 +78,7 @@
   },
   "counts": {
     "critical": 1,
-    "high": 7,
+    "high": 8,
     "medium": 3,
     "low": 0,
     "info": 1,
@@ -110,6 +123,19 @@
       "suppressed": false,
       "suppress_reason": "",
       "fingerprint": "b5fee9d7bd9cef90"
+    },
+    {
+      "rule": "agent.vulnerable-version",
+      "category": "integrity",
+      "severity": "high",
+      "title": "Claude Code 2.1.128 is affected by 6 known vulnerabilities (4 high, 1 medium, 1 low)",
+      "location": "/home/demo/.npm-global/lib/node_modules/@anthropic-ai/claude-code/package.json",
+      "subject": "claude-code@2.1.128:1d663b7f",
+      "detail": "GHSA-5j29-h97v-84ch (CVE-2026-103435) high: Arbitrary File Write via Write-Time Symlink Following (TOCTOU) in Claude Code; GHSA-5xjx-9qx6-jcrv (CVE-2026-88968) high: Claude Code: TOCTOU Race in Edit Tool Allows File Writes Outside the Workspace; GHSA-7835-87q9-rgvv (CVE-2026-55607) high: Claude Code: Sandbox Escape via Git Worktree Path Confusion Allows Unsandboxed Code Execut; GHSA-pq7j-f95f-qfcv (CVE-2026-86063) high: Claude Code: Plugin Hash Pin Bypass Allows Bypass of Hash Pinning; GHSA-fg94-h982-f3mm (CVE-2026-54316) medium: Claude Code: Out-of-Band Data Exfiltration via Pre-Approved HuggingFace Domain in WebFetch; GHSA-gfvf-j8jh-jxxw (CVE-2026-103012) low: Managed Settings Not Applied When a Stored API Key Was Preferred Over Enterprise Sign-In. Only in the vendor's repository advisories, not in OSV or the global database: GHSA-5j29-h97v-84ch, GHSA-gfvf-j8jh-jxxw. Version read from /home/demo/.npm-global/lib/node_modules/@anthropic-ai/claude-code/package.json (nothing was run). Table reviewed 2026-11-30.",
+      "remediation": "Upgrade Claude Code to 2.1.260 or later: `claude update` (native installer) or `npm install -g @anthropic-ai/claude-code@latest`.",
+      "suppressed": false,
+      "suppress_reason": "",
+      "fingerprint": "58840fac62d8007c"
     },
     {
       "rule": "mcp.archived-server",

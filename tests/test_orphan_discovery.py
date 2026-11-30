@@ -3,7 +3,8 @@ import json
 import plistlib
 from pathlib import Path
 
-from asca import cli, discovery, tcc
+from asca import browserext, cli, discovery, report, tcc
+from asca.model import Report
 from asca.model import Finding, Severity
 
 from test_tcc import db
@@ -127,3 +128,81 @@ def test_every_run_shows_the_section(tmp_path, monkeypatch, capsys):
     assert "| Codex CLI | 0.150.0 | CLI |" in out.with_suffix(".md").read_text(encoding="utf-8")
     rep = json.loads(out.read_text(encoding="utf-8"))
     assert rep["agents"][0]["name"] == "Codex CLI" and rep["agents"][0]["version"] == "0.150.0"
+
+
+# ------------------------------------------------------------------ browser bridge left by an uninstalled app
+
+def _muse_bridge(home: Path, origins=("jnakhhjmpmoohbjgfccbccfoifnmbdjd",)) -> Path:
+    chrome = home / "Library/Application Support/Google/Chrome"
+    (chrome / "Default").mkdir(parents=True)
+    bridge = home / "Library/Application Support/Muse/ChromeBridge"
+    bridge.mkdir(parents=True)
+    host = bridge / "host"
+    host.write_text("#!/bin/sh\nexec /usr/bin/python3 \"$(dirname \"$0\")/chrome-native-host.py\"\n")
+    host.chmod(0o700)
+    nm = chrome / "NativeMessagingHosts"
+    nm.mkdir()
+    man = nm / "com.meta.muse.endo.json"
+    man.write_text(json.dumps({"name": "com.meta.muse.endo", "path": str(host), "type": "stdio",
+                               "allowed_origins": [f"chrome-extension://{o}/" for o in origins]}))
+    man.chmod(0o644)
+    return man
+
+
+def test_muse_bridge_after_uninstall_is_an_orphan(tmp_path):
+    home = tmp_path / "home"
+    (home / "Applications").mkdir(parents=True)              # an Applications folder, but no Muse in it
+    _muse_bridge(home)
+    fs = browserext.audit(home, {}, env={}, system=False)
+    orphan = [f for f in fs if f.rule == "browser.nm-host-orphan"]
+    assert len(orphan) == 1 and orphan[0].severity == Severity.MEDIUM      # its extension id isn't installed
+    assert "Meta Muse (com.meta.endo)" in orphan[0].detail and "ChromeBridge" in orphan[0].remediation
+    assert not any(f.rule == "browser.nm-host-missing" for f in fs)        # the program is still there
+
+
+def test_muse_bridge_with_app_installed_is_not_an_orphan(tmp_path):
+    home = tmp_path / "home"
+    app(home / "Applications", "Muse", "com.meta.endo")
+    _muse_bridge(home)
+    assert not any(f.rule == "browser.nm-host-orphan" for f in browserext.audit(home, {}, env={}, system=False))
+
+
+def test_no_applications_folder_means_no_orphan_claims(tmp_path):
+    home = tmp_path / "home"
+    _muse_bridge(home)                                       # Linux-like: nowhere to look for apps
+    assert not any(f.rule == "browser.nm-host-orphan" for f in browserext.audit(home, {}, env={}, system=False))
+
+
+def test_script_naming_a_deleted_app_is_an_orphan(tmp_path):
+    home = tmp_path / "home"
+    (home / "Applications").mkdir(parents=True)
+    chrome = home / "Library/Application Support/Google/Chrome"
+    (chrome / "NativeMessagingHosts").mkdir(parents=True)
+    prog = home / "Library/Application Support/Acme/host.sh"
+    prog.parent.mkdir(parents=True)
+    prog.write_text('#!/bin/sh\nexec "$HOME/Applications/Acme Agent.app/Contents/MacOS/acme" --native "$@"\n')
+    prog.chmod(0o700)
+    (chrome / "NativeMessagingHosts/com.acme.agent.json").write_text(json.dumps(
+        {"name": "com.acme.agent", "path": str(prog), "type": "stdio", "allowed_origins": []}))
+    fs = [f for f in browserext.audit(home, {}, env={}, system=False) if f.rule == "browser.nm-host-orphan"]
+    assert len(fs) == 1 and fs[0].severity == Severity.LOW and "Acme Agent" in fs[0].detail
+
+
+# ------------------------------------------------------------------ Telegram
+
+def test_telegram_includes_agents():
+    rows = [{"name": "Hermes Agent", "version": "0.23.4", "known_vulnerabilities": 0},
+            {"name": "Claude Code", "version": "2.1.128", "known_vulnerabilities": 6}]
+    rep = Report(targets={"host_audit": True}, discovery=rows)
+    txt = report.telegram_text(rep, host="h", report_path=None)
+    assert "🤖 Agents: Hermes Agent 0.23.4 ✅ · Claude Code 2.1.128 ⚠️ 6" in txt
+    assert "🤖 Agents: none found" in report.telegram_text(Report(targets={"host_audit": True}), host="h",
+                                                          report_path=None)
+    assert "Agents" not in report.telegram_text(Report(targets={}), host="h", report_path=None)   # other tools
+
+
+def test_demo_lists_the_planted_agent(tmp_path):
+    from asca import demo
+    r = demo.run_demo(tmp_path)
+    assert "agents on this host:" in r["audit_text"]
+    assert "Claude Code 2.1.128 (CLI): 6 known vulnerabilities (worst: high)" in r["audit_text"]
