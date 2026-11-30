@@ -11,7 +11,8 @@ MDM-pushed grants (``MDMOverrides.plist``), which aren't in TCC.db:
 | Finding | Severity |
 |---|---|
 | ``host.tcc-full-disk``: Full Disk Access for a terminal, IDE, agent app, or a raw ``node``/``python``/agent binary | high |
-| ``host.tcc-app-control``: Accessibility (control any app's UI) or Automation of Terminal / System Events for one of those | medium |
+| ``host.tcc-app-control``: Accessibility (control any app's UI) or Automation of Terminal / System Events / Mail / Messages for one of those | medium |
+| ``host.tcc-agent-full-control``: one of those holds Full Disk Access **and** Accessibility **and** Screen Recording (reported instead of the two above) | high |
 | ``host.tcc-unreadable``: the database can't be read | low, never a silent pass |
 
 TCC.db is itself protected: only a process with Full Disk Access can read it. So "unreadable" is the
@@ -32,7 +33,10 @@ MDM_PLIST = Path("/Library/Application Support/com.apple.TCC/MDMOverrides.plist"
 FDA = "kTCCServiceSystemPolicyAllFiles"
 ACCESSIBILITY = "kTCCServiceAccessibility"
 APPLE_EVENTS = "kTCCServiceAppleEvents"
-CONTROL_TARGETS = {"com.apple.Terminal", "com.apple.systemevents", "com.googlecode.iterm2", "com.apple.finder"}
+SCREEN = "kTCCServiceScreenCapture"
+# Mail and Messages: Automation of them lets the agent send email and messages as you (Muse asks for both)
+CONTROL_TARGETS = {"com.apple.Terminal", "com.apple.systemevents", "com.googlecode.iterm2", "com.apple.finder",
+                   "com.apple.mail", "com.apple.MobileSMS"}
 
 TERMINALS = {"com.apple.Terminal": "Terminal", "com.googlecode.iterm2": "iTerm2", "dev.warp.Warp-Stable": "Warp",
              "dev.warp.Warp": "Warp", "com.mitchellh.ghostty": "Ghostty", "net.kovidgoyal.kitty": "kitty",
@@ -41,8 +45,7 @@ TERMINALS = {"com.apple.Terminal": "Terminal", "com.googlecode.iterm2": "iTerm2"
 IDES = {"com.microsoft.VSCode": "VS Code", "com.microsoft.VSCodeInsiders": "VS Code Insiders",
         "com.todesktop.230313mzl4w4u92": "Cursor", "com.exafunction.windsurf": "Windsurf", "dev.zed.Zed": "Zed",
         "com.vscodium": "VSCodium", "com.google.antigravity": "Antigravity", "com.trae.app": "Trae"}
-AGENT_APPS = {"com.anthropic.claudefordesktop": "Claude Desktop", "com.openai.chat": "ChatGPT",
-              "com.openai.codex": "Codex app"}
+from .macapp import AGENT_APPS             # Claude Desktop, ChatGPT, Codex app, Meta Muse
 ENABLED = sys.platform == "darwin"     # tests switch this off so the host's real TCC.db is never read
 RAW_BINARIES = ("node", "python", "python3", "bun", "deno", "claude", "codex", "gemini", "goose", "hermes", "uv", "npx")
 
@@ -138,7 +141,7 @@ def audit(stats: dict, *, home: Path | None = None, system_db: Path = SYSTEM_DB,
             remediation="Check by hand: System Settings → Privacy & Security → Full Disk Access, and Accessibility. "
                         "Remove terminals, IDEs and agent apps you don't need there. (Granting Full Disk Access to "
                         "asca's runner just to read this would itself be the risk this check is about.)"))
-    fda, control = {}, {}
+    fda, control, screen, control_ax = {}, {}, {}, set()
     for g in grants:
         cls = classify(g["client"], g["client_type"])
         if not cls:
@@ -148,7 +151,30 @@ def audit(stats: dict, *, home: Path | None = None, system_db: Path = SYSTEM_DB,
         elif g["service"] == ACCESSIBILITY or (g["service"] == APPLE_EVENTS and g["target"] in CONTROL_TARGETS):
             what = "Accessibility" if g["service"] == ACCESSIBILITY else f"Automation of {g['target']}"
             control.setdefault((cls, g["client"]), set()).add(f"{what} ({g['db']})")
+            if g["service"] == ACCESSIBILITY:
+                control_ax.add((cls, g["client"]))
+        elif g["service"] == SCREEN:
+            screen.setdefault((cls, g["client"]), set()).add(g["db"])
     stats["tcc_agent_grants"] = len(fda) + len(control)
+    # Full Disk Access + Accessibility + Screen Recording on one client = it can read, see and do everything.
+    # One finding (own rule, own fingerprint) instead of the separate disk and control findings.
+    full = sorted(k for k in fda if k in control_ax and k in screen)
+    for key in full:
+        (kind, name), client = key
+        what = sorted(control.pop(key))
+        dbs = fda.pop(key)
+        out.append(Finding(
+            rule="host.tcc-agent-full-control", category="host", severity=Severity.HIGH,
+            title=f"{name} ({kind}) can read your whole disk, see your screen and control every app",
+            location=f"TCC {', '.join(sorted(dbs | screen[key]))}", subject=f"tcc:full:{client}",
+            detail=f"Granted: Full Disk Access, Screen & System Audio Recording, {'; '.join(what)}. Together that "
+                   f"is everything macOS can hand an app: read Mail, Messages and other apps' files, record the "
+                   f"screen and system audio, click and type in any app. Per-app or per-folder limits inside the "
+                   f"app (\"read only\", \"off\") are then rules the app keeps itself, not something macOS enforces."
+                   + (" Every agent started inside it inherits all three." if kind in ("terminal", "IDE") else ""),
+            remediation=f"System Settings → Privacy & Security: turn off {name} under Full Disk Access, "
+                        f"Accessibility (\"Device Control and Data Access\" on macOS 27) and Screen & System Audio "
+                        f"Recording, and turn on only what a task needs, when it needs it."))
     for ((kind, name), client), dbs in sorted(fda.items()):
         inherit = (" Every agent you start in it (Claude Code, Codex, Gemini CLI, Hermes …) and every node/python "
                    "script they run inherits that access." if kind in ("terminal", "IDE") else

@@ -16,7 +16,7 @@ from . import (__version__, advisories, agentcfg, agentvers, pluginpins, tcc, al
                mcp, persona, pystartup, repohooks, report, respond, secrets, sessions, stray, symlinks, wfsecrets)
 from .model import Finding, Report, Severity
 from . import fsutil
-from . import aistack, autostart, devcreds, mcpvers, models, provexpo, userhooks
+from . import aistack, autostart, browserext, devcreds, mcpvers, models, provexpo, userhooks
 
 
 def _default_home() -> Path | None:
@@ -82,6 +82,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="bytes of cached model files to hash per run, smallest first (default %(default)s; 0 = none)")
     p.add_argument("--no-ai-stack", action="store_true",
                    help="skip self-hosted AI gateway/app checks (LiteLLM, Ollama, Open WebUI, Langflow, RAGFlow ...)")
+    p.add_argument("--no-browser-extensions", action="store_true",
+                   help="skip Chromium extensions that can drive tabs and talk to local programs (debugger + "
+                        "nativeMessaging) and native-messaging host manifests")
     p.add_argument("--no-docker-daemon", action="store_true",
                    help="skip checking whether the Docker API is exposed over TCP without client certificates")
     p.add_argument("--no-persona", action="store_true",
@@ -110,7 +113,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="extra site-packages dir to check for startup hooks (repeatable)")
     p.add_argument("--no-session-history", action="store_true",
                    help="don't scan agent session/transcript history (Hermes sessions + cron output, Claude Code, "
-                        "Codex, Cursor) for saved secrets")
+                        "Codex, Cursor, Meta Muse) for saved secrets")
     p.add_argument("--session-budget-mb", type=int, default=sessions.DEFAULT_BUDGET // sessions.MiB, metavar="MB",
                    help="max MiB of history read per run, newest files first (default: %(default)s)")
     p.add_argument("--session-file-cap-mb", type=int, default=sessions.DEFAULT_FILE_CAP // sessions.MiB,
@@ -337,6 +340,9 @@ def run(argv: list[str] | None = None) -> int:
         findings += (aistack.audit(Path.home(), stats, repo_roots=list(args.repos), sites=sites or [],
                                    root=fsutil.NO_ROOT, env={}, system_dirs=[]) if args.home_only
                      else aistack.audit(Path.home(), stats, repo_roots=list(args.repos), sites=sites))
+
+    if not args.no_browser_extensions:        # Meta Muse: an extension that drives tabs + a local bridge program
+        findings += browserext.audit(Path.home(), stats, env=env_or_none, system=not args.home_only)
 
     # cloud credential files hold keys by design: check who can read them, not what's in them
     findings += secrets.audit_permissions(Path.home() / ".aws" / "credentials", label="~/.aws/credentials")

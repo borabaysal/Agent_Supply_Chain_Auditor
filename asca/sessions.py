@@ -14,6 +14,8 @@ Design
   ``\\n``-joined ``.env`` dumps inside a JSON line are seen like plain text.
 - Cursor keeps chats in SQLite (``state.vscdb``); those are read with stdlib ``sqlite3`` in
   read-only URI mode (falling back to ``immutable=1``), chat-related keys only.
+- Meta Muse caches its chat transcript as JSON under ``~/Library/Caches`` (``com.meta.endo/HatchEmbedDurableCache``
+  and ``ConversationCache/hatch-*.json``).
 """
 from __future__ import annotations
 
@@ -77,6 +79,7 @@ class Root:
     path: Path           # directory (or single file) holding history
     suffixes: tuple[str, ...] = ()   # empty = any text file
     kind: str = "text"   # text | sqlite
+    prefix: str = ""     # only file names starting with this (folders shared with other apps)
 
 
 @dataclass
@@ -128,6 +131,12 @@ def default_roots(home: Path, hermes_home: Path | None, env: dict | None = None)
     codex = Path(env["CODEX_HOME"]).expanduser() if env.get("CODEX_HOME") else home / ".codex"
     roots.append(Root("Codex sessions", codex / "sessions", (".jsonl",)))
     roots.append(Root("Codex prompt history", codex / "history.jsonl"))
+    # Meta Muse (macOS app 14.1): the chat transcript and conversation cache, plain JSON in ~/Library/Caches
+    # (observed in a signed-in test install, docs/research/meta-muse.md 3b). ConversationCache isn't
+    # namespaced, so only Muse's hatch-* files are read there.
+    caches = home / "Library" / "Caches"
+    roots.append(Root("Muse chat cache", caches / "com.meta.endo" / "HatchEmbedDurableCache", ("-transcript.json",)))
+    roots.append(Root("Muse conversation cache", caches / "ConversationCache", (".json",), prefix="hatch-"))
     for user in _cursor_user_dirs(home, env):
         roots.append(Root("Cursor chat store", user / "globalStorage", kind="sqlite"))
         roots.append(Root("Cursor chat store", user / "workspaceStorage", kind="sqlite"))
@@ -162,6 +171,8 @@ def _files(root: Root, unreadable: list[str]):
             if want and name != want:
                 continue
             if not want and root.suffixes and not name.endswith(root.suffixes):
+                continue
+            if root.prefix and not name.startswith(root.prefix):
                 continue
             if not want and Path(name).suffix.lower() in secrets.TEXT_SUFFIX_SKIP:
                 continue

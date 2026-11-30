@@ -1,6 +1,8 @@
 # Meta Muse: what it can leave on a Mac (research, step 1)
 
-Status: **static findings only, not yet observed on a real install.** Everything below was read from the
+Status: **static findings + one observed run before sign-in** (section 3a). The signed-in state is not observed
+yet: in the UK, sign-in stops at an age check (ID photos, a credit card, or linking Instagram/Facebook), which a
+throwaway test account can't pass without tying it to a real person. Everything below was read from the
 public downloads without installing or running them. Paths named here are paths the code *refers to*; whether and
 when they're written, and with what permissions, must be confirmed on a throwaway macOS VM (plan at the end). No
 asca checks are proposed until then.
@@ -107,6 +109,158 @@ What that means:
   **non-extractable** X25519 WebCrypto key, which is good practice. Whether any auth token sits in that storage needs
   the VM.
 
+## 3a. Observed before sign-in (macOS 27.2.1 VM on Apple silicon, Muse 14.1 build 1124369063, 29 Nov 2026)
+
+Install, first launch and onboarding up to the age check. Output of `meta-muse-vm-check.sh` (paths, modes, sizes only).
+
+**Signature (confirmed):** Developer ID Application: Meta Platforms, Inc. (V9WTTPBFK9), notarized, hardened runtime.
+Entitlements: `com.apple.security.automation.apple-events`, `device.audio-input`, `device.camera`,
+`keychain-access-groups`. **No `com.apple.security.app-sandbox`: the app is not sandboxed.**
+
+**Written before any sign-in:**
+
+| Location | What | Mode |
+|---|---|---|
+| `~/Library/Application Support/com.meta.endo/analytics/FFLogger.sql` (+ 2.3 MB `-wal`) | analytics event database, already 2.3 MB of queued events before sign-in | 0644 |
+| `~/Library/Application Support/com.meta.endo/AuthRollout/.../native-auth-user-v1.json` (194 B) and `~/Library/Caches/com.meta.endo/AuthRollout/.../device-v1.json` (2.2 KB) | auth rollout / device state | 0644 |
+| `~/Library/Application Support/com.meta.endo/MobileConfigRuntime/`, mobile-config tables and `*.ratelimiter` files | remote feature configuration | 0644 |
+| `~/Library/Application Support/Hatch/node-id.txt` (36 B, a UUID-sized device id) and `AvatarCache/` | device identifier | 0644 |
+| `~/Library/Application Support/com.meta.prototypes.endo.tokens/` | token store: **folder 0700, only an empty `transaction.lock` before sign-in** | 0700 / 0600 |
+| `~/Library/Preferences/com.meta.endo.plist` | **1.2 MB** preferences file before sign-in (contents not yet characterised) | 0600 |
+| `~/Library/WebKit/com.meta.endo/WebsiteData/` (LocalStorage, IndexedDB, MediaKeys, ...) and `~/Library/HTTPStorages/com.meta.endo/httpstorages.sqlite` | embedded web views and their cookie store | dirs 0755, salts 0600, `httpstorages.sqlite` 0644 |
+| `~/Library/Caches/com.meta.endo/` (Cache.db, Crashpad, empty `DebugLogs/` 0700, MobileConfig) | caches and crash reporter | mostly 0644 |
+
+Note on the 0644 files: they sit under `~/Library`, which macOS creates 0700, so other local users can't reach them
+unless the home folder permissions were loosened. (asca already judges reachability this way for transcripts.)
+
+**Not present yet:** `PrivateScreenRecordings/`, the Chrome native-messaging manifest `com.meta.muse.endo.json`
+(the extension wasn't paired), keychain items with Meta/Muse names, any login item or LaunchAgent from Muse (the only
+new LaunchAgents were Chrome's own updater), listening TCP ports.
+
+**Privacy database (system TCC.db):** entries for `com.meta.endo` exist for **Full Disk Access
+(`kTCCServiceSystemPolicyAllFiles`) and Accessibility**, both with `auth_value 0` (not granted). So onboarding asks for
+both before sign-in, and they were declined/left off. The user TCC database wasn't readable (Terminal lacked Full Disk
+Access).
+
+**Other activity in the same window, not attributed yet:** writes under `~/Library/Caches/ConversationCache` (2 files) and
+`~/Library/Application Support/AddressBook` (2 files). These may be macOS's own background activity; the updated
+script lists them (section 5c) to check.
+
+**Second run (same VM, 29 Nov 02:35, Terminal given Full Disk Access but not yet relaunched):**
+- **Token store still empty** (only `transaction.lock`). The preferences say why tokens wouldn't land there:
+  `tokenstorage_migrated_to_keychain` is set, so tokens go to the **Keychain**. With the `keychain-access-groups`
+  entitlement that's the data-protection keychain, which `security dump-keychain` can't list. That is the safer design.
+- **Preferences file key names** (values not read; sizes are JSON lengths): `endo_has_authenticated` (length 4, i.e.
+  `true`: the email sign-in step completed before the age check), **`endo_native_auth_datr`** (26 chars: the name of
+  Meta's `datr` browser/device identifier), **`kFBQPLLoggingPolicyLastKnownOwnerFbID`** (an account id for logging),
+  `node_id`, several session ids (`endo_analytics_session_id`, `endo_app_run_session_id`, `kFBPreviousAppSessionID`),
+  and **previous-run context**: timestamps for display sleep/wake and screen changes, window count, app active,
+  `agent_activity`. Sparkle `SUAutomaticallyUpdate` is on. The file is 1.2 MB; the large part isn't in these keys and
+  wasn't characterised.
+- **`~/Library/Caches/ConversationCache/`** (`.user_id` 16 B, `.cache_version`), created 02:07, the same minute as
+  Muse's own `Cache.db`; not namespaced to `com.meta.endo`. Most likely Muse's "conversation cache" (the string is in
+  its binary), not confirmed. Mode 0644 under the 0700 `~/Library/Caches`.
+- The System Settings > Full Disk Access list shows **Muse.app** (switched off): it asked for Full Disk Access.
+- AddressBook, Photos and CloudKit writes in the window are not attributed to Muse (no Contacts/Photos permission
+  record was read; the user TCC database needs Terminal to be relaunched after it gets Full Disk Access).
+- Still absent: screen recordings, Chrome native-messaging manifest (extension not installed), Muse login items,
+  listening ports.
+
+**Tooling note:** the first run's masking hid some path fragments, and steps 5 and 10 needed `python3`/`strings`
+(developer tools). The script now uses only built-in tools (`osascript` JavaScript, `grep -a`) and masks only
+slash-free token-like strings.
+
+## 3b. Observed after sign-in and use (same VM, 29-30 Nov 2026)
+
+Test account (age-verified), new baseline taken right before sign-in, then: onboarding with every app set to
+"Read and interact", one Notes task, one TextEdit computer-use task, Chrome extension paired and one browser task.
+`after` run at 30 Nov 01:53. Shapes only; the account id that appears in some file names is written `<account-id>`.
+
+**Permissions granted, and how (macOS privacy log `com.apple.TCC`, VM clock):**
+
+| Time | Event |
+|---|---|
+| 29 Nov 02:01 | first launch: Full Disk Access and Accessibility requested, recorded as denied |
+| 30 Nov 00:16:42 | **Accessibility** ("Device Control and Data Access" in macOS 27) switched on |
+| 00:16:46, 00:16:51 | **Screen & System Audio Recording** changed (twice) |
+| 00:17:04 | Muse relaunches |
+| 00:17:58 | **Full Disk Access** switched on |
+| 00:18:04 | Muse relaunches (Muse asked for a restart) |
+| 00:29 / 00:42 / 00:43 | three **Automation** (Apple Events) grants: Notes, Mail, Messages |
+| 00:46:34 | macOS **Microphone** prompt (dictation step, Fn push-to-talk by default) |
+
+- Three of the strongest macOS permissions were switched on within ~76 seconds in one guided visit to System Settings.
+  Muse's own onboarding screen opened System Settings for Full Disk Access; **the tester didn't notice a separate
+  request for Accessibility**. macOS doesn't let an app switch these on itself, so the user flipped them during the
+  guided flow; the log doesn't record who flipped a switch. The system TCC database afterwards: Accessibility,
+  ScreenCapture and SystemPolicyAllFiles all `auth_value 2` (allowed).
+- macOS 27's own description of Accessibility: apps with it "can view and send email, edit contacts and photos, monitor
+  your keyboard, track websites, record your screen, control any app on your Mac, and more."
+- The later Screen Recording prompt asked to **"bypass the system private window picker and directly access your
+  screen and audio"**. It has no matching event in the filtered log.
+
+**Muse's own permission layer (UI, screenshots):**
+- Per-app list (Mail, Messages, Notes, WhatsApp) with Off / Read only / Read and interact. Only "Read and interact"
+  triggered the macOS Automation prompt; Muse adds one generic sentence to every one ("send messages and emails, manage
+  notes and organise your inbox"). The footer says Muse "can still access apps outside of this list, which also store
+  information on your disk when requested". With Full Disk Access granted, **Off / Read only are Muse's own rules, not
+  something macOS enforces** (inference from the grants; not tested by reading a blocked app's data).
+- Approval card before each action, naming the machine ("test's Virtual Machine") and showing the exact request
+  (`Create "test" in "Default Notes folder"`). App actions offer Allow / Always allow / Deny; computer control only
+  "Allow for this task" / Deny. Settings > Computer use: "Computer control: Ask every time", "Keep screen awake while
+  working" (off), a "Blocked apps" list. **No "while this Mac is locked" option was on that page in 14.1.**
+- Muse runs its own **prompt-injection and execution-risk check** on what it reads back from the Mac. It refused to
+  type into TextEdit twice ("failed both checks"), then succeeded with a blank document and a short request.
+- Settings sections: Browser, Connectors, Computer use, File system access, Dictation, **Wallet**, **Secure Store**,
+  Permissions, Messaging channels, Devices, Data controls, Voice and avatar. Onboarding pushes Gmail and Google
+  Calendar (not connected in this test).
+- Muse describes itself as having "my own computer, so I can get things done while you're away"; the preferences hold
+  `hatch_selected_vm` (UUID-sized) and `gateway_transport` / `last_node_command` run context, and the Mac has a Hatch
+  `node-id`. Working reading: **the Mac acts as a "node" that receives commands from Meta's cloud agent through a
+  gateway, next to a cloud VM.** Key names only; not confirmed.
+
+**New on disk after sign-in and use:**
+
+| Location | What | Mode |
+|---|---|---|
+| `~/Library/Caches/com.meta.endo/HatchEmbedDurableCache/chat-main-transcript.json` (20.7 KB) | **chat transcript cached locally, plain JSON file** (contents not read) | 0644 |
+| `~/Library/Caches/ConversationCache/hatch-main.json` (9 KB) + `.user_id` | conversation cache (now confirmed as Muse's: `hatch-main`) | 0644 |
+| `~/Library/Caches/com.meta.endo/HatchEmbedDurableCache/avatar-*.json`, `~/Library/Application Support/Hatch/AvatarCache/*.mp4` | avatar images and videos | 0644 |
+| `~/Library/Application Support/Hatch/computer-control.lock` | computer-use lock (0 B) | 0600 |
+| `~/Library/Caches/com.meta.endo/MobileConfig/endo-values-public-*.json` (13 KB), `MobileConfigRuntime/mobileconfig/<account-id>_abra.data/` | remote config, now per account | 0644 |
+| `~/Library/Application Support/com.meta.endo/analytics/FFLogger.sql` (110 KB + 1.3 MB `-wal`) | analytics queue (smaller than before sign-in: events were sent) | 0644 |
+| `~/Library/Caches/hatch-image-thumbnail-cache/`, `~/Library/Caches/endo-mosaic-cache/` | empty cache folders outside the `com.meta.endo` namespace | 0755 |
+| `~/Library/Preferences/com.meta.endo.plist` | **shrank from 1.2 MB to 9 KB**; new keys `endo_first_run_app_access_modes`, `endo_first_run_selected_apps`, `hatch_selected_vm`, `hatch_selected_model`, `endo_connection_recovery_client_id`; `endo_native_auth_datr` and the logging owner id are no longer top-level keys | 0600 |
+
+Still: **no token file** (token folder holds only `transaction.lock`; tokens are in the data-protection Keychain, not
+listable from Terminal), **no LaunchAgent / login item**, **no listening port**, no `PrivateScreenRecordings/`, empty
+`DebugLogs/`.
+
+**Chrome bridge (written at sign-in, before the extension was installed):**
+
+| Location | What | Mode |
+|---|---|---|
+| `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.meta.muse.endo.json` (411 B) | native-messaging manifest, `type: stdio`, description "Muse Chrome extension handshake with the Endo app" | 0644 |
+| `~/Library/Application Support/Muse/ChromeBridge/host` (195 B) | the executable Chrome launches | 0700 |
+| `~/Library/Application Support/Muse/ChromeBridge/chrome-native-host.py` (1.7 KB), `config.json` (346 B) | Python host script and its config (not read) | 0600 |
+
+- The manifest's `allowed_origins` lists **three** extension ids: the public `jnakhhjmpmoohbjgfccbccfoifnmbdjd` and
+  two more (`peepoimgofiaeppbeoipiemipdgfofhf`, `caidcaemelnpopmfhimlhcnnhahccjmd`) that the Chrome Web Store shows as
+  "not available" (unlisted, internal or retired builds; not identified).
+- **The Mac app writes into Chrome's profile on its own at sign-in.** Any of the three extension ids can talk to the
+  host.
+- Extension installed as **2.1.12**. Its `Local Extension Settings` keys: `hatch.jpg`, `hatch.mp`, `muse.ai`,
+  `muse.blocklist.checkedAt`, `muse.clientId`, `muse.inputParity`, `muse.lastMuse`, `muse.sharedTabs`,
+  `muse.tabGroupId`, `muse.welcomeSeen`; **no JWT-shaped values**.
+- Using it: Chrome showed **"'Muse from Meta' started debugging this browser"** (the `debugger` permission in action),
+  opened a "Muse" tab group, and the side panel said "Muse can use this browser". The muse.ai web app also left 3.3 MB
+  of IndexedDB in the Chrome profile (0600).
+
+**Other activity in the window, not attributed:** Notes and Mail containers (expected: Muse created a note and macOS
+launched Mail when Automation was granted), Safari container (759 files), AddressBook write-ahead log grew to 811 KB.
+No Contacts permission record was readable (the user TCC database stayed unreadable even with Full Disk Access for
+Terminal).
+
 ## 3. Questions only a real install can answer
 
 1. Which of the paths above exist after sign-in and one task, with what owner and permissions (0600/0700, or readable
@@ -194,12 +348,18 @@ lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | grep -i -E 'muse|endo|chromium'
 
 Paste the output back with anything that looks like a value (emails, tokens) replaced by `<x>`.
 
-## 5. What could become asca checks (only after step 4, and only with Bora's go-ahead)
+## 5. What could become asca checks (proposals; none built until Bora approves)
 
-- Inventory: Muse app version and Developer ID team, and the Chrome extension's version and permissions. That
-  argues for a separate browser-extension inventory candidate: asca only reads IDE extensions today, and this is a
-  500k-user extension with `debugger` + `nativeMessaging`.
-- macOS privacy grants to `com.meta.endo` (asca's TCC check already reports Full Disk Access and Accessibility for
-  agent apps; add Screen Recording and the "while locked" computer-use setting if it's readable locally).
-- Token store or local memory readable by other users, or tokens in plain text (fingerprints only).
-- Chrome cookies or passwords imported into the built-in browser (an extra copy of your sessions).
+Each one comes only from what 3a/3b observed:
+
+1. **Agent transcripts outside the usual places** (`sessions` check): add `~/Library/Caches/com.meta.endo/
+   HatchEmbedDurableCache/chat-main-transcript.json` and `~/Library/Caches/ConversationCache/hatch-main.json` to the
+   transcript scan, so keys pasted into Muse chats are found like Claude Code / Codex transcripts.
+2. **Broad macOS permissions held by an agent app** (TCC check): report when one agent app holds Accessibility +
+   Screen Recording + Full Disk Access together (Muse did after onboarding), as one finding rather than three.
+3. **Native-messaging bridge inventory**: read `NativeMessagingHosts/*.json` for Chrome/Chromium browsers and report
+   the host path, its permissions, and `allowed_origins`, flagging origins that aren't installed and hosts that are
+   scripts in user-writable folders. Muse's manifest allows two extension ids not in the store.
+4. **Browser extensions with `debugger` + `nativeMessaging`**: inventory installed Chrome extensions and flag that
+   permission pair (it lets an extension drive tabs and talk to a local program). Muse's extension has both.
+5. **Inventory entry** for Muse itself: app version, Developer ID team `V9WTTPBFK9`, extension version.

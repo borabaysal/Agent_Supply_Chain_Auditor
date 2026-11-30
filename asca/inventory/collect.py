@@ -30,6 +30,7 @@ IDE_DIRS = [
 @dataclass
 class Item:
     kind: str                 # ide-extension | mcp-server | skill | hermes-plugin | claude-plugin | openclaw-extension
+    #                           | browser-extension | native-messaging-host | agent-app | model | …
     source: str               # ide label, config file, skill ecosystem, …
     id: str                   # stable id within the source
     name: str                 # short name, used to pair "same name, different publisher"
@@ -463,8 +464,55 @@ def local_models(home: Path, out: Collected, env: dict | None = None) -> None:
                                   files=len(m.layers), note="includes a LoRA adapter layer" if adapter else ""))
 
 
+# ------------------------------------------------------------------ browsers and desktop agent apps
+
+def browser_items(home: Path, budget: Budget, out: Collected, env: dict | None = None, system: bool = True) -> None:
+    """Chromium extensions (hashed like IDE extensions: Chrome bumps the version on every update) and
+    native-messaging hosts (hash of the manifest's name/path/origins plus the program's own bytes)."""
+    from .. import browserext
+    for b in browserext.browsers(home, env, system=system):
+        for e in browserext.extensions(b):
+            pair = [p for p in browserext.RISKY_PAIR if p in e.permissions]
+            item = Item(kind="browser-extension", source=f"{b.label}:{e.profile}", id=e.id, name=e.name.lower(),
+                        version=e.version, origin="chromium", path=str(e.path),
+                        note=("permissions: " + " + ".join(pair)) if pair else "")
+            note = item.note
+            _hash(item, e.path, "code", budget)
+            item.note = "; ".join(x for x in (note, item.note) if x)
+            out.items.append(item)
+        for h in browserext.hosts(b):
+            prog = browserext._resolve(h) if h.program else h.manifest
+            try:
+                with prog.open("rb") as fh:
+                    body = hashlib.sha256(fh.read(8 * 1024 * 1024)).hexdigest()
+            except OSError:
+                body = "missing"
+            out.items.append(Item(kind="native-messaging-host", source="system" if h.system else b.label, id=h.name,
+                                  name=h.name, publisher="local", origin="native-messaging", policy="bridge",
+                                  path=str(h.manifest), hash=text_hash(h.name, str(prog), *sorted(h.origins), body),
+                                  files=1, note=f"starts {prog} for {len(h.origins)} extension id(s)"
+                                  + (" (program missing)" if body == "missing" else "")))
+
+
+def agent_apps(out: Collected, app_dirs: list[Path] | None = None, home: Path | None = None) -> None:
+    """Desktop agent apps (Claude Desktop, ChatGPT, Codex, Meta Muse): version and signing Team ID as publisher,
+    so an app re-signed by someone else shows as a publisher change. The hash is the CodeDirectory's."""
+    from .. import macapp
+    from .. import fsutil
+    dirs = app_dirs if app_dirs is not None else fsutil.system(Path("/Applications")) + (
+        [home / "Applications"] if home else [])
+    for a in macapp.agent_apps(dirs):
+        s = a.signature
+        out.items.append(Item(kind="agent-app", source="macos", id=a.bundle_id, name=macapp.AGENT_APPS[a.bundle_id],
+                              publisher=s.team_id or "unsigned", publisher_name=macapp.TEAM_NAMES.get(s.team_id, ""),
+                              version=a.version, origin="app-bundle", path=str(a.path),
+                              hash=s.cd_sha256 or None, files=1 if s.cd_sha256 else 0,
+                              note=s.error or f"signed as {s.identifier}"))
+
+
 def collect(home: Path, hermes_home: Path | None, budget: Budget, *, mcp_configs: list[Path] = (),
-            ide_dirs: list[tuple[str, Path]] = (), include_skills: bool = True) -> Collected:
+            ide_dirs: list[tuple[str, Path]] = (), include_skills: bool = True,
+            app_dirs: list[Path] | None = None, env: dict | None = None, system: bool = True) -> Collected:
     out = Collected()
     ide_extensions(home, budget, out, list(ide_dirs))
     claude_plugins(home, budget, out)
@@ -478,6 +526,8 @@ def collect(home: Path, hermes_home: Path | None, budget: Budget, *, mcp_configs
     if include_skills:
         skills(home, hermes_home, budget, out)
     local_models(home, out)
+    browser_items(home, budget, out, env, system)
+    agent_apps(out, app_dirs, home)
     # same key twice (e.g. a skill dir reachable from two roots): keep the first
     seen, uniq = set(), []
     for it in out.items:

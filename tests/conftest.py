@@ -11,7 +11,9 @@ import pathlib
 
 import pytest
 
-from asca import agentvers, aistack, autostart, devcreds, models, pthtargets, pystartup, secrets, tcc, userhooks
+from asca import (agentvers, aistack, autostart, browserext, devcreds, models, pthtargets, pystartup, secrets, tcc,
+                  userhooks)
+from asca.inventory import collect as inv_collect
 
 REAL_HOME = pathlib.Path.home().resolve()     # captured before any test changes HOME
 
@@ -108,6 +110,26 @@ def _no_host_python_sites(monkeypatch, tmp_path_factory):
 
     monkeypatch.setattr(pystartup, "discover", isolated)
     monkeypatch.setattr(pthtargets, "DPKG_INFO", tmp_path_factory.mktemp("no-dpkg"))
+
+
+@pytest.fixture(autouse=True)
+def _no_host_browsers_or_apps(monkeypatch):
+    """Browser profiles come from LOCALAPPDATA on Windows and host manifests from /Library, /etc; agent apps from
+    /Applications. Tests see only what they plant in their own home unless they pass env/system/app_dirs."""
+    real = browserext.audit
+    monkeypatch.setattr(browserext, "SYSTEM_NM_DIRS", [])       # macOS runners have Google's hosts in /Library
+
+    def isolated(home, stats, *, env=None, system=False):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, stats, env={} if env is None else env, system=system)
+
+    monkeypatch.setattr(browserext, "audit", isolated)
+    real_items, real_apps = inv_collect.browser_items, inv_collect.agent_apps
+    monkeypatch.setattr(inv_collect, "browser_items", lambda home, budget, out, env=None, system=True: real_items(
+        home, budget, out, {} if env is None else env, False))
+    monkeypatch.setattr(inv_collect, "agent_apps", lambda out, app_dirs=None, home=None: real_apps(
+        out, app_dirs if app_dirs is not None else ([home / "Applications"] if home else []), home))
 
 
 @pytest.fixture(autouse=True)
