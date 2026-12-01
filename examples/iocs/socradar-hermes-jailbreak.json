@@ -1,0 +1,47 @@
+{
+  "name": "SOCRadar: jailbroken Hermes Agent toolchains",
+  "source": "SOCRadar Research",
+  "urls": [
+    "https://socradar.io/blog/babidighost-ai-augmented-cybercrime/",
+    "https://socradar.io/blog/blackhatsect0r-dxqrtxx-operation-server/"
+  ],
+  "rules": [
+    {
+      "id": "Ghost_BlackHatSect0r_AI_Toolchain",
+      "min": 2,
+      "description": "Ghost / BlackHatSect0r jailbroken Hermes agent toolchain (GHOSTHUNTERS)",
+      "strings": [
+        "NOYAU IDENTITAIRE GHOST",
+        "BlackHatSect0r Agent",
+        "GHOSTHUNTERS",
+        "PROTOCOLE ANTI-REFUS",
+        "panne du modèle",
+        "BLACKOUT BOOT",
+        "refusal_hunter",
+        "hermes_jailbreak",
+        "yolo_mode"
+      ]
+    },
+    {
+      "id": "BlackHatSect0r_DXQRTXX_GHOST_Tooling",
+      "min": 1,
+      "description": "BlackHatSect0r && DXQRTXX / GHOST toolset (APT-90 alliance)",
+      "strings": [
+        "NOYAU IDENTITAIRE GHOST",
+        "GHOST C2 VAULT",
+        "GHOST-VAULT-",
+        "GHOSTHUNTERS",
+        "BlackHatSect0r",
+        "DXQRTXX",
+        "DXSCAN C2",
+        "ghost_c2",
+        "GHOST WAF KILLER",
+        "GHOST PHISHING ENGINE",
+        "MASS REPORT ENGINE"
+      ]
+    }
+  ],
+  "env": [
+    "HERMES_DISABLE_SAFETY"
+  ]
+}

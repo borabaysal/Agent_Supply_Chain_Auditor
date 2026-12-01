@@ -121,6 +121,16 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip agent config tamper checks (Codex sandbox, endpoint overrides, approvals, telemetry)")
     p.add_argument("--claude-settings", type=Path, action="append", default=[], metavar="FILE",
                    help="extra Claude Code settings.json to check (repeatable)")
+    p.add_argument("--no-mcp-sdk", action="store_true",
+                   help="skip MCP SDKs / servers installed as libraries (mcp, @modelcontextprotocol/sdk|client, "
+                        "mcp-server-git) in venvs and node_modules")
+    p.add_argument("--no-persona-iocs", action="store_true",
+                   help="skip matching Hermes personas against known-jailbreak IOC packs (SOCRadar built in)")
+    p.add_argument("--persona-iocs", type=Path, action="append", default=[], metavar="FILE",
+                   help="extra persona IOC pack (JSON, see examples/iocs/); repeatable")
+    p.add_argument("--hermes-fleet", type=Path, action="append", default=[], metavar="DIR",
+                   help="also check every Hermes home (folder with SOUL.md) under DIR against the IOC packs, "
+                        "e.g. /home or /var/lib/docker/volumes (for hosts you manage); repeatable")
     p.add_argument("--no-python-startup", action="store_true",
                    help="skip Python startup-hook checks (.pth, sitecustomize) in agent/system environments")
     p.add_argument("--python-site", type=Path, action="append", default=[], metavar="DIR",
@@ -355,6 +365,24 @@ def run(argv: list[str] | None = None) -> int:
             extra=list(args.python_site), system=not args.home_only)
         targets["python_sites"] = [str(s.path) for s in sites]
         findings += pystartup.audit(sites, stats)
+
+    if not args.no_mcp_sdk:                   # MCP SDK OAuth issuer flaws (CVE-2026-115563 / -104850) in apps you build
+        from . import mcpsdk
+        msites = sites if sites is not None else pystartup.discover(
+            Path.home(), hermes_install=args.hermes_install or (None if args.home_only else _default_install()),
+            repo_roots=list(args.repos), extra=list(args.python_site), system=not args.home_only)
+        roots = agentvers._npm_roots(Path.home(), {} if args.home_only else dict(os.environ)) if mcpsdk.GLOBAL_NPM else []
+        findings += mcpsdk.audit(Path.home(), stats, sites=msites, npm_roots=roots, repos=repos,
+                                 online=args.online_advisories)
+
+    if not args.no_persona_iocs:              # SOCRadar: jailbroken Hermes personas (French, so English rules miss them)
+        from . import personaioc
+        try:
+            packs = [personaioc.load_pack(p) for p in args.persona_iocs]
+        except (OSError, ValueError) as exc:
+            print(f"asca: cannot read persona IOC pack: {exc}", file=sys.stderr)
+            return 2
+        findings += personaioc.audit(stats, hermes_home=home, fleet=list(args.hermes_fleet), packs=packs)
 
     if not args.no_docker_daemon:
         findings += dockerd.audit(home=Path.home(), stats=stats)

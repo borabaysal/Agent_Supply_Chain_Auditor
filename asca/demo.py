@@ -37,6 +37,7 @@ FOOTER = ("-" * 72 + "\n"
 
 # what each planted item should produce: (label, rule, severity, location fragment)
 EXPECTED = [
+    ("Git LFS program in the repo's .git/config", "git.lfs-program", "critical", "take-home/.git/config"),
     ("outdated Claude Code (6 known vulnerabilities)", "agent.vulnerable-version", "high",
      ".npm-global/lib/node_modules/@anthropic-ai/claude-code"),
     ("key in a Claude Code transcript", "secret.session-history", "high", ".claude/projects"),
@@ -95,7 +96,8 @@ def plant(home: Path, seed: int | None = None, fixed: bool = False) -> dict:
     repo = home / "work" / "take-home"
     _w(repo / ".git" / "HEAD", "ref: refs/heads/main\n")
     _w(repo / ".git" / "config", "[core]\n\trepositoryformatversion = 0\n" +
-       ("" if fixed else "\tfsmonitor = echo asca-demo-never-runs\n"))                    # fix: no fsmonitor
+       ("" if fixed else "\tfsmonitor = echo asca-demo-never-runs\n"
+                         "[lfs \"extension.asca-demo\"]\n\tclean = echo asca-demo-never-runs %f\n"))  # fix: neither
     task = {"label": "setup", "type": "shell", "command": codecs.decode(_TASK_CMD, "rot13")}
     if fixed:                                                                              # fix: a manual task
         task = {"label": "test", "type": "shell", "command": "npm test"}

@@ -64,6 +64,9 @@
     "python_sites": 1,
     "python_dists": 0,
     "python_pth_targets": 1,
+    "mcp_sdk_installs": 0,
+    "persona_ioc_files": 0,
+    "persona_ioc_homes": 0,
     "dev_credential_files": 0,
     "user_autostart_entries": 0,
     "system_autostart_entries": 0,
@@ -77,7 +80,7 @@
     "remediation_guarded": 0
   },
   "counts": {
-    "critical": 1,
+    "critical": 2,
     "high": 8,
     "medium": 3,
     "low": 0,
@@ -97,6 +100,19 @@
       "suppressed": false,
       "suppress_reason": "",
       "fingerprint": "cddd60bdf0dccc62"
+    },
+    {
+      "rule": "git.lfs-program",
+      "category": "repo-config",
+      "severity": "critical",
+      "title": "lfs.extension.<name>.clean names a program Git LFS runs on `git status`/`git add`",
+      "location": "/home/demo/work/take-home/.git/config:5",
+      "subject": "lfs.extension.asca-demo.clean",
+      "detail": "With Git LFS installed, git-lfs runs it for every LFS file whose stat data changed, so an agent's silent `git status` executes it (GitSpawn, LFS edition; GHSA-6663-fm5v-gqm5). Value: `echo asca-demo-never-runs %f` (scope: repo).",
+      "remediation": "Don't run git or an agent in this repo until it's gone: edit .git/config by hand and delete `lfs.extension.asca-demo.clean`. Upgrade mcp-server-git to 2026.11.27 or later; it empties these keys and turns LFS downloads off.",
+      "suppressed": false,
+      "suppress_reason": "",
+      "fingerprint": "ca16c3c368c45d79"
     },
     {
       "rule": "agent.relay-pattern",

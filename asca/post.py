@@ -4,6 +4,8 @@
     asca post artex                           sample finding from a planted setup (never from your machine)
     asca post artex --report asca-report.json use a matching finding from a real report, paths shortened
     asca post artex --format json -o post.json
+    asca post --feeds                         daily threat cards: new CSA/SOCRadar/Bitdefender reports matched
+                                              to these templates (see asca.threatfeed)
 
 The sample finding is produced by running asca's own check on a throwaway setup in a temp folder at generation
 time, so the post always shows real asca output for the current rules. A finding taken from a report is
@@ -312,10 +314,23 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="asca post", description="incident -> sample finding + X/LinkedIn post")
     ap.add_argument("incident", nargs="?", help="incident id (see --list)")
     ap.add_argument("--list", action="store_true", help="list incidents")
+    ap.add_argument("--feeds", action="store_true",
+                    help="threat cards: new CSA / SOCRadar / Bitdefender reports matched to incident templates")
+    ap.add_argument("--all", action="store_true", help="with --feeds: ignore the seen-state")
+    ap.add_argument("--state", type=Path, help="with --feeds: seen-state file (default ~/.config/asca/feeds-seen.json)")
     ap.add_argument("--report", type=Path, help="asca JSON report: use a matching real finding (paths shortened)")
     ap.add_argument("--format", choices=["md", "json"], default="md")
     ap.add_argument("-o", "--output", type=Path, help="write here instead of stdout")
     a = ap.parse_args(argv)
+    if a.feeds:
+        from . import threatfeed
+        text, rc = threatfeed.run(state=a.state or threatfeed.STATE, all_items=a.all,
+                                  fmt="json" if a.format == "json" else "md")
+        if a.output:
+            a.output.write_text(text, encoding="utf-8")
+        else:
+            print(text)
+        return rc
     if a.list or not a.incident:
         for i in INCIDENTS:
             print(f"{i.id:16} {i.date:10} {i.name}  ({i.source})")

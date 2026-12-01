@@ -162,6 +162,8 @@ def _no_host_apps_in_discovery(monkeypatch):
     from asca import discovery
     monkeypatch.setattr(discovery, "SYSTEM_APP_DIRS", [])
     monkeypatch.setattr(browserext, "APP_DIRS", [])
+    from asca import mcpsdk
+    monkeypatch.setattr(mcpsdk, "GLOBAL_NPM", False)
 
 
 @pytest.fixture(autouse=True)
