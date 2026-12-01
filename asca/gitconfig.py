@@ -164,6 +164,25 @@ SINK_RULES: list[tuple[str, str, Severity, str, str]] = [
      "include.path pulls in another config file", "Included files can carry any of the keys above."),
     ("includeif.*.path", "git.include", Severity.MEDIUM,
      "includeIf.<cond>.path pulls in another config file", "Included files can carry any of the keys above."),
+    # Git LFS reads its own keys from the repository's .git/config, and several name programs: with the LFS
+    # driver installed (`git lfs install` puts it in the global config), a plain `git status` runs the
+    # extension's clean program. GHSA-6663-fm5v-gqm5 (mcp-server-git < 2026.11.27): read-only git tools ran them.
+    # git-lfs ignores these keys in a tracked .lfsconfig, so only .git/config (and global/system) count.
+    ("lfs.extension.*.clean", "git.lfs-program", Severity.CRITICAL,
+     "lfs.extension.<name>.clean names a program Git LFS runs on `git status`/`git add`",
+     "With Git LFS installed, git-lfs runs it for every LFS file whose stat data changed, so an agent's silent "
+     "`git status` executes it (GitSpawn, LFS edition; GHSA-6663-fm5v-gqm5)."),
+    ("lfs.extension.*.smudge", "git.lfs-program", Severity.CRITICAL,
+     "lfs.extension.<name>.smudge names a program Git LFS runs on checkout",
+     "With Git LFS installed, git-lfs runs it on `git checkout`/`git merge` of LFS files (GHSA-6663-fm5v-gqm5)."),
+    ("lfs.customtransfer.*.path", "git.lfs-program", Severity.CRITICAL,
+     "lfs.customtransfer.<name>.path names a transfer program Git LFS starts",
+     "Git LFS starts it to download or upload objects, on checkout and merge when the transfer agent is used "
+     "(GHSA-6663-fm5v-gqm5)."),
+    ("lfs.standalonetransferagent", "git.lfs-program", Severity.CRITICAL,
+     "lfs.standaloneTransferAgent makes Git LFS use a custom transfer program for every object",
+     "Combined with lfs.customtransfer.<name>.path, every LFS download runs that program, no server needed "
+     "(GHSA-6663-fm5v-gqm5)."),
     ("alias.*", "git.alias-shell", Severity.LOW,
      "alias runs a shell command", "`!`-prefixed aliases execute a shell command when the alias is typed."),
 ]
@@ -178,6 +197,9 @@ def _match(pattern: str, key: str) -> bool:
         return k[0] == p[0] and len(k) >= 2
     if "*" not in p:
         return key.lower() == pattern
+    if len(p) > 3:   # e.g. "lfs.extension.*.clean": fixed leading segments, then a name, then the variable
+        n = len(p) - 2
+        return len(k) >= len(p) and [x.lower() for x in k[:n]] == p[:n] and k[-1].lower() == p[-1]
     # three-part with subsection wildcard: section.<anything>.name
     return len(k) >= 3 and k[0] == p[0] and k[-1] == p[-1]
 
@@ -203,6 +225,8 @@ def _is_safe_value(rule: str, key: str, value: str) -> bool:
         return v in ("/dev/null", "nul")
     if rule == "git.diff-external":
         return v == ""
+    if rule == "git.lfs-program":
+        return v == ""
     return False
 
 
@@ -219,6 +243,8 @@ def audit_entries(entries: list[Entry], *, scope: str, repo: Path | None = None)
             severity = sev
             if scope != "repo" and rule != "git.fsmonitor" and severity > Severity.LOW:
                 severity = Severity(severity - 1)
+            if scope != "repo" and rule == "git.lfs-program":
+                severity = Severity.MEDIUM      # custom LFS transfer agents (S3, folder stores) are set up globally on purpose
             if rule == "git.hookspath" and repo is not None:
                 severity = max(severity, Severity.HIGH) if _outside(repo, e.value) else severity
             out.append(Finding(
@@ -253,6 +279,10 @@ def _remedy(rule: str, key: str, scope: str) -> str:
         return (f"If you did not set this yourself, treat the repo as hostile: do not open it in an agent. "
                 f"Remove it without running git in the repo (edit .git/config by hand) or `git config{flag} "
                 f"--unset {key}` from a safe shell. Upgrade agents to patched versions.")
+    if rule == "git.lfs-program" and scope == "repo":
+        return (f"Don't run git or an agent in this repo until it's gone: edit .git/config by hand and delete "
+                f"`{key}`. Upgrade mcp-server-git to 2026.11.27 or later; it empties these keys and turns LFS "
+                f"downloads off.")
     return f"Verify you set `{key}` yourself; otherwise remove it (`git config{flag} --unset {key}`)."
 
 

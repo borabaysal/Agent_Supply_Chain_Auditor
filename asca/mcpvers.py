@@ -15,6 +15,7 @@ advisories, and with ``--online-advisories`` against OSV and GitHub advisories f
 | package | affected | advisory |
 |---|---|---|
 | ``awslabs.document-loader-mcp-server`` (PyPI) | ``>= 1.0.10, < 1.0.21`` | CVE-2026-130901, AWS bulletin 2026-195-AWS |
+| ``mcp-server-git`` (PyPI) | ``< 2026.11.27`` | GHSA-6663-fm5v-gqm5 (no CVE): a repository's own .git/config runs programs through Git LFS |
 
 For document-loader, AWS says setting ``DOCUMENT_BASE_DIR`` (to the document folder, never ``/``) mitigates
 it when you can't upgrade, so a set value lowers the finding to medium, and ``/`` is flagged on its own.
@@ -33,8 +34,14 @@ ADVISORIES: dict[tuple[str, str], list[dict]] = {
         "summary": "Path traversal: when DOCUMENT_BASE_DIR is unset or empty and CI or test environment variables "
                    "are present, the default base-directory restriction isn't applied.",
         "url": "https://aws.amazon.com/security/security-bulletins/2026-195-aws/"}],
+    ("PyPI", "mcp-server-git"): [{
+        "ids": ["GHSA-6663-fm5v-gqm5"], "ranges": ["< 2026.11.27"], "fixed": "2026.11.27", "severity": "high",
+        "summary": "Git LFS runs programs named by the repository's own .git/config (lfs.extension.<name>.clean/"
+                   "smudge, lfs.customtransfer.<name>.path with lfs.standaloneTransferAgent), so the read-only "
+                   "git_status tool runs code in a hostile repository when Git LFS is installed; no CVE",
+        "url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5"}],
 }
-REVIEWED_AT = "2026-11-23"
+REVIEWED_AT = "2026-12-01"
 _SEV = {"critical": Severity.CRITICAL, "high": Severity.HIGH, "medium": Severity.MEDIUM, "moderate": Severity.MEDIUM,
         "low": Severity.LOW}
 _FROZEN_FLAGS = {"--constraints", "-c", "--constraint", "--with-requirements", "--require-hashes", "--locked",

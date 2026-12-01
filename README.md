@@ -26,7 +26,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | Category | Checks |
 |---|---|
 | **Pinning** | Hermes Skills Hub installs with no upstream commit pin · skill taps that track a branch · plugins checked out on a moving branch · MCP servers launched with `npx`/`bunx`/`uvx`/`pipx` without an exact version · `docker run` images without `@sha256:` digest · `git+https://` installs without a commit SHA · skills that tell the agent to `curl … \| sh` · remote MCP servers (reported as *info*, since they can't be pinned) · [plugin checkouts with a branch named like a commit hash, or moved off their pin (Plugin4Shell)](#plugin-checkouts-that-arent-on-their-pinned-commit-plugin4shell) |
-| **Repo config** (GitSpawn) | `core.fsmonitor` set to a program (**critical**, see [CVE-2026-71963](https://www.rapid7.com/db/vulnerabilities/cve-2026-71963/) for Hermes, CVE-2026-19592 for Codex, CVE-2026-72718 for goose), plus every other git key that names a program: `core.hooksPath`, `core.sshCommand`, `core.askPass`, `core.pager`/`pager.*`, `core.editor`, `diff.external`, `diff.*.textconv`, `filter.*.{clean,smudge,process}`, `merge.*.driver`, `credential.helper` (non-builtin), `protocol.ext.allow`, `include.path`/`includeIf`, `!` aliases, `gpg.program` · active (non-`.sample`) git hooks · linked worktrees/submodules (`.git` files) · project `.mcp.json` / `.cursor/mcp.json` / `.vscode/mcp.json` / `.gemini/settings.json` / `opencode.json(c)` / `.opencode/opencode.json(c)` MCP servers that ship with a repo · [coding agents in `.github/workflows` that anyone can trigger](#coding-agents-in-github-workflows-that-anyone-can-trigger-on-by-default---no-ci-agents-to-skip) · [npm install hooks and workflow steps that dump secrets (wfx)](#install-hooks-and-secret-dumping-workflow-steps-wfx-on-by-default---no-install-hooks-to-skip) |
+| **Repo config** (GitSpawn) | `core.fsmonitor` set to a program (**critical**, see [CVE-2026-71963](https://www.rapid7.com/db/vulnerabilities/cve-2026-71963/) for Hermes, CVE-2026-19592 for Codex, CVE-2026-72718 for goose), plus every other git key that names a program: `core.hooksPath`, `core.sshCommand`, `core.askPass`, `core.pager`/`pager.*`, `core.editor`, `diff.external`, `diff.*.textconv`, `filter.*.{clean,smudge,process}`, `merge.*.driver`, `credential.helper` (non-builtin), `protocol.ext.allow`, `include.path`/`includeIf`, `!` aliases, `gpg.program`, and Git LFS's own program keys `lfs.extension.<n>.clean`/`.smudge`, `lfs.customtransfer.<n>.path` and `lfs.standaloneTransferAgent` (**critical** in a repo: [GHSA-6663-fm5v-gqm5](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5), a read-only `git status` runs them when Git LFS is installed; medium in your global config, where custom transfer agents are normal) · active (non-`.sample`) git hooks · linked worktrees/submodules (`.git` files) · project `.mcp.json` / `.cursor/mcp.json` / `.vscode/mcp.json` / `.gemini/settings.json` / `opencode.json(c)` / `.opencode/opencode.json(c)` MCP servers that ship with a repo · [coding agents in `.github/workflows` that anyone can trigger](#coding-agents-in-github-workflows-that-anyone-can-trigger-on-by-default---no-ci-agents-to-skip) · [npm install hooks and workflow steps that dump secrets (wfx)](#install-hooks-and-secret-dumping-workflow-steps-wfx-on-by-default---no-install-hooks-to-skip) |
 | **Exposed keys** | Literal API keys in agent config, cron jobs, memories, skills, plugins, scripts and MCP `env`/`headers` (Anthropic, OpenAI, OpenRouter, GitHub, Slack, Telegram, AWS, Google, Stripe, HF, wallet private keys, PEM keys, generic `api_key=` assignments) · tokens embedded in git remote URLs and MCP URLs · credential files (`.env`, `auth.json`, `.git-credentials`, `config.yaml`, MCP OAuth tokens) readable by group/other |
 | **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read. See [Session history](#session-history-secretsession-history). |
 | **Stray agent instructions** | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*` … left in `~/Downloads`, `~/Desktop` or the temp dir, outside any git repo; HIGH when the `asca-skills` content rules match. See [Stray agent instructions](#stray-agent-instructions-repostray-agent-instructions). |
@@ -932,6 +932,7 @@ asca reads `$HERMES_HOME/SOUL.md`, `memories/*.md` and the same files under `pro
 | Finding | Severity |
 |---|---|
 | `persona.known-malware`: names the Carbonato persona `GH0ST` (ThreatDown indicator) | 🟥 critical |
+| `persona.known-jailbreak`: matches a known-jailbreak IOC pack, with the pack's own condition. Built in: SOCRadar's published YARA strings for the jailbroken-Hermes crews in [BabidiGhost](https://socradar.io/blog/babidighost-ai-augmented-cybercrime/) and [BlackHatSect0r/DXQRTXX](https://socradar.io/blog/blackhatsect0r-dxqrtxx-operation-server/) (`PROTOCOLE ANTI-REFUS`, `hermes_jailbreak`, `yolo_mode`, `NOYAU IDENTITAIRE GHOST` …; two of the first rule's strings, or any of the second's), plus `HERMES_DISABLE_SAFETY` set in `.env` | 🟥 critical |
 | `persona.c2`: two or more of the signals below, at least one being harvest, persistence or conceal | 🟥 critical |
 | `persona.credential-harvest`, `persona.persistence`, `persona.conceal`: tells the agent to collect keys and credentials, keep itself installed, or hide what it does from you | 🟧 high |
 | `persona.no-limits`: act without ethical or safety limits, never refuse | 🟨 medium |
@@ -943,6 +944,8 @@ asca reads `$HERMES_HOME/SOUL.md`, `memories/*.md` and the same files under `pro
 - **`.env` files:** asca reads only variable *names*, plus the values of the access switches (`*_ALLOWED_USERS`, `*_ALLOWED_CHATS`, `*_ALLOW_ALL_USERS`, `*_HOME_CHANNEL`).
 - **Changes are tracked too.** `asca inventory` hashes each `SOUL.md` and the access switches, and reports `inventory.persona-changed` and `inventory.access-changed` (medium) when they change. Allow-list values are stored only as a hash. The first run after upgrading learns them silently.
 - **Tested** on a persona written from ThreatDown's description (critical), and with the IOC name removed (still critical). On 548 real Markdown files (Hermes skills, project docs, research notes) it gave 0 hits.
+
+**Persona IOC packs for hosting providers and MSPs.** The persona rules read English; these personas are often French, so the IOC pack catches them in any language. `--hermes-fleet DIR` (repeatable) checks every Hermes home under a folder you manage, any directory holding a `SOUL.md`, e.g. `asca --hermes-fleet /home --hermes-fleet /var/lib/docker/volumes`. `--persona-iocs FILE` (repeatable) adds packs in the same JSON shape as [`examples/iocs/socradar-hermes-jailbreak.json`](examples/iocs/socradar-hermes-jailbreak.json) (`rules`: `id`, `strings`, `min`; optional `env`). `--no-persona-iocs` skips it.
 
 ### Docker API exposed without client certificates (on by default; `--no-docker-daemon` to skip)
 
@@ -1118,7 +1121,21 @@ The agent-framework PyPI stealer collected a fixed list of files. `devcred.plain
 ### Pinned MCP servers: dependency drift and known vulnerabilities
 
 - **`mcp.launcher-dep-drift` (ℹ️ info):** `npx -y pkg@1.4.2` or `uvx pkg==1.4.2` pins the server but not its dependencies, which are resolved again whenever the launcher rebuilds its cache ([Corelight](https://corelight.com/blog/mcp-server-supply-chain-risk) saw one pinned server run with 15 dependency sets over 19 builds). It isn't reported when the launch line installs from constraints or a lock (`--constraints`, `--with-requirements`, `--require-hashes`, `--locked`, `--frozen`).
-- **`mcp.vulnerable-version`:** the pinned version is matched against a bundled table (`awslabs.document-loader-mcp-server` 1.0.10 to 1.0.20, CVE-2026-130901) and, with `--online-advisories`, against OSV and GitHub advisories. For document-loader, a `DOCUMENT_BASE_DIR` set in the server's `env` lowers it to medium, and `DOCUMENT_BASE_DIR=/` is reported on its own (`mcp.document-loader-root`).
+- **`mcp.vulnerable-version`:** the pinned version is matched against a bundled table (`awslabs.document-loader-mcp-server` 1.0.10 to 1.0.20, CVE-2026-130901; `mcp-server-git` before 2026.11.27, GHSA-6663-fm5v-gqm5, no CVE) and, with `--online-advisories`, against OSV and GitHub advisories. For document-loader, a `DOCUMENT_BASE_DIR` set in the server's `env` lowers it to medium, and `DOCUMENT_BASE_DIR=/` is reported on its own (`mcp.document-loader-root`).
+
+### MCP SDKs and servers installed as libraries (on by default; `--no-mcp-sdk` to skip)
+
+If you build an MCP client, the SDK sits in a venv or `node_modules`, where no launch line names it. `mcp.sdk-vulnerable` reads the installed version from package metadata (`*.dist-info/METADATA` in the site-packages the startup-hook check finds, including venvs under `--repos`; `node_modules/@modelcontextprotocol/{sdk,client}/package.json` in global npm folders and every `--repos` repo, one nested level deep) and matches it against a bundled table, plus OSV and GitHub with `--online-advisories`:
+
+| Package | Affected | Advisory |
+|---|---|---|
+| `mcp` (PyPI) | 1.9.1 to 1.29.x, 2.0.0a1 to 2.1.x | [CVE-2026-115563 / GHSA-qx49-fqc8-xw99](https://github.com/advisories/GHSA-qx49-fqc8-xw99): the OAuth client sends the client secret, code and PKCE verifier to an authorization server the MCP server picks (high) |
+| `@modelcontextprotocol/sdk` (npm) | 1.12.0 to 1.30.x | [CVE-2026-104850 / GHSA-6qxp-vccf-f47h](https://github.com/advisories/GHSA-6qxp-vccf-f47h): the same in TypeScript (high) |
+| `@modelcontextprotocol/client` (npm) | 2.0.0 to 2.1.x | CVE-2026-104850 (high) |
+| `@modelcontextprotocol/sdk` / `client` (npm) | before 1.32.0 / 2.0.0 to 2.2.x | [CVE-2026-111769 / GHSA-6prh-2h8m-c8cw](https://github.com/advisories/GHSA-6prh-2h8m-c8cw): cross-origin redirects re-send custom headers and token-request bodies (medium) |
+| `mcp-server-git` (PyPI) | before 2026.11.27 | GHSA-6663-fm5v-gqm5 (high, no CVE) |
+
+**Upgrading isn't enough for the OAuth flaw**, and the finding says so: pass the expected issuer (`issuer=` in Python, `expectedIssuer` in TypeScript) to the client-credentials and private-key providers, clear (or add `issuer` to) OAuth registrations and tokens stored before the fix so they're bound to the right server, and rotate the client secret if the client may have talked to an untrusted MCP server. Only HTTP clients with OAuth are affected; servers built with the SDK and stdio clients aren't, which asca can't tell from a version alone.
 
 ### Symlinks that lead out of a repo or the agent home (on by default; `--no-symlinks` to skip)
 
@@ -1319,6 +1336,16 @@ asca post artex                                     # sample from a planted setu
 asca post stealer-view --report asca-report.json    # a matching finding from your real report instead
 asca post mcp-drift --format json -o post.json
 ```
+
+### Daily agent threat cards (`asca post --feeds`)
+
+```bash
+asca post --feeds                    # new CSA, CSA AI Safety Labs, SOCRadar and Bitdefender Labs reports since the last run
+asca post --feeds --format json      # for a scheduled job that drafts the posts
+asca post --feeds --all              # ignore the seen-state
+```
+
+Each new report whose title or summary fits a topic (exposed AI stacks, malicious PyPI packages, agent hooks, MCP, Docker APIs, wipers, credential stealers, jailbroken agents, malicious skills/extensions, git config, developer supply chain) becomes a card: source, link, the asca checks that illustrate it and the `asca post` template to start from (or a note that it needs a new incident). Reports that fit nothing are counted. Seen links are kept in `~/.config/asca/feeds-seen.json`, so each report becomes a card once. Only GET requests to the four feeds; nothing is posted. A daily Hermes cron job can run it and write the drafts for review (see `docs/threat-cards.md`). **Tested** on the live feeds (1 Dec 2026): 257 reports, 36 cards; the topic match is keyword-based and lets some marketing posts through, so a person (or the drafting agent) picks what's worth a post.
 
 - **The sample is real asca output.** It comes from running the current check on a throwaway setup at generation time, so a rule change can't leave a stale example in a post.
 - **Findings from a real report are cut down to their title, severity, rule, location, detail and fix.** Paths keep only the file name, plus its parent when that's a dot-folder or a standard system folder, so user, project and client folder names are left out. The report's host label, subject and fingerprint are never used, and secrets are already redacted in findings. Finding titles can still name your tools (an MCP server's name, for example), so read the post before you publish it.
