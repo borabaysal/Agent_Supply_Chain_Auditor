@@ -135,6 +135,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip Python startup-hook checks (.pth, sitecustomize) in agent/system environments")
     p.add_argument("--python-site", type=Path, action="append", default=[], metavar="DIR",
                    help="extra site-packages dir to check for startup hooks (repeatable)")
+    p.add_argument("--no-git-history", action="store_true",
+                   help="don't read .git/objects of --repos repos for secrets that were removed from the files but "
+                        "are still in git history")
+    p.add_argument("--git-history-budget-mb", type=int, default=512, metavar="MB",
+                   help="max MiB of old file versions read across all repos (default: %(default)s)")
     p.add_argument("--no-session-history", action="store_true",
                    help="don't scan agent session/transcript history (Hermes sessions + cron output, Claude Code, "
                         "Codex, Cursor, Meta Muse) for saved secrets")
@@ -293,8 +298,12 @@ def run(argv: list[str] | None = None) -> int:
     repos = discover.find_repos(args.repos)
     targets["repo_roots"] = [str(p) for p in args.repos]
     stats["git_repos"] = len(repos)
+    from . import githistory
+    gh_budget = githistory.Budget(total_bytes=max(1, args.git_history_budget_mb) * githistory.MiB)
     for r in repos:
         findings += discover.audit_repo(r)
+        if not args.no_git_history:
+            findings += githistory.audit_repo(r, discover.resolve_git_dir(r), gh_budget, stats)
         if not args.no_repo_hooks:
             findings += repohooks.audit_repo(r, discover.resolve_git_dir(r))
         if not args.no_ci_agents:
@@ -310,6 +319,9 @@ def run(argv: list[str] | None = None) -> int:
         if not args.no_install_hooks:   # only risky hooks here: your own repos' husky hooks are expected
             findings += installhooks.audit(r, git_dir=discover.resolve_git_dir(r), risky_only=True)
             findings += wfsecrets.audit_repo(r, discover.resolve_git_dir(r))
+
+    if not args.no_git_history:
+        findings += githistory.budget_finding(gh_budget)
 
     if not args.no_session_history:
         if min(args.session_budget_mb, args.session_file_cap_mb, args.session_max_files) < 1:

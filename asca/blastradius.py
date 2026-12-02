@@ -31,7 +31,7 @@ MASK = re.compile(r"(\S{0,8}… \(len=\d+, sha256:[0-9a-f]{8}\))")
 _SEV = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 _AGENTS = ((".claude", "Claude Code"), (".codex", "Codex"), (".cursor", "Cursor"), (".gemini", "Gemini CLI"),
            (".openclaw", "OpenClaw"), (".config/goose", "goose"), ("Code/User", "VS Code"), (".hermes", "Hermes"))
-_KIND = {"secret.session-history": "transcripts", "secret.agent-allowlist": "allow rule",
+_KIND = {"secret.session-history": "transcripts", "secret.git-history": "git history", "secret.agent-allowlist": "allow rule",
          "secret.command-password": "typed into a command", "secret.command-password-private": "typed into a command",
          "secret.git-remote-url": "git remote URL", "secret.mcp-url": "MCP server URL"}
 _ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
