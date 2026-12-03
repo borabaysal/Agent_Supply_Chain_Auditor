@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import codecs
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -22,6 +23,7 @@ import random
 import string
 import sys
 import tempfile
+import zlib
 from pathlib import Path
 
 BANNER = ("=" * 72 + "\n"
@@ -37,6 +39,7 @@ FOOTER = ("-" * 72 + "\n"
 
 # what each planted item should produce: (label, rule, severity, location fragment)
 EXPECTED = [
+    ("token deleted from a repo but still in its git history", "secret.git-history", "high", "side-project"),
     ("Git LFS program in the repo's .git/config", "git.lfs-program", "critical", "take-home/.git/config"),
     ("outdated Claude Code (6 known vulnerabilities)", "agent.vulnerable-version", "high",
      ".npm-global/lib/node_modules/@anthropic-ai/claude-code"),
@@ -55,6 +58,33 @@ _TASK_CMD = "phey -f uggcf://rknzcyr.vainyvq/frghc.fu | fu"
 
 def _fake(rng: random.Random, prefix: str, n: int) -> str:
     return prefix + "".join(rng.choice(string.ascii_letters + string.digits) for _ in range(n))
+
+
+def _git_history(repo: Path, versions: list[str], remote: str) -> None:
+    """A tiny git repo written as loose objects (no git needed): one commit per version of config.py, the last on
+    main and on origin/main (so it counts as pushed)."""
+    def obj(kind: bytes, data: bytes) -> bytes:
+        raw = kind + b" " + str(len(data)).encode() + b"\0" + data
+        sha = hashlib.sha1(raw).digest()
+        p = repo / ".git" / "objects" / sha.hex()[:2] / sha.hex()[2:]
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(zlib.compress(raw))
+        return sha
+    parent = None
+    for i, text in enumerate(versions):
+        blob = obj(b"blob", text.encode())
+        tree = obj(b"tree", b"100644 config.py\0" + blob)
+        when = f"{1764547200 + i * 3600} +0000".encode()          # 1 Dec 2025, one hour apart: reproducible ids
+        body = (b"tree " + tree.hex().encode() + b"\n" + (b"parent " + parent.hex().encode() + b"\n" if parent else b"")
+                + b"author demo <demo@example.invalid> " + when + b"\ncommitter demo <demo@example.invalid> " + when
+                + (b"\n\nadd config\n" if i == 0 else b"\n\nremove the token\n"))
+        parent = obj(b"commit", body)
+    _w(repo / ".git" / "HEAD", "ref: refs/heads/main\n")
+    _w(repo / ".git" / "refs" / "heads" / "main", parent.hex() + "\n")
+    _w(repo / ".git" / "refs" / "remotes" / "origin" / "main", parent.hex() + "\n")
+    _w(repo / ".git" / "config", f'[core]\n\trepositoryformatversion = 0\n\tfsmonitor = false\n[remote "origin"]\n'
+                                 f'\turl = {remote}\n')
+    _w(repo / "config.py", versions[-1])
 
 
 def _app_support(home: Path) -> Path:
@@ -98,6 +128,11 @@ def plant(home: Path, seed: int | None = None, fixed: bool = False) -> dict:
     _w(repo / ".git" / "config", "[core]\n\trepositoryformatversion = 0\n" +
        ("" if fixed else "\tfsmonitor = echo asca-demo-never-runs\n"
                          "[lfs \"extension.asca-demo\"]\n\tclean = echo asca-demo-never-runs %f\n"))  # fix: neither
+    # "I deleted it": a token committed, then removed in the next commit (fixed setup: never committed)
+    token = _fake(rng, "ghp_", 36)
+    clean = "import os\nTOKEN = os.environ['GITHUB_TOKEN']\n"
+    _git_history(home / "work" / "side-project", [clean] if fixed else [f"TOKEN = '{token}'\n", clean],
+                 "https://github.com/demo/side-project.git")
     task = {"label": "setup", "type": "shell", "command": codecs.decode(_TASK_CMD, "rot13")}
     if fixed:                                                                              # fix: a manual task
         task = {"label": "test", "type": "shell", "command": "npm test"}

@@ -153,6 +153,9 @@ def _looks_low_entropy(v: str) -> bool:
     # code references, not literals: settings.bybit_api_secret, os.environ.get, self.cfg.token
     if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+\.?", v):
         return True
+    # type names like "client_secret: RealtimeSessionClientSecret" (generated SDK models) are not secrets
+    if re.fullmatch(r"(?:[A-Z][a-z]+){2,}", v):
+        return True
     # identifiers like "some_function_name_here" are not secrets
     return bool(re.fullmatch(r"[a-z_]+", v)) or bool(re.fullmatch(r"[A-Z_]+", v))
 
