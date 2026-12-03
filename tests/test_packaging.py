@@ -79,6 +79,8 @@ def test_parity_script_normalises_only_the_expected_differences():
     b = 'asca 0.5.0, Python 3.12.11, Linux\n  asca --repos X             # hi\n"python": "3.12.11",\n'
     assert pc.normalise(a) == pc.normalise(b)
     assert pc.normalise("asca 0.5.0") != pc.normalise("asca 0.6.0")
+    assert pc.normalise(r"C:\T\asca-demo-qawzsfg6\home") == pc.normalise(r"C:\T\asca-demo-bodrc24l\home")
+    assert pc.normalise(r"C:\T\asca-demo-qawzsfg6\home") != pc.normalise(r"C:\T\asca-demo-qawzsfg6\other")
     assert {c[1] for c in pc.CASES} >= {"asca", "asca.egress", "asca.fleet", "asca.skillscan", "asca.inventory"}
 
 

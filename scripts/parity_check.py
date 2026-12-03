@@ -8,7 +8,8 @@ executable (cwd = an empty temp folder, so it can only import its own installed 
 output. Two differences are expected and normalised before comparing, nothing else:
   - "python3 -m asca" in a hint is printed as "asca" when asca was started as the installed command (the comment
     column after it is re-aligned, so runs of spaces before "#" are collapsed);
-  - the Python version in `asca doctor` (the installed tool may run on a different patch release).
+  - the Python version in `asca doctor` (the installed tool may run on a different patch release);
+  - the demo's random temp folder name (`asca-demo-xxxxxxxx`), which Windows shows in the demo's text output.
 Standard library only. Exits 1 and prints a diff on any other difference.
 """
 from __future__ import annotations
@@ -47,6 +48,7 @@ _PYVER = re.compile(r'(Python |"python": ")\d+\.\d+\.\d+\S*?(?=[,"\s])')
 def normalise(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("python3 -m asca", "asca")
     text = re.sub(r"(?m) {2,}#", " #", text)
+    text = re.sub(r"asca-demo-[a-z0-9_]{8}", "asca-demo-X", text)   # random demo temp folder (shown on Windows)
     return _PYVER.sub(r"\1X", text)
 
 
