@@ -46,15 +46,23 @@ def test_demo_paths_through_a_symlinked_temp_folder(tmp_path):
     assert "~" not in demo._short(str(tmp_path / "private"), tmp)        # no '/private~' style half-replacements
 
 
-def test_demo_planted_table_columns_line_up(capsys):
+@pytest.mark.parametrize("py310", [False, True], ids=["this-python", "as-on-3.10"])
+def test_demo_planted_table_columns_line_up(capsys, monkeypatch, py310):
+    if py310:                                     # what 3.10 prints: the Codex row can't be checked (no tomllib)
+        monkeypatch.setattr(demo, "skipped", lambda rule: rule in demo.NEEDS_TOML)
     assert cli.run(["demo"]) == 0
     out = capsys.readouterr().out
     table = out.split("## What the demo planted, and whether asca found it", 1)[1]
-    whats = [f"{rule} ({sev})" for _l, rule, sev, _w in demo.EXPECTED] + ["inventory change", "exit 1"]
-    rows = [l for l in table.splitlines() if any(l.endswith(w) for w in whats)]
-    assert len(rows) == len(whats)
-    cols = {r.rindex(next(w for w in whats if r.endswith(w))) for r in rows}
+    # second-column texts as this Python prints them (on 3.10 the Codex row is "not checked: ... 3.11+")
+    whats = [f"{rule} ({sev})" for _l, rule, sev, _w in demo.EXPECTED] + ["inventory change", "exit 1",
+                                                                       "not checked: reading config.toml needs Python 3.11+"]
+    rows = [l for l in table.splitlines() if l.startswith("  ") and any(l.endswith(w) for w in whats)]
+    assert len(rows) == len(demo.EXPECTED) + 2, rows
+    assert any("not checked" in r for r in rows) == py310
+    cols = set()
+    for r in rows:
+        r = r.replace("⏭️ ", "✅")          # the skip marker + its pad space is drawn as wide as ✅ (2 cells)
+        c = r.rindex(next(w for w in whats if r.endswith(w)))
+        assert r[c - 1] == " ", r                                        # never runs into the label
+        cols.add(c)
     assert len(cols) == 1, rows                                          # second column starts at one offset
-    for r in rows:                                                       # and never runs into the label
-        c = cols.pop() if cols else c
-        assert r[c - 1] == " "
