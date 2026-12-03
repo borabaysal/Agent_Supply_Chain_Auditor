@@ -1,0 +1,57 @@
+# asca check-repo as a GitHub Action: is this repo safe to open in an IDE or coding agent?
+# Runs `python -m asca check-repo <path> --format sarif --fail-on <fail-on>` from this action's own checkout, with the
+# runner's Python (3.10+), standard library only: nothing is installed, nothing in the scanned repo is executed, and
+# git is never run. Writes a SARIF file you can upload to code scanning (see the README's CI section).
+name: "asca check-repo"
+description: "Static checks for repos that run code when opened in an IDE or coding agent (no AI, no network)."
+author: "borabaysal"
+branding:
+  icon: "shield"
+  color: "orange"
+
+inputs:
+  path:
+    description: "Folder to check, relative to the workspace."
+    default: "."
+  fail-on:
+    description: "Severity that fails the step: critical, high, medium, low or info."
+    default: "medium"
+  sarif-file:
+    description: "Where to write the SARIF report."
+    default: "asca.sarif"
+
+outputs:
+  sarif-file:
+    description: "Path of the SARIF report."
+    value: ${{ steps.scan.outputs.sarif-file }}
+  exit-code:
+    description: "0 nothing at or above fail-on, 1 findings at or above it, 2 usage error."
+    value: ${{ steps.scan.outputs.exit-code }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: scan
+      shell: bash
+      # Inputs reach the script only through env, never through ${{ }} inside the script (no injection).
+      env:
+        ASCA_PATH: ${{ inputs.path }}
+        ASCA_FAIL_ON: ${{ inputs.fail-on }}
+        ASCA_SARIF: ${{ inputs.sarif-file }}
+        ASCA_HOME: ${{ github.action_path }}
+      run: |
+        set -u
+        PY="$(command -v python3 || command -v python || true)"
+        if [ -z "$PY" ] || ! "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
+          echo "::error::asca needs Python 3.10+ on the runner (add actions/setup-python before this step)"
+          exit 2
+        fi
+        rc=0
+        PYTHONPATH="$ASCA_HOME" PYTHONIOENCODING=utf-8 "$PY" -m asca check-repo "$ASCA_PATH" \
+          --format sarif --fail-on "$ASCA_FAIL_ON" > "$ASCA_SARIF" || rc=$?
+        echo "sarif-file=$ASCA_SARIF" >> "$GITHUB_OUTPUT"
+        echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+        if [ "$rc" != 2 ]; then   # 2 = usage error (bad path or fail-on): asca already said why on stderr
+          "$PY" -c 'import json,sys; r=json.load(open(sys.argv[1],encoding="utf-8"))["runs"][0]["results"]; print(f"asca check-repo: {len(r)} finding(s), exit {sys.argv[2]}")' "$ASCA_SARIF" "$rc" || true
+        fi
+        exit "$rc"

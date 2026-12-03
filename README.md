@@ -1306,6 +1306,63 @@ Nothing in the repo is executed and git is never run. A folder without `.git` (a
 
 **Limits:** it reads only what's in the folder. It doesn't follow dependencies (a malicious package in `node_modules` after install) or run code to see what it does. Its source-code checks cover install scripts, agent files, and JS/TS files for PolinRider's padding signature, not general malicious code, so the safest way to try an untrusted repo is still a throwaway VM or container with no keys in it.
 
+### In CI: SARIF and the GitHub Action
+
+`--format sarif` prints [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html), the format
+GitHub code scanning and most CI security dashboards read. It works for `check-repo` and for the audit:
+
+```bash
+asca check-repo . --format sarif > asca.sarif            # paths relative to the repo, with line numbers
+asca --repos ~/Projects --format sarif > asca.sarif      # the audit; keep this one private (home paths)
+```
+
+- **Severity:** critical and high are `error`, medium is `warning`, low and info are `note`. Each rule also carries
+  GitHub's `security-severity`, so code scanning shows the same severity asca does.
+- **Same finding, same fingerprint:** `partialFingerprints` hashes the rule, the location relative to the repo and
+  the subject, so an alert stays the same alert across CI runs, even though each runner checks out to a different
+  folder.
+- **Baseline:** findings your baseline accepts are included as suppressed, with your reason, instead of disappearing.
+- **No secret values:** same redacted text as the JSON report (prefix, length and a `sha256:` tag at most).
+- **Exit codes don't change:** 1 when something is at or above `--fail-on`, so a CI step fails the same way.
+
+**GitHub Action.** This repo is also a composite action that runs `check-repo` on your checkout with the runner's
+Python, standard library only: nothing is installed, nothing in your repo is executed, and git is never run. Pin it to
+a release's full commit SHA (get it with `git ls-remote https://github.com/borabaysal/Agent_Supply_Chain_Auditor
+refs/tags/v0.7.0`), like any third-party action:
+
+```yaml
+# .github/workflows/asca.yml
+name: asca
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check-repo:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write          # only for the upload step
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - id: asca
+        uses: borabaysal/Agent_Supply_Chain_Auditor@<full commit SHA of v0.7.0>  # v0.7.0
+        with:
+          fail-on: high                 # critical, high, medium (default), low or info
+      # optional: show the findings in the repo's Security tab (code scanning)
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
+        if: always() && steps.asca.outputs.sarif-file != ''
+        with:
+          sarif_file: ${{ steps.asca.outputs.sarif-file }}
+          category: asca
+```
+
+Inputs: `path` (default `.`), `fail-on` (default `medium`), `sarif-file` (default `asca.sarif`). Outputs:
+`sarif-file` and `exit-code`. The step fails when something is at or above `fail-on`; `if: always()` still uploads the
+report. Runners without Python 3.10+ need `actions/setup-python` first (GitHub's hosted runners have it). The action
+ships from v0.7.0 on; this repo's `action-selftest` workflow runs it on Linux, macOS and Windows for every change.
+
 ## Plugin checkouts that aren't on their pinned commit (Plugin4Shell)
 
 On by default (`--no-plugin-pins` to skip). [Air Security's Plugin4Shell](https://www.air.security/blog-posts/plugin4shell) showed Claude Code, Codex and Copilot installing a plugin with `git clone` + `git checkout <pinned-sha>`. If the upstream repo's default branch is named exactly like that SHA, git prefers the branch: the agent reports "installed at the pinned commit" while the attacker's code is on disk, and background auto-update repeats it with no click. A Gemini CLI variant uses a branch named `FETCH_HEAD`. GitHub rejects such branch names; Bitbucket and self-hosted git allow them.
