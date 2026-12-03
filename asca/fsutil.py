@@ -72,3 +72,15 @@ def utf8_stdio() -> None:
                     s.reconfigure(encoding="utf-8", errors="replace")
             except (OSError, ValueError):
                 pass
+
+
+def wrap_field(label: str, text: str, indent: int = 6, width: int = 100) -> str:
+    """``label: text`` wrapped to ``width`` with continuation lines under the text, for terminal output.
+
+    Never truncates: a fix line is often the only instruction the reader gets (it used to be cut at 200-220
+    characters, mid-word). Long unbreakable tokens (paths, URLs) stay whole rather than being split.
+    """
+    import textwrap
+    head = " " * indent + label + ": "
+    return textwrap.fill(" ".join(text.split()), width=max(width, len(head) + 20), initial_indent=head,
+                         subsequent_indent=" " * len(head), break_long_words=False, break_on_hyphens=False)

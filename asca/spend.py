@@ -36,7 +36,7 @@ from datetime import datetime, timedelta, timezone
 from html import escape
 from pathlib import Path
 
-from . import __version__, blastradius, report
+from . import __version__, blastradius, fsutil, report
 from .model import Finding, Severity
 
 OPENROUTER = "https://openrouter.ai/api/v1"
@@ -308,7 +308,9 @@ def run(argv: list[str], get=_get, now: datetime | None = None) -> int:
     else:
         print(headline)
         for f in findings:
-            print(f"  [{f.severity.name}] {f.title}\n      fix: {f.remediation[:200]}")
+            print(f"  [{f.severity.name}] {f.title}")
+            if f.remediation:
+                print(fsutil.wrap_field("fix", f.remediation))
         for prov, s in status.items():
             print(f"  {prov}: {s if isinstance(s, str) else '; '.join(str(x) for x in s.values())}")
         for n in notes + errors:
