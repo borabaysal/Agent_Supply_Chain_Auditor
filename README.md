@@ -61,6 +61,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 ```bash
 git clone https://github.com/borabaysal/Agent_Supply_Chain_Auditor && cd Agent_Supply_Chain_Auditor
 python3 -m asca demo                   # see a result in about 10 seconds, without scanning your machine
+python3 -m asca doctor                 # what asca can see on your machine (agents, transcripts, repos)
 python3 -m asca                        # then scan your own machine (read-only, no network)
 # or
 uv tool install .   # / pipx install .   -> `asca` on PATH
@@ -77,6 +78,45 @@ Planted: a key-shaped string in a Claude Code transcript, an unpinned and an arc
 - **The fake keys are made at run time** with an `asca-demo` marker, so asca's source holds no key-shaped strings. `--keep` leaves the folder in place for you to look around; `--format json` prints the findings.
 
 The website's interactive demo replays real output from this command: [`examples/demo-report.json`](examples/demo-report.json) (the planted setup, FAIL) and [`examples/demo-report-fixed.json`](examples/demo-report-fixed.json) (after every planted fix, PASS). They're regenerated with `python3 -m asca demo --write-reports examples` (Linux, Python 3.11+), and a test fails if they no longer match what asca reports.
+
+### What can asca see here? `asca doctor`
+
+Run it before the first scan, or when a scan finds nothing and you expected something:
+
+```bash
+python3 -m asca doctor                       # add --repos <folder> to count the repos the scan would check
+python3 -m asca doctor --format json
+```
+
+```
+asca doctor: read-only, folder names and counts only (no file contents, no network)
+asca 0.5.0, Python 3.12.8, macOS 15.6
+
+Agents:
+  Hermes Agent    found, readable  1204 history file(s)  [~/.hermes]
+  Claude Code     found, readable  212 history file(s)  [~/.claude]
+  Claude Desktop  found, readable  [~/Library/Application Support/Claude]
+  Codex CLI       found, partly readable  31 history file(s), 4 not readable  [~/.codex]
+                  fix: permissions: run asca as the user who uses this agent, or give yourself read access (chmod -R u+rX on it)
+  Cursor          not found
+  ...
+  Meta Muse       found, NOT readable  [~/Library/Application Support/Muse]
+                  fix: macOS privacy protection: give your terminal app Full Disk Access (System Settings > Privacy & Security > Full Disk Access, add Terminal / iTerm / your IDE), then open a new terminal window
+
+Repos: 6 git repo(s) under 1 --repos folder(s)
+Baseline: none
+Inventory history: none
+Telegram alerts: not configured
+Full Disk Access for this terminal: not granted (only needed if an agent above is NOT readable)
+
+asca doctor: 4 agents found (2 readable), 1447 transcripts, 6 repos, baseline none
+```
+
+(Illustrative output.) For each agent it tells you **found, readable / partly readable / NOT readable / not found**, how many history files the transcript scan would read, and for anything it can't read, why and how to fix it: file permissions, a folder owned by another user, or macOS Full Disk Access. It also counts the git repos under `--repos` and says whether a baseline, inventory history and Telegram alerts are set up (yes/no only).
+
+- **Safe to paste into a chat or an issue.** Home is shown as `~`; agent folders appear only as their default `~/...` location, and a custom location (`$HERMES_HOME`, `$CLAUDE_CONFIG_DIR`, `$CODEX_HOME`) shows as "custom location". It never prints usernames, hostnames, repo or file names, or token values. The tests check this.
+- **Reads no file contents.** It lists folders and counts names. To test permissions it opens up to 200 history files per folder and closes them without reading a byte, because macOS privacy protection can report a file as readable and then refuse to open it.
+- The last line is a one-line summary to copy when someone asks "what does asca see?".
 
 `--home-only` also works on its own: it reads only the home folder, `--repos` and paths given on the command line. That's useful for a mounted home or a CI job. Agent versions are still checked, but only for installs inside the home folder (per-user npm prefixes, nvm, the native Claude installer, `~/Applications`).
 

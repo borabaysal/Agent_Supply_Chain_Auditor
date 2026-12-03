@@ -195,6 +195,9 @@ def run(argv: list[str] | None = None) -> int:
     if argv[:1] == ["export"]:   # `asca export intune`: last report as an Intune custom-compliance result
         from . import intune
         return intune.main(argv[1:])
+    if argv[:1] == ["doctor"]:   # `asca doctor`: what asca can see here (read-only, safe to paste)
+        from . import doctor
+        return doctor.main(argv[1:])
     if argv[:1] == ["spend"]:   # `asca spend`: tripwire for stolen AI keys (online, read-only)
         from . import spend
         return spend.run(argv[1:])
