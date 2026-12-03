@@ -37,6 +37,21 @@ FOOTER = ("-" * 72 + "\n"
           "      python3 -m asca check-repo PATH      # before opening a downloaded repo\n"
           + "-" * 72)
 
+
+def footer() -> str:
+    """FOOTER with the command the user actually ran (`asca` when installed), columns kept aligned."""
+    from . import fsutil
+    cmd = fsutil.command()
+    if cmd == "python3 -m asca":
+        return FOOTER
+    out = []
+    for line in FOOTER.splitlines():
+        if "python3 -m asca" in line and "#" in line:
+            code, comment = line.split("#", 1)
+            line = code.replace("python3 -m asca", cmd).ljust(len(code)) + "#" + comment
+        out.append(line)
+    return "\n".join(out)
+
 # what each planted item should produce: (label, rule, severity, location fragment)
 EXPECTED = [
     ("token deleted from a repo but still in its git history", "secret.git-history", "high", "side-project"),
@@ -341,7 +356,7 @@ def main(argv: list[str]) -> int:
         inv_ok = any("chang" in x or "tamper" in x for x in r["inventory_rules"])
         print(f"  {'✅' if inv_ok else '❌'} {'VS Code extension changed after install':<48} inventory change")
         print(f"  {'✅' if r['check_repo'][0] == 1 else '❌'} {'check-repo says: do not open':<48} exit 1")
-        print("\n" + FOOTER)
+        print("\n" + footer())
         if a.keep:
             print(f"\nDemo files kept in {tmp} (delete it when you're done).")
         return 0

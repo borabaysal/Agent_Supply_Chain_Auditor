@@ -350,6 +350,7 @@ def test_cli_summary_exit_codes_and_alert_on_change(tmp_path, monkeypatch):
     _write(st / "logs", [{"ts": now - 50, "kind": "proxy_start"}, _c("api.github.com", "a", now - 40)])
     args = ["--dir", str(st), "summary", "--format", "none", "--telegram", "change", "--env-file", str(envf)]
     assert cli.run(args) == 0 and sent == []                     # first run: learn, no alert
+    time.sleep(0.1)          # Windows' clock ticks ~16 ms: keep the new event strictly after the first run
     _write(st / "logs", [_c("new.example.net", "a", time.time())])
     assert cli.run(args) == 1 and len(sent) == 1 and "example.net" in sent[0]
     assert cli.run(args) == 0 and len(sent) == 1                 # nothing new since

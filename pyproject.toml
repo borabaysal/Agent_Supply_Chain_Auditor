@@ -4,9 +4,24 @@ version = "0.5.0"
 description = "Find the API keys, unpinned MCP servers and risky settings your AI agents left on your machine, in one command."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["ai-agents", "mcp", "security", "secrets", "supply-chain", "audit"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
 # stdlib only, on purpose: an auditor of supply-chain risk should not add any.
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/borabaysal/Agent_Supply_Chain_Auditor"
+Source = "https://github.com/borabaysal/Agent_Supply_Chain_Auditor"
+Issues = "https://github.com/borabaysal/Agent_Supply_Chain_Auditor/issues"
 
 [project.optional-dependencies]
 dev = ["pytest==8.4.2"]
@@ -19,7 +34,7 @@ asca-skills = "asca.skillscan.cli:main"
 asca-inventory = "asca.inventory.cli:main"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]          # 77+: SPDX `license` string
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
