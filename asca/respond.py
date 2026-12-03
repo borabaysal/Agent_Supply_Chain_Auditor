@@ -28,6 +28,9 @@ STEPS: dict[str, str] = {
                              "their console."),
     "OpenRouter API key": ("OpenRouter: delete it at https://openrouter.ai/settings/keys, create a new key with a credit "
                            "limit, and check Activity."),
+    "Cynos API key": ("Cynos (Averlon): delete it under API keys at https://app.cynos.averlon.ai/ and create a new "
+                      "one. Cynos uses this one key for every model call a scan makes, so anyone holding it can run "
+                      "scans on your account; check your usage there for scans you didn't start."),
     "GitHub token": ("GitHub: revoke it at https://github.com/settings/tokens (classic) or "
                      "https://github.com/settings/personal-access-tokens (fine-grained); review "
                      "https://github.com/settings/security-log, and look for new deploy keys, webhooks and Actions "
