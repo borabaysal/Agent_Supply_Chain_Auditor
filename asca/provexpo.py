@@ -45,7 +45,9 @@ OPENROUTER = "https://openrouter.ai/blog/announcements/data-processing-incidents
 ROUTERS = {"openrouter.ai": "OpenRouter", "ai-gateway.vercel.sh": "Vercel AI Gateway",
            "ai.gateway.vercel.app": "Vercel AI Gateway", "requesty.ai": "Requesty", "kilocode.ai": "Kilo Code",
            "kilo.ai": "Kilo Code", "opencode.ai": "OpenCode", "aimlapi.com": "AI/ML API",
-           "router.huggingface.co": "Hugging Face Inference Providers", "unify.ai": "Unify", "portkey.ai": "Portkey"}
+           "router.huggingface.co": "Hugging Face Inference Providers", "unify.ai": "Unify", "portkey.ai": "Portkey",
+           # model endpoint of the Cynos Scan CLI (Averlon), https://github.com/averlon-ai/cynos-scan README
+           "api.cynos.averlon.ai": "Cynos (Averlon)"}
 # Third-party hosts serving other vendors' open models.
 HOSTS = ["together.xyz", "together.ai", "novita.ai", "fireworks.ai", "groq.com", "cerebras.ai", "hyperbolic.xyz",
          "nebius.com", "nebius.ai", "deepinfra.com", "inference.net", "phala.network", "phala.com", "atlascloud.ai",

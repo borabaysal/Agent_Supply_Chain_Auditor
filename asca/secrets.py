@@ -17,6 +17,9 @@ PATTERNS: list[tuple[str, re.Pattern, Severity, str]] = [
      Severity.HIGH, "GitHub token"),
     ("secret.anthropic-key", re.compile(r"\b(sk-ant-[A-Za-z0-9_-]{20,})"), Severity.HIGH, "Anthropic API key"),
     ("secret.openrouter-key", re.compile(r"\b(sk-or-v1-[a-f0-9]{48,})"), Severity.HIGH, "OpenRouter API key"),
+    # Cynos (Averlon) keys: `sk-cy-` (their README) + 36 of [a-z0-9-], 42 in all (shape of a real key Bora created
+    # and deleted, 2026-12-03). An `sk-cy-` string of another shape still falls through to the OpenAI-style rule.
+    ("secret.cynos-key", re.compile(r"\b(sk-cy-[a-z0-9-]{36})(?![A-Za-z0-9_-])"), Severity.HIGH, "Cynos API key"),
     ("secret.openai-key", re.compile(r"\b(sk-(?:proj-|svcacct-)?(?!ant-|or-v1-)[A-Za-z0-9_-]{32,})"), Severity.HIGH,
      "OpenAI-style API key"),
     ("secret.slack-token", re.compile(r"\b(xox[abprs]-[A-Za-z0-9-]{10,})"), Severity.HIGH, "Slack token"),
@@ -136,7 +139,7 @@ def scan_text(text: str, location: str, *, context: str) -> list[Finding]:
     return found
 
 
-_KNOWN_PREFIX = re.compile(r"^(sk-ant-(?:api\d\d-|admin\d\d-)?|sk-or-v1-|sk-proj-|sk-svcacct-|sk-|ghp_|github_pat_|"
+_KNOWN_PREFIX = re.compile(r"^(sk-ant-(?:api\d\d-|admin\d\d-)?|sk-or-v1-|sk-cy-|sk-proj-|sk-svcacct-|sk-|ghp_|github_pat_|"
                            r"xox[abprs]-|hf_|AIza|(?:sk|rk)_live_)")
 
 
