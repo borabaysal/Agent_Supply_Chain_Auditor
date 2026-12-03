@@ -131,3 +131,11 @@ def test_action_yml_passes_inputs_through_env_only():
         assert v in text
     sha = (REPO / ".github/workflows/action-selftest.yml").read_text(encoding="utf-8")
     assert "uses: ./" in sha and "upload-sarif" not in sha
+
+
+def test_readme_action_pin_matches_the_selftest_pin():
+    import re
+    pin = re.compile(r"uses: borabaysal/Agent_Supply_Chain_Auditor@([0-9a-f]{40})  # (v\d+\.\d+\.\d+)")
+    readme = pin.findall((REPO / "README.md").read_text(encoding="utf-8"))
+    selftest = pin.findall((REPO / ".github/workflows/action-selftest.yml").read_text(encoding="utf-8"))
+    assert len(readme) == 1 and readme == selftest, (readme, selftest)

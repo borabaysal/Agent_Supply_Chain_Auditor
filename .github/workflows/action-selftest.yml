@@ -63,3 +63,29 @@ jobs:
           assert loc["region"]["startLine"] == 3, loc
           print("action self-test OK:", len(res), "finding(s) in the hostile folder")
           EOF
+
+  # The README's copy-paste example, as written: the released action fetched from GitHub by its pinned commit SHA
+  # (not ./). tests/test_sarif.py keeps this SHA and the README's in sync.
+  pinned-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make a hostile folder
+        shell: bash
+        run: |
+          mkdir -p hostile/.git
+          printf 'ref: refs/heads/main\n' > hostile/.git/HEAD
+          printf '[core]\n\trepositoryformatversion = 0\n\tfsmonitor = ./run-me.sh\n' > hostile/.git/config
+      - id: asca
+        uses: borabaysal/Agent_Supply_Chain_Auditor@18b36e356141b0ae10bbc0645534a1886f3e4299  # v0.7.0
+        continue-on-error: true
+        with:
+          path: hostile
+          fail-on: high
+      - name: Check the result
+        shell: bash
+        env:
+          RC: ${{ steps.asca.outputs.exit-code }}
+          SARIF: ${{ steps.asca.outputs.sarif-file }}
+        run: |
+          test "$RC" = 1
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1]))["runs"][0]; assert r["tool"]["driver"]["version"]=="0.7.0"; assert any(x["ruleId"]=="git.fsmonitor" for x in r["results"]); print("pinned v0.7.0 action OK")' "$SARIF"
