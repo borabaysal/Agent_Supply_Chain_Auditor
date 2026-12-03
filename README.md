@@ -65,9 +65,8 @@ Windows (`scripts/parity_check.py`).
 - **B. Clone the repo and run `python3 -m asca`.** For developers, or if you want to read the code you run. It needs
   git and Python 3.10+, and nothing else.
 
-> **Status:** option A works once the first release is on PyPI as
-> [`agent-supply-chain-auditor`](https://pypi.org/project/agent-supply-chain-auditor/) (the name `asca` was taken on
-> PyPI; the command is still `asca`). Until then, use option B.
+On PyPI as [`agent-supply-chain-auditor`](https://pypi.org/project/agent-supply-chain-auditor/) (the name `asca` was
+taken on PyPI; the command is still `asca`).
 
 ### A. Install the `asca` command (no git, no system Python)
 
