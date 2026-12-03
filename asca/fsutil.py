@@ -7,6 +7,7 @@ can't be entered (3.14 returns False). Walks over other people's folders (``/tmp
 from __future__ import annotations
 
 import stat
+import sys
 import os
 from pathlib import Path
 
@@ -49,6 +50,14 @@ def exists(p: Path) -> bool:
         return True
     except (OSError, ValueError):
         return False
+
+
+def command() -> str:
+    """How the user started asca, for hints they will copy: `asca` when it runs as the installed command (pipx /
+    uv tool / pip), `python3 -m asca` otherwise (a git clone). A non-developer who installed it may have no
+    `python3` at all (Windows opens the Microsoft Store, macOS asks for the Xcode tools)."""
+    name = Path(sys.argv[0] or "").name.lower()
+    return "asca" if name in ("asca", "asca.exe") else "python3 -m asca"
 
 
 def utf8_stdio() -> None:

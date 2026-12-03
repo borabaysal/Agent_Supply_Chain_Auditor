@@ -1,0 +1,51 @@
+# Releasing to PyPI
+
+asca is published as [`agent-supply-chain-auditor`](https://pypi.org/project/agent-supply-chain-auditor/). The name
+`asca` was already taken on PyPI. The installed command is still `asca`.
+
+Releases come only from `.github/workflows/release.yml`, run on a version tag. Nobody uploads by hand, and no PyPI
+token is stored anywhere: PyPI trusts this repository's workflow through OpenID Connect (trusted publishing).
+
+## One-time setup (Bora)
+
+1. Create accounts on [pypi.org](https://pypi.org/account/register/) and
+   [test.pypi.org](https://test.pypi.org/account/register/) (they are separate) and turn on 2FA on both.
+2. On each site, add a **pending trusted publisher** under *Your account → Publishing*:
+   - PyPI project name: `agent-supply-chain-auditor`
+   - Owner: `borabaysal`, repository: `Agent_Supply_Chain_Auditor`
+   - Workflow name: `release.yml`
+   - Environment: `pypi` on pypi.org, `testpypi` on test.pypi.org
+3. In the GitHub repo, *Settings → Environments*, create `testpypi` and `pypi`. For `pypi`, add yourself under
+   **Required reviewers** and limit deployment to tags matching `v*`. Then nothing reaches PyPI until you approve
+   that run.
+
+## Each release
+
+1. Bump the version in **both** `pyproject.toml` and `asca/__init__.py` in a PR. A test fails if they differ.
+2. After it's merged, tag `main` and push the tag:
+   `git tag v0.6.0 && git push origin v0.6.0`.
+3. The workflow then:
+   - checks that the tag, `pyproject.toml` and `asca.__version__` agree (`scripts/release_check.py`);
+   - builds the sdist and wheel once;
+   - installs the wheel with `uv tool install` and compares it with `python -m asca` command by command
+     (`scripts/parity_check.py`);
+   - attaches GitHub build provenance to the files;
+   - publishes to **TestPyPI**;
+   - installs from TestPyPI on Linux, macOS and Windows and runs `asca --version`, `asca demo` and `asca doctor`;
+   - waits for your approval on the `pypi` environment, then publishes the **same files** to PyPI. The publish
+     action adds PyPI attestations (PEP 740).
+
+A version number can't be reused on PyPI, even after you delete it there. If something fails after the TestPyPI
+step, fix it, bump to the next version and tag again.
+
+## Checking a release
+
+- PyPI shows the attestations on each file's page ("Provenance").
+- GitHub build provenance: `gh attestation verify <file> --repo borabaysal/Agent_Supply_Chain_Auditor`.
+
+## What stays the same
+
+Publishing is optional and changes nothing in the program. `git clone` + `python3 -m asca` keeps working with the
+standard library only. The package has no dependencies (a test checks `dependencies = []`). Every subcommand and
+option is the same in both forms, and the `install-parity` CI job checks that on Linux, macOS and Windows for every
+PR.

@@ -1,0 +1,106 @@
+# Publish to PyPI as `agent-supply-chain-auditor` when a version tag is pushed (v0.6.0 ...).
+# Order: build once -> TestPyPI -> install from TestPyPI on Linux/macOS/Windows and smoke-test -> PyPI.
+# Trusted publishing (OIDC): no API token is stored anywhere. Each publish job runs in a GitHub environment
+# (`testpypi`, `pypi`) that Bora configures, with himself as required reviewer for `pypi`. PyPI attestations
+# (PEP 740) are made by the publish action; GitHub build provenance is attached to the same files.
+# Actions are pinned to full commit SHAs. See docs/releasing.md for the one-time setup.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write        # build provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e  # v10.4.1
+        with:
+          enable-cache: false
+      - name: Tag, pyproject and asca.__version__ must agree
+        run: python scripts/release_check.py "${GITHUB_REF_NAME}"
+      - name: Build sdist and wheel
+        run: uv build --out-dir dist
+      - name: Built wheel behaves like the clone
+        run: |
+          uv tool install --python 3.12 dist/*.whl
+          python scripts/parity_check.py --bin-dir "$(uv tool dir --bin)"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  testpypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/agent-supply-chain-auditor/
+    permissions:
+      id-token: write        # trusted publishing
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  testpypi-smoke:
+    needs: testpypi
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e  # v10.4.1
+        with:
+          enable-cache: false
+      - name: Install from TestPyPI exactly as a user would, then run it
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          for i in 1 2 3 4 5 6; do      # TestPyPI's index can take a minute to show a new release
+            uv tool install --python 3.12 --index-url https://test.pypi.org/simple/ \
+              "agent-supply-chain-auditor==$v" && break
+            sleep 30
+          done
+          bin="$(uv tool dir --bin)"
+          "$bin/asca" --version | grep -Fx "asca $v"
+          "$bin/asca" demo > demo.txt
+          grep -q "That was the demo" demo.txt
+          "$bin/asca" doctor | tail -1 | grep -q "^asca doctor: "
+
+  pypi:
+    needs: testpypi-smoke
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi             # Bora: add yourself as required reviewer, so nothing reaches PyPI without you
+      url: https://pypi.org/project/agent-supply-chain-auditor/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

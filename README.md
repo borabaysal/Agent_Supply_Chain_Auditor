@@ -2,7 +2,7 @@
 
 Find the API keys, unpinned MCP servers and risky settings your AI agents left on your machine, in one command. Works with Claude Code, Codex, Cursor, Claude Desktop, Hermes and any MCP client. Python standard library only, no network calls by default, and it never prints your secrets.
 
-Try it on sample data first: `python3 -m asca demo`
+Try it on sample data first: `asca demo` (from a git clone: `python3 -m asca demo`). See [Install](#install).
 
 ```
 $ asca --repos ~/Projects --telegram fail --env-file ~/.hermes/.env
@@ -58,14 +58,63 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 
 ## Install
 
+Two ways, same program: every command and option works the same in both, and CI checks that on Linux, macOS and
+Windows (`scripts/parity_check.py`).
+
+- **A. Install the `asca` command.** Recommended if you don't use git or Python. You don't need either.
+- **B. Clone the repo and run `python3 -m asca`.** For developers, or if you want to read the code you run. It needs
+  git and Python 3.10+, and nothing else.
+
+> **Status:** option A works once the first release is on PyPI as
+> [`agent-supply-chain-auditor`](https://pypi.org/project/agent-supply-chain-auditor/) (the name `asca` was taken on
+> PyPI; the command is still `asca`). Until then, use option B.
+
+### A. Install the `asca` command (no git, no system Python)
+
+**1. Install [uv](https://docs.astral.sh/uv/) once.** It's a small installer for Python tools. It brings its own
+Python, so the one that came with your computer doesn't matter: macOS and RHEL 9 ship Python 3.9, which is too old
+for asca, and on a fresh Mac `python3` or `git` opens an Xcode prompt.
+
+| Your computer | Run this in a terminal |
+|---|---|
+| **macOS** | `brew install uv` (needs [Homebrew](https://brew.sh)) |
+| **Windows** (PowerShell) | `winget install --id=astral-sh.uv -e`, then open a new terminal window |
+| **Linux** | your distribution's `uv` package if it has one, or `pipx install uv` |
+
+No Homebrew, winget or package? uv's own installer also works, but read it before you run it:
+`curl -LsSf https://astral.sh/uv/install.sh | less`, then `curl -LsSf https://astral.sh/uv/install.sh | sh`
+(Windows: `powershell -c "irm https://astral.sh/uv/install.ps1 | more"`, then
+`powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`).
+
+**2. Install asca and run it:**
+
+```bash
+uv tool install --python 3.12 agent-supply-chain-auditor
+asca demo                    # see a result in about 10 seconds, without scanning your machine
+asca doctor                  # what asca can see on your machine (agents, transcripts, repos)
+asca --repos ~/Projects      # then scan your own machine (read-only, no network); Windows: --repos $HOME\Projects
+```
+
+- `--python 3.12` tells uv to use its own Python 3.12, and download it the first time if needed. asca itself has no
+  dependencies; the package is asca's standard-library code and nothing else.
+- `asca: command not found`? Run `uv tool update-shell` and open a new terminal.
+- Update: `uv tool upgrade agent-supply-chain-auditor`. Remove: `uv tool uninstall agent-supply-chain-auditor`.
+- Already use pipx? `pipx install agent-supply-chain-auditor` does the same.
+- Each release is published from GitHub Actions with PyPI trusted publishing (no stored tokens), with PyPI
+  attestations and GitHub build provenance for its files. See [docs/releasing.md](docs/releasing.md).
+
+### B. From a git clone
+
 ```bash
 git clone https://github.com/borabaysal/Agent_Supply_Chain_Auditor && cd Agent_Supply_Chain_Auditor
 python3 -m asca demo                   # see a result in about 10 seconds, without scanning your machine
 python3 -m asca doctor                 # what asca can see on your machine (agents, transcripts, repos)
 python3 -m asca                        # then scan your own machine (read-only, no network)
-# or
-uv tool install .   # / pipx install .   -> `asca` on PATH
 ```
+
+Everywhere this README says `asca ...`, `python3 -m asca ...` from the clone does the same (and `asca-egress`,
+`asca-fleet`, `asca-skills`, `asca-inventory` are `python3 -m asca.egress`, `.fleet`, `.skillscan`, `.inventory`).
+Hints that asca prints use whichever form you started it with.
 
 ### Try it first: `asca demo`
 
