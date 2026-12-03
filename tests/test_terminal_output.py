@@ -1,5 +1,6 @@
 """Terminal output must not cut text: full, wrapped fix lines; demo paths shown right on macOS-style symlinked temp."""
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -58,7 +59,7 @@ def test_demo_planted_table_columns_line_up(capsys, monkeypatch, py310):
                                                                        "not checked: reading config.toml needs Python 3.11+"]
     rows = [l for l in table.splitlines() if l.startswith("  ") and any(l.endswith(w) for w in whats)]
     assert len(rows) == len(demo.EXPECTED) + 2, rows
-    assert any("not checked" in r for r in rows) == py310
+    assert any("not checked" in r for r in rows) == (py310 or sys.version_info < (3, 11))
     cols = set()
     for r in rows:
         r = r.replace("⏭️ ", "✅")          # the skip marker + its pad space is drawn as wide as ✅ (2 cells)
