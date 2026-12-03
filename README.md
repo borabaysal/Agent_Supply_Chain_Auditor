@@ -1327,8 +1327,8 @@ asca --repos ~/Projects --format sarif > asca.sarif      # the audit; keep this 
 
 **GitHub Action.** This repo is also a composite action that runs `check-repo` on your checkout with the runner's
 Python, standard library only: nothing is installed, nothing in your repo is executed, and git is never run. Pin it to
-a release's full commit SHA (get it with `git ls-remote https://github.com/borabaysal/Agent_Supply_Chain_Auditor
-refs/tags/v0.7.0`), like any third-party action:
+a release's full commit SHA, like any third-party action (for a later release, get it with
+`git ls-remote https://github.com/borabaysal/Agent_Supply_Chain_Auditor refs/tags/vX.Y.Z`):
 
 ```yaml
 # .github/workflows/asca.yml
@@ -1347,7 +1347,7 @@ jobs:
         with:
           persist-credentials: false
       - id: asca
-        uses: borabaysal/Agent_Supply_Chain_Auditor@<full commit SHA of v0.7.0>  # v0.7.0
+        uses: borabaysal/Agent_Supply_Chain_Auditor@18b36e356141b0ae10bbc0645534a1886f3e4299  # v0.7.0
         with:
           fail-on: high                 # critical, high, medium (default), low or info
       # optional: show the findings in the repo's Security tab (code scanning)
@@ -1361,7 +1361,8 @@ jobs:
 Inputs: `path` (default `.`), `fail-on` (default `medium`), `sarif-file` (default `asca.sarif`). Outputs:
 `sarif-file` and `exit-code`. The step fails when something is at or above `fail-on`; `if: always()` still uploads the
 report. Runners without Python 3.10+ need `actions/setup-python` first (GitHub's hosted runners have it). The action
-ships from v0.7.0 on; this repo's `action-selftest` workflow runs it on Linux, macOS and Windows for every change.
+ships from v0.7.0 on. This repo's `action-selftest` workflow runs the current code on Linux, macOS and Windows for every
+change, and also runs the pinned v0.7.0 reference above exactly as written here.
 
 ## Plugin checkouts that aren't on their pinned commit (Plugin4Shell)
 
