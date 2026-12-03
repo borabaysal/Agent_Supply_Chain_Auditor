@@ -128,7 +128,9 @@ def run(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="asca check-repo", description=__doc__.split("\n\n")[0])
     p.add_argument("path", type=Path)
     p.add_argument("--fail-on", default="medium", help="severity that makes the verdict 'don't open' (default medium)")
-    p.add_argument("--json", action="store_true", help="print findings as JSON")
+    p.add_argument("--json", action="store_true", help="print findings as JSON (same as --format json)")
+    p.add_argument("--format", choices=("text", "json", "sarif"), default="text",
+                   help="stdout format (sarif: SARIF 2.1.0 for code scanning, paths relative to PATH)")
     p.add_argument("--telegram", choices=["never", "always"], default="never", help="send the verdict to Telegram")
     p.add_argument("--telegram-chat")
     p.add_argument("--env-file", type=Path)
@@ -145,7 +147,11 @@ def run(argv: list[str]) -> int:
         return 2
     findings = check(root.resolve())
     ok, line = verdict(findings, fail_on)
-    if args.json:
+    fmt = "json" if args.json else args.format
+    if fmt == "sarif":
+        from . import sarif
+        print(json.dumps(sarif.to_sarif(findings, root=root.resolve(), command="asca check-repo"), indent=1))
+    elif fmt == "json":
         print(json.dumps({"tool": "asca check-repo", "version": __version__, "path": str(root), "ok": ok,
                           "verdict": line, "findings": [f.to_dict() for f in findings]}, indent=1))
     else:

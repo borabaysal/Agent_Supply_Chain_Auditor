@@ -164,7 +164,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="write all current findings to FILE as a baseline, then exit 0")
     p.add_argument("-o", "--output", type=Path, default=Path("asca-report"),
                    help="output path prefix; writes PREFIX.md and PREFIX.json (default: ./asca-report)")
-    p.add_argument("--format", choices=("text", "json", "none"), default="text", help="stdout format")
+    p.add_argument("--format", choices=("text", "json", "sarif", "none"), default="text",
+                   help="stdout format (sarif: SARIF 2.1.0 for code scanning; see asca/sarif.py)")
     p.add_argument("--telegram", choices=("never", "fail", "always", "change"), default="never",
                    help="send a Telegram alert: never | fail (only on FAIL) | always | change (when result or "
                         "failing set differs from the previous run)")
@@ -488,6 +489,11 @@ def run(argv: list[str] | None = None) -> int:
 
     if args.format == "json":
         sys.stdout.write(report.to_json(rep))
+    elif args.format == "sarif":
+        from . import sarif
+        # one --repos folder: its files get repo-relative paths; anything else (home config) absolute file URIs
+        root = args.repos[0].expanduser() if len(args.repos) == 1 and args.repos[0].expanduser().is_dir() else None
+        sys.stdout.write(json.dumps(sarif.to_sarif(findings, root=root, command="asca"), indent=1) + "\n")
     elif args.format == "text":
         _print_summary(rep, md_path, json_path)
 

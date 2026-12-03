@@ -1,0 +1,65 @@
+# Self-test for action.yml: run the action from this checkout on a clean folder (must pass) and on a hostile one
+# (core.fsmonitor in .git/config: must fail with exit 1 and a valid SARIF report), on Linux, macOS and Windows.
+# No upload: this repo's own code scanning shouldn't fill up with planted test findings.
+name: action-selftest
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  action:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Make a clean and a hostile folder
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/clean" "$RUNNER_TEMP/hostile/.git"
+          echo "print('hi')" > "$RUNNER_TEMP/clean/app.py"
+          printf 'ref: refs/heads/main\n' > "$RUNNER_TEMP/hostile/.git/HEAD"
+          printf '[core]\n\trepositoryformatversion = 0\n\tfsmonitor = ./run-me.sh\n' > "$RUNNER_TEMP/hostile/.git/config"
+      - id: clean
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/clean
+          sarif-file: clean.sarif
+      - id: hostile
+        uses: ./
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/hostile
+          sarif-file: hostile.sarif
+      - name: Check the results
+        shell: bash
+        env:
+          CLEAN_RC: ${{ steps.clean.outputs.exit-code }}
+          HOSTILE_RC: ${{ steps.hostile.outputs.exit-code }}
+        run: |
+          test "$CLEAN_RC" = 0 && test "$HOSTILE_RC" = 1
+          python - <<'EOF'
+          import json
+          clean = json.load(open("clean.sarif", encoding="utf-8"))
+          hostile = json.load(open("hostile.sarif", encoding="utf-8"))
+          assert clean["version"] == "2.1.0" and clean["runs"][0]["results"] == []
+          res = hostile["runs"][0]["results"]
+          hit = [r for r in res if r["ruleId"] == "git.fsmonitor"]
+          assert hit and hit[0]["level"] == "error", res
+          loc = hit[0]["locations"][0]["physicalLocation"]
+          assert loc["artifactLocation"] == {"uri": ".git/config", "uriBaseId": "%SRCROOT%"}, loc
+          assert loc["region"]["startLine"] == 3, loc
+          print("action self-test OK:", len(res), "finding(s) in the hostile folder")
+          EOF
