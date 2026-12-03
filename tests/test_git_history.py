@@ -82,6 +82,8 @@ def test_ref_delta_pack_and_whole_repo_hashes(tmp_path):
     subprocess.run([GIT, "pack-objects", "-q", "--no-delta-base-offset", "--window=50", str(out)], cwd=r, env=ENV,
                    input=pack_in, capture_output=True, check=True)
     for f in gd.joinpath("objects").glob("[0-9a-f][0-9a-f]"):
+        for obj in f.iterdir():
+            obj.chmod(0o644)          # git writes loose objects read-only; Windows won't delete those
         shutil.rmtree(f)
     for f in tmp_path.glob("p-*"):
         shutil.move(str(f), gd / "objects" / "pack" / f.name)
