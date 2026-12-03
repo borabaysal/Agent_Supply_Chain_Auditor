@@ -79,11 +79,18 @@ jobs:
         shell: bash
         run: |
           v="${GITHUB_REF_NAME#v}"
-          for i in 1 2 3 4 5 6; do      # TestPyPI's index can take a minute to show a new release
-            uv tool install --python 3.12 --index-url https://test.pypi.org/simple/ \
-              "agent-supply-chain-auditor==$v" && break
+          # TestPyPI's index can take a few minutes to show a new release, and it is served with max-age=600:
+          # without --refresh-package, uv answers every retry from the stale page it cached on the first try
+          # (v0.7.0: Linux and Windows failed all 6 tries while macOS, a few seconds later, passed).
+          ok=""
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if uv tool install --python 3.12 --index-url https://test.pypi.org/simple/ \
+                 --refresh-package agent-supply-chain-auditor "agent-supply-chain-auditor==$v"; then
+              ok=1; break
+            fi
             sleep 30
           done
+          test -n "$ok" || { echo "::error::agent-supply-chain-auditor==$v not installable from TestPyPI after 10 tries"; exit 1; }
           bin="$(uv tool dir --bin)"
           "$bin/asca" --version | grep -Fx "asca $v"
           "$bin/asca" demo > demo.txt
