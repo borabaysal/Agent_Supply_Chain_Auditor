@@ -52,6 +52,20 @@ def footer() -> str:
         out.append(line)
     return "\n".join(out)
 
+def _short(text: str, tmp: Path) -> str:
+    """Show the demo's temp folder as ``<demo>`` and its home as ``~``.
+
+    Tools report resolved paths, and on macOS the temp folder is a symlink (/var -> /private/var): replacing only
+    the unresolved form turned ``/private/var/.../home/x`` into ``/private~/x``. Replace every form, longest first.
+    """
+    pairs = []
+    for base in {tmp, tmp.resolve()}:
+        pairs += [(str(base / "home"), "~"), (str(base), "<demo>")]
+    for a, b in sorted(pairs, key=lambda p: -len(p[0])):
+        text = text.replace(a, b)
+    return text
+
+
 # what each planted item should produce: (label, rule, severity, location fragment)
 EXPECTED = [
     ("token deleted from a repo but still in its git history", "secret.git-history", "high", "side-project"),
@@ -345,17 +359,19 @@ def main(argv: list[str]) -> int:
                               "check_repo_exit": r["check_repo"][0]}, indent=2, ensure_ascii=False))
             return 0
         print(BANNER)
-        print(r["audit_text"].replace(str(tmp / "home"), "~").replace(str(tmp), "<demo>"))
+        print(_short(r["audit_text"], tmp))
         print("\n## Inventory: an installed VS Code extension changed after install\n")
-        print(r["inventory_text"].replace(str(tmp / "home"), "~").replace(str(tmp), "<demo>").strip())
+        print(_short(r["inventory_text"], tmp).strip())
         print("\n## check-repo: is the downloaded take-home repo safe to open?\n")
-        print(r["check_repo"][1].replace(str(tmp / "home"), "~").replace(str(tmp), "<demo>").strip())
+        print(_short(r["check_repo"][1], tmp).strip())
         print("\n## What the demo planted, and whether asca found it\n")
-        for label, ok, what in check(r["findings"]):
-            print(f"  {'⏭️ ' if ok is None else '✅' if ok else '❌'} {label:<48} {what}")
+        rows = check(r["findings"])
+        w = max([len(lbl) for lbl, _, _ in rows] + [len("VS Code extension changed after install")])
+        for label, ok, what in rows:
+            print(f"  {'⏭️ ' if ok is None else '✅' if ok else '❌'} {label:<{w}} {what}")
         inv_ok = any("chang" in x or "tamper" in x for x in r["inventory_rules"])
-        print(f"  {'✅' if inv_ok else '❌'} {'VS Code extension changed after install':<48} inventory change")
-        print(f"  {'✅' if r['check_repo'][0] == 1 else '❌'} {'check-repo says: do not open':<48} exit 1")
+        print(f"  {'✅' if inv_ok else '❌'} {'VS Code extension changed after install':<{w}} inventory change")
+        print(f"  {'✅' if r['check_repo'][0] == 1 else '❌'} {'check-repo says: do not open':<{w}} exit 1")
         print("\n" + footer())
         if a.keep:
             print(f"\nDemo files kept in {tmp} (delete it when you're done).")

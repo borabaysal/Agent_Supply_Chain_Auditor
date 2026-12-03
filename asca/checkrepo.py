@@ -35,7 +35,7 @@ import sys
 from html import escape
 from pathlib import Path
 
-from . import __version__, buildconfig, ciagent, discover, envguard, installhooks, repohooks, report, symlinks, \
+from . import __version__, buildconfig, fsutil, ciagent, discover, envguard, installhooks, repohooks, report, symlinks, \
     wfsecrets
 from .model import Finding, Severity
 
@@ -157,7 +157,9 @@ def run(argv: list[str]) -> int:
     else:
         print(line)
         for f in findings[:30]:
-            print(f"  [{f.severity.name}] {f.title}\n      {f.location}\n      fix: {f.remediation[:220]}")
+            print(f"  [{f.severity.name}] {f.title}\n      {f.location}")
+            if f.remediation:
+                print(fsutil.wrap_field("fix", f.remediation))
         if len(findings) > 30:
             print(f"  … {len(findings) - 30} more (use --json)")
     if args.telegram == "always":
