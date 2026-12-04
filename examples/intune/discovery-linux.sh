@@ -7,7 +7,7 @@ ASCA_DIR="${ASCA_DIR:-/opt/Agent_Supply_Chain_Auditor}"   # where IT deployed th
 STATE="${ASCA_STATE:-$HOME/.local/state/asca}"
 
 fail() {
-  echo '{"AscaReportFound":false,"AscaReportAgeHours":999999,"AscaCritical":0,"AscaHigh":0,"AscaMedium":0,"AscaResult":"MISSING","AscaVersion":"0.0.0"}'
+  echo '{"AscaReportFound":false,"AscaReportAgeHours":999999,"AscaCritical":0,"AscaHigh":0,"AscaMedium":0,"AscaOwnersMissing":0,"AscaReviewsOverdue":0,"AscaResult":"MISSING","AscaVersion":"0.0.0"}'
   exit 0
 }
 if ! command -v python3 >/dev/null 2>&1 || [ ! -d "$ASCA_DIR/asca" ] || [ ! -d "$STATE" ]; then fail; fi

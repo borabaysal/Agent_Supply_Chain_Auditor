@@ -1367,6 +1367,42 @@ With `--all`, the revoke list is shared (any agent with file access reaches the 
 which agents use it, and containment follows per agent, starting with the one that reaches the most long-lived
 credentials. Same limits as `asca access`: no keyring contents, no effective permissions, values never shown.
 
+## Who owns each agent and MCP server? (`--owners`, `asca owners`)
+
+Identity platforms keep a registry: every agent has an owner, a purpose and a review date. On a laptop nobody knows
+who added the database MCP server or whether anyone still needs it. asca can check a small registry file against what's
+actually on the machine. **It's optional: no file, no findings.**
+
+```bash
+asca owners --init                     # starter file (~/.config/asca/owners.json) listing what's here, owners empty
+asca owners                            # table: owner, review due, plus the findings below
+asca --owners ~/.config/asca/owners.json   # the same findings in the full audit
+```
+
+```json
+{"version": 1, "default_review_every_days": 90,
+ "agents": {"Claude Code": {"owner": "bora", "purpose": "coding", "reviewed_at": "2026-12-01"}},
+ "mcp_servers": {"github": {"owner": "bora", "purpose": "PR review", "reviewed_at": "2026-11-20", "review_every_days": 30},
+                 "Cursor/github": {"owner": "team-web"}}}
+```
+
+An MCP server key is its name in the config (every agent) or `Agent/name` (one agent, which wins over the plain name).
+Keys starting with `_` are notes. The file can also be YAML.
+
+| finding | severity |
+|---|---|
+| `owners.missing`: an agent or enabled MCP server here has no entry, or no owner | 🟦 low |
+| `owners.review-overdue`: it has an owner, but `reviewed_at` is missing, not a date, or older than `review_every_days` (default 90) | 🟦 low |
+| `owners.stale-entry`: the file lists an agent or server that isn't here (removed, renamed, or on another machine) | ⬜ info |
+
+Where the owners show up:
+- **`asca inventory --owners FILE`:** an Owners table (kind, name, agent, owner, purpose, reviewed, review due) in
+  the report, and `owners` in its JSON.
+- **SARIF:** results about an owned MCP server, or about a file in an owned agent's folder, carry `owner`, `purpose`
+  and `review_due` properties.
+- **Intune:** `AscaOwnersMissing` and `AscaReviewsOverdue` (0 when the audit runs without an owners file);
+  `asca export intune --rules --require-owners` adds rules that require both to be 0.
+
 ## Check a repo before you open it (`asca check-repo`)
 
 Fake recruiters have sent developers, crypto and fintech especially, "take-home tests" that run code the moment the repo is opened in an IDE or `npm install` runs. `asca check-repo` runs asca's repo checks on one folder, offline, and prints one verdict before you open it:
@@ -1493,7 +1529,7 @@ asca opens the privacy database (`TCC.db`, system and user) with sqlite in read-
 Microsoft Intune's [custom compliance](https://learn.microsoft.com/en-us/intune/device-security/compliance/custom-settings) (Windows, Linux and, since July 2026, macOS) runs a discovery script on each device and compares its JSON output with a rules file; Conditional Access can then block non-compliant devices. `asca export intune` is that script's payload. It reads the device's **last** asca report (it doesn't run an audit inside Intune's 5–10 minute limit) and prints one line:
 
 ```
-{"AscaReportFound":true,"AscaReportAgeHours":5,"AscaCritical":0,"AscaHigh":1,"AscaMedium":2,"AscaResult":"FAIL","AscaVersion":"0.8.0"}
+{"AscaReportFound":true,"AscaReportAgeHours":5,"AscaCritical":0,"AscaHigh":1,"AscaMedium":2,"AscaOwnersMissing":0,"AscaReviewsOverdue":0,"AscaResult":"FAIL","AscaVersion":"0.8.0"}
 ```
 
 To set it up:

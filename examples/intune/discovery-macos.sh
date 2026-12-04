@@ -9,7 +9,7 @@ ASCA_DIR="/Users/Shared/Agent_Supply_Chain_Auditor"   # where IT deployed the as
 PY=/usr/bin/python3
 
 fail() {   # fail closed: no report means non-compliant
-  /bin/echo '{"AscaReportFound":false,"AscaReportAgeHours":999999,"AscaCritical":0,"AscaHigh":0,"AscaMedium":0,"AscaResult":"MISSING","AscaVersion":"0.0.0"}'
+  /bin/echo '{"AscaReportFound":false,"AscaReportAgeHours":999999,"AscaCritical":0,"AscaHigh":0,"AscaMedium":0,"AscaOwnersMissing":0,"AscaReviewsOverdue":0,"AscaResult":"MISSING","AscaVersion":"0.0.0"}'
   exit 0
 }
 

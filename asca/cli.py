@@ -160,6 +160,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "(sends package name + version to those services)")
     p.add_argument("--fail-on", default="high", help="minimum severity that fails the audit (default: high)")
     p.add_argument("--baseline", type=Path, help="JSON file of accepted fingerprints to suppress")
+    p.add_argument("--owners", type=Path, metavar="FILE",
+                   help="owners/review file for agents and MCP servers (see `asca owners --init`); no file, no findings")
     p.add_argument("--write-baseline", type=Path, metavar="FILE",
                    help="write all current findings to FILE as a baseline, then exit 0")
     p.add_argument("-o", "--output", type=Path, default=Path("asca-report"),
@@ -202,6 +204,9 @@ def run(argv: list[str] | None = None) -> int:
     if argv[:1] == ["kill-switch"]:   # `asca kill-switch AGENT|--all`: a plan to cut an agent off (changes nothing)
         from . import killswitch
         return killswitch.main(argv[1:])
+    if argv[:1] == ["owners"]:   # `asca owners [--init]`: who owns each agent / MCP server, review dates
+        from . import owners
+        return owners.main(argv[1:])
     if argv[:1] == ["doctor"]:   # `asca doctor`: what asca can see here (read-only, safe to paste)
         from . import doctor
         return doctor.main(argv[1:])
@@ -448,6 +453,19 @@ def run(argv: list[str] | None = None) -> int:
                 subject="mcp-online", detail="; ".join(sorted(set(errs)))[:400] + ". The bundled table was still used.",
                 remediation="Retry later; set ASCA_GITHUB_TOKEN to raise GitHub's rate limit."))
 
+    owner_cols = None
+    if args.owners:                           # optional registry: owner, purpose, reviewed_at per agent / MCP server
+        from . import owners
+        try:
+            odoc = owners.load(args.owners.expanduser())
+        except owners.OwnersError as exc:
+            print(f"asca: {exc}", file=sys.stderr)
+            return 2
+        othings = owners.found(Path.home(), dict(os.environ) if env_or_none is None else env_or_none)
+        findings += owners.audit(odoc, args.owners.expanduser(), Path.home(), env=env_or_none, things=othings)
+        owner_cols = owners.lookup(odoc, othings)
+        targets["owners_file"] = str(args.owners)
+
     # dedupe (the same file can be reached via two roots)
     uniq: dict[str, Finding] = {}
     for f in findings:
@@ -499,7 +517,8 @@ def run(argv: list[str] | None = None) -> int:
         from . import sarif
         # one --repos folder: its files get repo-relative paths; anything else (home config) absolute file URIs
         root = args.repos[0].expanduser() if len(args.repos) == 1 and args.repos[0].expanduser().is_dir() else None
-        sys.stdout.write(json.dumps(sarif.to_sarif(findings, root=root, command="asca"), indent=1) + "\n")
+        sys.stdout.write(json.dumps(sarif.to_sarif(findings, root=root, command="asca", owners=owner_cols),
+                                    indent=1) + "\n")
     elif args.format == "text":
         _print_summary(rep, md_path, json_path)
 
