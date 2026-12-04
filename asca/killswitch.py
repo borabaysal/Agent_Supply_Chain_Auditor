@@ -190,6 +190,11 @@ def contain(agent: str, home: Path, env: dict, root: Path, short, platform: str 
     agentcfg._codex(home, env, cfg_agents["Codex"], errs)
     agentcfg._claude(home, env, cfg_agents["Claude Code"], errs, [])
     agentcfg._hermes(hermes_home if fsutil.is_dir(hermes_home) else None, cfg_agents["Hermes"], errs)
+    codex_cfg = spec.configs[0] if spec and agent == "Codex CLI" else None
+    if codex_cfg and fsutil.is_file(codex_cfg) and sys.version_info < (3, 11):
+        add("Check its sandbox and approval settings yourself",
+            "asca couldn't read config.toml (reading TOML needs Python 3.11+): make sure `sandbox_mode` isn't "
+            '"danger-full-access" and `approval_policy` isn\'t "never".', short(codex_cfg))
     for n, a in cfg_agents.items():
         if _CFG_AGENT[n] != agent:
             continue

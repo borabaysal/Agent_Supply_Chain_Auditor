@@ -3,6 +3,7 @@ import json
 import os
 import plistlib
 import subprocess
+import sys
 
 import pytest
 
@@ -87,7 +88,10 @@ def test_contain_codex_and_cursor(home, tmp_path):
     dos = " | ".join(s["do"] for s in codex)
     assert "launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.me.codex.plist" in dos
     assert "`crontab -e` and delete line 1." in dos
-    assert 'sandbox_mode = "workspace-write"' in dos and 'approval_policy = "on-request"' in dos
+    if sys.version_info >= (3, 11):
+        assert 'sandbox_mode = "workspace-write"' in dos and 'approval_policy = "on-request"' in dos
+    else:                                       # no tomllib: say so instead of staying silent
+        assert "reading TOML needs Python 3.11+" in dos
     assert cursor[0]["do"].startswith("Quit Cursor")
     assert any("chat.tools.terminal.autoApprove" in s["do"] for s in cursor)
     assert not any("autoApprove" in s["do"] for s in codex)
