@@ -53,7 +53,7 @@ def test_only_planted_problems_show(sandbox, tmp_path):
     rules = {f["rule"] for f in demo.run_demo(work)["findings"]}
     planted = {rule for _, rule, _, _ in demo.EXPECTED}
     side_effects = {"agent.sandbox-disabled", "agent.endpoint-override", "python.pth-import-target",
-                    "mcp.launcher-dep-drift",                  # the same planted items, seen by a second rule
+                    "mcp.launcher-dep-drift", "mcp.broad-scope",  # the same planted items, seen by a second rule
                     "scanner.unsupported"}                     # Python 3.10: Codex config.toml not readable
     assert rules <= planted | side_effects, rules - planted - side_effects
     assert "secret.file-permissions" not in rules and "git.global-fsmonitor-default" not in rules

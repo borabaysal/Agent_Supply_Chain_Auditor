@@ -94,7 +94,7 @@ def check(root: Path, stats: dict | None = None) -> list[Finding]:
     else:
         for name in discover.PROJECT_MCP:
             if (root / name).is_file():
-                findings += discover.audit_json_mcp(root / name)
+                findings += discover.audit_json_mcp(root / name, scope="project")
     findings += repohooks.audit_repo(root, git_dir, assume_committed=archive)
     findings += ciagent.audit_repo(root, git_dir, stats)
     from . import allowlist

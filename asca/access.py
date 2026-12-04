@@ -87,6 +87,7 @@ class AgentAccess:
     folder: str
     mcp_servers: int = 0
     mcp_with_credentials: int = 0
+    mcp_broad: list[str] = field(default_factory=list)   # "name (kind)" for mcp.broad-scope servers
     uses: list[Cred] = field(default_factory=list)
 
 
@@ -333,6 +334,17 @@ def _servers(p: Path) -> list[tuple[str, str, dict]]:
         return mcp.iter_servers(discover.load_mcp_doc(p), origin=str(p))
     except (OSError, ValueError, discover.UnsupportedFormat):
         return []
+
+
+def _broad(p: Path, home: Path) -> list[str]:
+    """Servers ``mcp.broad-scope`` flags in this file, as "name (kind)" (same rule as the audit)."""
+    from . import mcpscope
+    out = []
+    for loc, name, spec in _servers(p):
+        for f in mcpscope.audit(loc, name, spec, scope="user", home=home):
+            kind = f.subject.rsplit(":", 1)[1]
+            out.append(f"{name} ({kind}{', one project' if '#projects[' in loc else ''})")
+    return out
 
 
 def _mcp_creds(p: Path, now: datetime, short) -> tuple[int, int, list[Cred], bool]:
@@ -673,6 +685,7 @@ def collect(home: Path, *, env: dict | None = None, root: Path = Path("/"), incl
             a.mcp_servers += n
             a.mcp_with_credentials += w
             a.uses += creds
+            a.mcp_broad += _broad(c, home)
             remote |= r
         for s in spec.settings_env:
             a.uses += _settings_env(s, now, short)
@@ -699,7 +712,7 @@ def collect(home: Path, *, env: dict | None = None, root: Path = Path("/"), incl
     for a in agents:
         total = _dedupe(a.uses + readable)
         rows.append({"agent": a.name, "folder": a.folder, "mcp_servers": a.mcp_servers,
-                     "mcp_servers_with_credentials": a.mcp_with_credentials,
+                     "mcp_servers_with_credentials": a.mcp_with_credentials, "mcp_servers_broad": a.mcp_broad,
                      "uses": [asdict(c) for c in _sorted(a.uses)], "uses_counts": _counts(a.uses),
                      "reachable_counts": _counts(total), "reachable_total": len(total)})
     return {"tool": "asca access", "version": __version__, "generated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -763,7 +776,8 @@ def text(d: dict) -> str:
         out.append("  (none found)")
     for r in d["agents"]:
         out += ["", f"{r['agent']}" + (f" ({r['folder']})" if r["folder"] else "")
-                + f": {r['mcp_servers']} MCP server(s), {r['mcp_servers_with_credentials']} with credentials"]
+                + f": {r['mcp_servers']} MCP server(s), {r['mcp_servers_with_credentials']} with credentials"
+                + (f", broad: {', '.join(r['mcp_servers_broad'])}" if r["mcp_servers_broad"] else "")]
         if not r["uses"]:
             out.append("  configured with no credentials asca can see")
         for c in r["uses"]:

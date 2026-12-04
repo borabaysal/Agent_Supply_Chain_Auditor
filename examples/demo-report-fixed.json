@@ -84,10 +84,23 @@
     "high": 0,
     "medium": 0,
     "low": 0,
-    "info": 2,
+    "info": 3,
     "suppressed": 0
   },
   "findings": [
+    {
+      "rule": "mcp.broad-scope",
+      "category": "mcp",
+      "severity": "info",
+      "title": "MCP server `browser`: control of a browser in every session (user scope)",
+      "location": "/home/demo/.config/Code/User/mcp.json#servers.browser",
+      "subject": "browser:browser",
+      "detail": "`browser` gives the agent control of a browser with a throwaway browser profile (--isolated), so your signed-in sessions aren't exposed. It's in a user-level config, so it starts in every project: a prompt injection in any repo, issue, web page or document the agent reads can use it.",
+      "remediation": "Add it per project, or run it with a throwaway profile (`--isolated` for `@playwright/mcp` and `chrome-devtools-mcp`) so it can't use your signed-in sessions.",
+      "suppressed": false,
+      "suppress_reason": "",
+      "fingerprint": "406df47733c4cc19"
+    },
     {
       "rule": "mcp.launcher-dep-drift",
       "category": "mcp",

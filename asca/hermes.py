@@ -329,8 +329,10 @@ def audit_mcp_config(home: Path, stats: dict) -> list[Finding]:
     servers = mcp.iter_servers(doc, origin=str(cfg))
     stats["mcp_servers"] = stats.get("mcp_servers", 0) + len(servers)
     out: list[Finding] = []
+    from . import mcpscope
     for loc, name, spec in servers:
         out.extend(mcp.audit_server(loc, name, spec))
+        out.extend(mcpscope.audit(loc, name, spec, scope="user"))
     return out
 
 

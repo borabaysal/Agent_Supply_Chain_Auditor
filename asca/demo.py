@@ -138,9 +138,9 @@ def plant(home: Path, seed: int | None = None, fixed: bool = False) -> dict:
     fs_pkg = "@modelcontextprotocol/server-filesystem" + ("@2025.8.21" if fixed else "")     # fix: pin a version
     _w(sup / "Claude" / "claude_desktop_config.json", json.dumps({"mcpServers": {
         "files": {"command": "npx", "args": ["-y", fs_pkg, str(home / "work")]}}}, indent=2))
-    browser = "@playwright/mcp@0.0.41" if fixed else "@modelcontextprotocol/server-puppeteer@0.6.2"  # fix: maintained
-    _w(sup / "Code" / "User" / "mcp.json", json.dumps({"servers": {
-        "browser": {"command": "npx", "args": ["-y", browser]}}}, indent=2))
+    browser = ["@playwright/mcp@0.0.41", "--isolated"] if fixed else ["@modelcontextprotocol/server-puppeteer@0.6.2"]
+    _w(sup / "Code" / "User" / "mcp.json", json.dumps({"servers": {   # fix: maintained, throwaway browser profile
+        "browser": {"command": "npx", "args": ["-y", *browser]}}}, indent=2))
     key = _fake(rng, "sk-ant-asca-demo-", 40)
     line = "export ANTHROPIC_API_KEY=$(cat ~/.config/anthropic/key)" if fixed else f"export ANTHROPIC_API_KEY={key}"
     _w(home / ".claude" / "projects" / "demo-project" / "session.jsonl",
