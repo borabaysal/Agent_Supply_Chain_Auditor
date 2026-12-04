@@ -32,7 +32,7 @@ def result(state_dir: Path | None = None, report: Path | None = None, now: datet
     if report is None:
         report = dashboard.discover((state_dir or dashboard.default_state_dir()).expanduser()).get("audit")
     out = {"AscaReportFound": False, "AscaReportAgeHours": NEVER, "AscaCritical": 0, "AscaHigh": 0, "AscaMedium": 0,
-           "AscaResult": "MISSING", "AscaVersion": "0.0.0"}
+           "AscaOwnersMissing": 0, "AscaReviewsOverdue": 0, "AscaResult": "MISSING", "AscaVersion": "0.0.0"}
     try:
         d = json.loads(Path(report).read_text(encoding="utf-8-sig")) if report else None   # BOM: Windows editors
     except (OSError, ValueError):
@@ -45,8 +45,15 @@ def result(state_dir: Path | None = None, report: Path | None = None, now: datet
                AscaReportAgeHours=int((now - gen).total_seconds() // 3600) if gen else NEVER,
                AscaCritical=int(c.get("critical") or 0), AscaHigh=int(c.get("high") or 0),
                AscaMedium=int(c.get("medium") or 0), AscaResult=str(d.get("result") or "UNKNOWN"),
+               # owners.* findings (`--owners FILE`); 0 when the audit ran without an owners file
+               AscaOwnersMissing=_count(d, "owners.missing"), AscaReviewsOverdue=_count(d, "owners.review-overdue"),
                AscaVersion=str(d.get("version") or "0.0.0"))
     return out
+
+
+def _count(d: dict, rule: str) -> int:
+    fs = d.get("findings") if isinstance(d.get("findings"), list) else []
+    return sum(1 for f in fs if isinstance(f, dict) and f.get("rule") == rule and not f.get("suppressed"))
 
 
 def _rule(name, op, dtype, operand, title, desc, url):
@@ -55,7 +62,8 @@ def _rule(name, op, dtype, operand, title, desc, url):
 
 
 def rules(max_high: int = 0, max_medium: int | None = None, max_age_hours: int = 48,
-          url: str = "https://github.com/borabaysal/Agent_Supply_Chain_Auditor#readme") -> dict:
+          url: str = "https://github.com/borabaysal/Agent_Supply_Chain_Auditor#readme",
+          require_owners: bool = False) -> dict:
     r = [
         _rule("AscaReportFound", "IsEquals", "Boolean", True, "asca hasn't produced a report on this device",
               "The daily asca audit isn't installed or hasn't run. Ask IT to (re)install the scheduled asca job.", url),
@@ -72,6 +80,12 @@ def rules(max_high: int = 0, max_medium: int | None = None, max_age_hours: int =
     if max_medium is not None:
         r.append(_rule("AscaMedium", "LessEquals", "Int64", max_medium,
                        "asca found {ActualValue} medium-severity issue(s)", "Follow the fixes in the asca report.", url))
+    if require_owners:
+        r.append(_rule("AscaOwnersMissing", "IsEquals", "Int64", 0, "{ActualValue} agent(s) or MCP server(s) have no owner",
+                       "Add an owner for each in the asca owners file (`asca owners --init`), or remove what nobody "
+                       "needs.", url))
+        r.append(_rule("AscaReviewsOverdue", "IsEquals", "Int64", 0, "{ActualValue} agent / MCP server review(s) overdue",
+                       "Review each one and update reviewed_at in the asca owners file.", url))
     return {"Rules": r}
 
 
@@ -84,9 +98,13 @@ def run(argv: list[str]) -> int:
     p.add_argument("--max-high", type=int, default=0)
     p.add_argument("--max-medium", type=int, default=None, help="also require at most this many medium findings")
     p.add_argument("--max-age-hours", type=int, default=48)
+    p.add_argument("--require-owners", action="store_true",
+                   help="with --rules: also require every agent / MCP server to have an owner and a current review "
+                        "(the scheduled audit must run with --owners FILE)")
     args = p.parse_args(argv)
     if args.rules:
-        print(json.dumps(rules(args.max_high, args.max_medium, args.max_age_hours), indent=2))
+        print(json.dumps(rules(args.max_high, args.max_medium, args.max_age_hours,
+                               require_owners=args.require_owners), indent=2))
         return 0
     print(json.dumps(result(args.state_dir, args.report), separators=(",", ":")))
     return 0

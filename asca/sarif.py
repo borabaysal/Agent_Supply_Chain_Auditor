@@ -87,8 +87,9 @@ def _message(f: Finding) -> str:
     return "\n\n".join(parts)
 
 
-def to_sarif(findings: list[Finding], *, root: Path | None = None, command: str = "asca") -> dict:
-    """One SARIF run. ``root`` is the scanned folder whose files become ``%SRCROOT%``-relative."""
+def to_sarif(findings: list[Finding], *, root: Path | None = None, command: str = "asca", owners=None) -> dict:
+    """One SARIF run. ``root`` is the scanned folder whose files become ``%SRCROOT%``-relative. ``owners``: optional
+    finding -> {owner, purpose, review_due} (``--owners FILE``), added to the result's properties."""
     root = root.resolve() if root is not None else None
     rules: dict[str, dict] = {}
     worst: dict[str, Severity] = {}
@@ -113,6 +114,9 @@ def to_sarif(findings: list[Finding], *, root: Path | None = None, command: str 
         }
         if f.subject:
             r["properties"]["subject"] = f.subject
+        for k, v in ((owners(f) if owners else None) or {}).items():
+            if v and k in ("owner", "purpose", "review_due"):
+                r["properties"][k] = v
         if f.suppressed:
             r["suppressions"] = [{"kind": "external", "status": "accepted",
                                   "justification": f.suppress_reason or "accepted in the asca baseline"}]

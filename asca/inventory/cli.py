@@ -66,6 +66,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--telegram-chat")
     p.add_argument("--env-file", type=Path)
     p.add_argument("--host-label", default=socket.gethostname())
+    p.add_argument("--owners", type=Path, metavar="FILE",
+                   help="owners file (`asca owners --init`): adds an owner / review table to the report")
     return p
 
 
@@ -87,7 +89,15 @@ def _load_baseline(path: Path | None) -> tuple[dict, set[str]]:
     return sup, {str(a) for a in data.get("approved_publishers", [])}
 
 
-def to_markdown(items, findings, *, first_run: bool, generated: str, host: str, errors) -> str:
+def owners_md(rows: list[dict]) -> list[str]:
+    out = ["## Owners", "", "| kind | name | agent | owner | purpose | reviewed | review due |", "|---|---|---|---|---|---|---|"]
+    for r in rows:
+        out.append("| " + " | ".join(str(r[k] or ("**none**" if k == "owner" else "")).replace("|", "/") for k in
+                                     ("kind", "name", "agent", "owner", "purpose", "reviewed_at", "review_due")) + " |")
+    return out + [""]
+
+
+def to_markdown(items, findings, *, first_run: bool, generated: str, host: str, errors, owner_rows=None) -> str:
     kinds = Counter(i.kind for i in items)
     out = [f"# {TITLE} ({host})", "", f"Generated {generated} · {len(items)} items: "
            + ", ".join(f"{n} {k}" for k, n in sorted(kinds.items())), ""]
@@ -115,6 +125,8 @@ def to_markdown(items, findings, *, first_run: bool, generated: str, host: str, 
         out += ["## Sources that couldn't be read", ""] + [f"- `{l}`: {m}" for l, m in errors] + [""]
     if not loud and not digest and not first_run:
         out += ["No changes since the last run. ✅", ""]
+    if owner_rows is not None:
+        out += owners_md(owner_rows)
     sup = [f for f in findings if f.suppressed]
     if sup:
         out += ["## Suppressed", ""] + [f"- `{f.fingerprint}` {f.title} ({f.suppress_reason})" for f in sup] + [""]
@@ -153,6 +165,10 @@ def run(argv: list[str] | None = None) -> int:
             if not sep:
                 raise ValueError(f"--ide-dir needs LABEL=PATH, got {spec!r}")
             ide_dirs.append((label, Path(path).expanduser()))
+        odoc = None
+        if args.owners:
+            from .. import owners
+            odoc = owners.load(args.owners.expanduser())
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"asca inventory: {exc}", file=sys.stderr)
         return 2
@@ -211,12 +227,18 @@ def run(argv: list[str] | None = None) -> int:
 
     out = args.output or state / "inventory-latest"
     md_path, json_path = out.with_suffix(".md"), out.with_suffix(".json")
+    owner_rows = None
+    if odoc is not None:
+        from .. import owners
+        owner_rows = owners.rows(odoc, owners.found(args.home, dict(os.environ)))
     md = to_markdown(col.items, findings, first_run=first_run, generated=generated, host=args.host_label,
-                     errors=col.errors)
+                     errors=col.errors, owner_rows=owner_rows)
     payload = {"tool": "asca-inventory", "version": __version__, "generated_at": generated,
                "result": "FAIL" if failed else "PASS", "first_run": first_run, "sources": col.sources,
                "counts": dict(Counter(i.kind for i in col.items)),
                "findings": [f.to_dict() for f in findings], "items": [i.to_dict() for i in col.items]}
+    if owner_rows is not None:
+        payload["owners"] = owner_rows
     _write_private(md_path, md)
     _write_private(json_path, json.dumps(payload, indent=1, ensure_ascii=False) + "\n")
 

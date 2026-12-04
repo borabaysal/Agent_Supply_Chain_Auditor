@@ -24,7 +24,14 @@ $Utc = [Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateT
 
 $hash = [ordered]@{
     AscaReportFound = $false; AscaReportAgeHours = [int64]999999; AscaCritical = [int64]0; AscaHigh = [int64]0
-    AscaMedium = [int64]0; AscaResult = "MISSING"; AscaVersion = "0.0.0"
+    AscaMedium = [int64]0; AscaOwnersMissing = [int64]0; AscaReviewsOverdue = [int64]0
+    AscaResult = "MISSING"; AscaVersion = "0.0.0"
+}
+
+# owners.* findings that aren't accepted in the baseline (`asca --owners FILE`; 0 without an owners file)
+function Count-Rule($d, [string]$rule) {
+    return [int64]@($d.findings | Where-Object {
+        $_ -is [Management.Automation.PSCustomObject] -and $_.rule -eq $rule -and -not $_.suppressed }).Count
 }
 
 function Find-Report {
@@ -61,6 +68,8 @@ try {
             $result = [ordered]@{
                 AscaReportFound = $true; AscaReportAgeHours = $age
                 AscaCritical = [int64]$c.critical; AscaHigh = [int64]$c.high; AscaMedium = [int64]$c.medium
+                AscaOwnersMissing = Count-Rule $d "owners.missing"
+                AscaReviewsOverdue = Count-Rule $d "owners.review-overdue"
                 AscaResult = $(if ($d.result) { [string]$d.result } else { "UNKNOWN" })
                 AscaVersion = $(if ($d.version) { [string]$d.version } else { "0.0.0" })
             }

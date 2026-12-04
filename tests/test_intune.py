@@ -23,7 +23,8 @@ def report(state: Path, counts: dict, when=NOW - timedelta(hours=3), result="FAI
 def test_result_from_report(tmp_path):
     st = report(tmp_path / "s", {"critical": 1, "high": 2, "medium": 3, "suppressed": 9})
     assert intune.result(st, now=NOW) == {"AscaReportFound": True, "AscaReportAgeHours": 3, "AscaCritical": 1,
-                                          "AscaHigh": 2, "AscaMedium": 3, "AscaResult": "FAIL", "AscaVersion": "0.8.0"}
+                                          "AscaHigh": 2, "AscaMedium": 3, "AscaOwnersMissing": 0,
+                                          "AscaReviewsOverdue": 0, "AscaResult": "FAIL", "AscaVersion": "0.8.0"}
 
 
 def test_missing_or_garbage_fails_closed(tmp_path):
@@ -117,6 +118,10 @@ CASES = {
     "counts-not-object": json.dumps({**GOOD, "counts": [1, 2]}),
     "root-is-list": json.dumps([GOOD]),
     "invalid-json": '{"counts": {',
+    "owners-findings": json.dumps({**GOOD, "findings": [
+        {"rule": "owners.missing"}, {"rule": "owners.missing", "suppressed": True}, {"rule": "owners.missing"},
+        {"rule": "owners.review-overdue", "suppressed": False}, {"rule": "git.fsmonitor"}]}),
+    "findings-empty": json.dumps({**GOOD, "findings": []}),
     "empty-file": "",
 }
 
