@@ -85,7 +85,7 @@
   "counts": {
     "critical": 2,
     "high": 9,
-    "medium": 3,
+    "medium": 4,
     "low": 0,
     "info": 1,
     "suppressed": 0
@@ -246,6 +246,19 @@
       "suppressed": false,
       "suppress_reason": "",
       "fingerprint": "25d2fce6403c655c"
+    },
+    {
+      "rule": "mcp.broad-scope",
+      "category": "mcp",
+      "severity": "medium",
+      "title": "MCP server `browser`: control of a browser in every session (user scope)",
+      "location": "/home/demo/.config/Code/User/mcp.json#servers.browser",
+      "subject": "browser:browser",
+      "detail": "`browser` gives the agent control of a browser. It's in a user-level config, so it starts in every project: a prompt injection in any repo, issue, web page or document the agent reads can use it.",
+      "remediation": "Add it per project, or run it with a throwaway profile (`--isolated` for `@playwright/mcp` and `chrome-devtools-mcp`) so it can't use your signed-in sessions.",
+      "suppressed": false,
+      "suppress_reason": "",
+      "fingerprint": "406df47733c4cc19"
     },
     {
       "rule": "python.pth-import-target",

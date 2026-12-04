@@ -79,7 +79,7 @@ def audit_repo(worktree: Path) -> list[Finding]:
     for name in PROJECT_MCP:
         p = worktree / name
         if p.is_file():
-            out += audit_json_mcp(p)
+            out += audit_json_mcp(p, scope="project")
     return out
 
 
@@ -181,7 +181,8 @@ def _strip_jsonc(text: str) -> str:
     return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
 
 
-def audit_json_mcp(path: Path) -> list[Finding]:
+def audit_json_mcp(path: Path, scope: str = "user") -> list[Finding]:
+    """scope: "user" for client configs (load in every project), "project" for a repo's own MCP files."""
     try:
         doc = load_mcp_doc(path)
     except UnsupportedFormat as exc:
@@ -193,8 +194,10 @@ def audit_json_mcp(path: Path) -> list[Finding]:
                         str(path), detail=f"{exc}. Not audited (fail closed).",
                         remediation="Fix the file so it can be audited.")]
     out: list[Finding] = []
+    from . import mcpscope
     for loc, name, spec in mcp.iter_servers(doc, origin=str(path)):
         out += mcp.audit_server(loc, name, spec)
+        out += mcpscope.audit(loc, name, spec, scope=scope)
     return out
 
 

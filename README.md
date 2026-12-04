@@ -1268,6 +1268,28 @@ Anthropic moved 13 of its original reference MCP servers to [servers-archived](h
 - **The fix names the vendor's own server where one exists:** GitHub's `github-mcp-server`, Microsoft's `@playwright/mcp`, `@brave/brave-search-mcp-server`, Redis' `mcp-redis`, `@sentry/mcp-server`.
 - **Add your own:** `--known-archived FILE`, one package name per line.
 
+### Powerful MCP servers loaded in every session (`mcp.broad-scope`)
+
+A server in a user-level config (Claude Code's top-level `mcpServers` in `~/.claude.json`, Claude Desktop, Cursor's
+`~/.cursor/mcp.json`, VS Code's user `mcp.json`, Codex, Gemini, goose, OpenCode, Hermes) starts in every project. So a
+prompt injection in any repo, issue, web page or document the agent reads can call its tools. asca flags four kinds:
+
+| kind | what counts |
+|---|---|
+| filesystem | `@modelcontextprotocol/server-filesystem` whose allowed directories include `/`, a drive root, your home folder (`~`, `$HOME`, `%USERPROFILE%`) or `/Users` / `/home` |
+| shell | `@wonderwhy-er/desktop-commander`, `mcp-server-commands`, `mcp-shell-server` (PyPI), `iterm-mcp` |
+| database | `@modelcontextprotocol/server-postgres`, `mcp-server-sqlite`, `@supabase/mcp-server-supabase`, `@neondatabase/mcp-server-neon`, `mongodb-mcp-server`, `@benborla29/mcp-server-mysql`, or any server given a `postgres://`, `mysql://`, `mongodb://`, `redis://` … connection string (only the scheme is read; the string is never shown) |
+| browser | `@playwright/mcp`, `@modelcontextprotocol/server-puppeteer`, `chrome-devtools-mcp`, `@browsermcp/mcp` |
+
+- **Severity:** 🟨 medium in user scope. The same server in project scope (a repo's `.mcp.json`, `.cursor/mcp.json`,
+  `.vscode/mcp.json`, or a Claude Code per-project entry in `~/.claude.json`) is ⬜ info: it loads only where it's
+  needed. A browser server with `--isolated` (a throwaway profile without your logins) is info too.
+- **The fix:** narrow the filesystem directories to the project, move the server into the projects that need it, use a
+  read-only database user, or add `--isolated` to the browser server.
+- **Package names** were checked against the npm and PyPI registries. Archived servers (`mcp.archived-server`) and
+  `DOCUMENT_BASE_DIR=/` (`mcp.document-loader-root`) are separate findings with their own fix.
+- **`asca access`** lists the broad servers per agent next to its MCP server count.
+
 ### What to do when a key leaked: provider steps and the AWS card
 
 Every secret finding (config, transcripts, allow rules, MCP `env` …) now carries the steps for its provider, instead of a generic "rotate it": where to revoke the key (Anthropic, OpenAI, OpenRouter, Cynos, GitHub, Slack, Telegram's @BotFather, Google, Stripe, Hugging Face), what to check afterwards, and for private keys and wallets what can't be revoked.
