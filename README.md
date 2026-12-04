@@ -6,7 +6,7 @@ Try it on sample data first: `asca demo` (from a git clone: `python3 -m asca dem
 
 ```
 $ asca --repos ~/Projects --telegram fail --env-file ~/.hermes/.env
-asca 0.7.1: FAIL (fail-on high)
+asca 0.8.0: FAIL (fail-on high)
   critical=1  high=2  medium=1  low=5  info=2  suppressed=0
   agents on this host:
     ✅ Hermes Agent 0.23.4 (agent): no known vulnerabilities
@@ -37,6 +37,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Developer machine** | [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
 | **Browser** | [Chromium extensions that can drive your tabs and talk to a local program, and native-messaging hosts](#browser-extensions-and-native-messaging-hosts-on-by-default---no-browser-extensions-to-skip) (Meta Muse) |
 | **Workspace** | Symlinks that lead out of a repo or the agent home, high when they point at credentials (CVE-2026-103916) · MCP servers that are archived and will never be patched (MCPhantom) |
+| **Identity & access** | [`asca access`](#what-can-each-agent-reach-asca-access): which credentials each agent uses or can read (long-lived, short-lived or unknown, with expiry; names only) · [`asca kill-switch`](#cutting-an-agent-off-a-plan-asca-kill-switch): a plan-only runbook to cut one agent off (revoke, contain, verify) · [filesystem, shell, database and browser MCP servers loaded in every session](#powerful-mcp-servers-loaded-in-every-session-mcpbroad-scope) · [owners and review dates for agents and MCP servers](#who-owns-each-agent-and-mcp-server---owners-asca-owners) (optional file) |
 | **Response** | [`asca spend`](#stolen-key-spend-tripwire-asca-spend-opt-in-online): hourly spend tripwire for stolen OpenRouter and Anthropic keys · Provider-specific steps on every leaked-key finding, plus a local blast-radius card for AWS keys (profile, long-lived or temporary, assumable roles) · a dashboard card per leaked key: every copy across agents, days exposed, and whether it's still your live key · [`asca github-check`](#were-your-github-repos-hit-by-wfx-asca-github-check-opt-in-online) for wfx traces on GitHub |
 
 ### Safety properties of the auditor itself
@@ -138,7 +139,7 @@ python3 -m asca doctor --format json
 
 ```
 asca doctor: read-only, folder names and counts only (no file contents, no network)
-asca 0.7.1, Python 3.12.8, macOS 15.6
+asca 0.8.0, Python 3.12.8, macOS 15.6
 
 Agents:
   Hermes Agent    found, readable  1204 history file(s)  [~/.hermes]
@@ -188,7 +189,7 @@ asca --instructions-dir ~/shared       # also look for stray AGENTS.md/CLAUDE.md
 Every audit starts by listing the agents it found and their versions, read from files only, whatever checks you switched off. For example:
 
 ```text
-asca 0.7.1: FAIL (fail-on high)
+asca 0.8.0: FAIL (fail-on high)
   critical=0  high=2  medium=1  low=3  info=1  suppressed=0
   agents on this host:
     ✅ Hermes Agent 0.23.4 (agent): no known vulnerabilities
