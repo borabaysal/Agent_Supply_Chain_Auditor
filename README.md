@@ -1316,6 +1316,35 @@ Limits: Keychain, Credential Manager and keyring contents aren't read (asca says
 effective permissions aren't checked (no network); an agent's sandbox may stop it reading some files. The JSON output
 carries a `sha256:` tag per literal value so other tools can match credentials without seeing them.
 
+## Cutting an agent off: a plan (`asca kill-switch`)
+
+Identity platforms sell a kill switch: one click and an agent loses its access. A local agent has no such switch,
+because it runs as you with standing credentials. `asca kill-switch` writes the runbook you'd follow instead.
+**It's a plan only: asca never revokes, stops, deletes or edits anything, and runs none of the commands it prints.**
+
+```bash
+asca kill-switch "Claude Code"         # or: codex, hermes, … (the agent's command name works too)
+asca kill-switch --all --format md     # a printable checklist for every agent; --format json for tools
+```
+
+The plan is in blast-radius order, and every step cites its evidence (file and entry):
+
+1. **Revoke** every credential the agent can reach (from `asca access`): long-lived ones first, because they keep
+   working after the agent is stopped; the agent's own credentials before the ones it can merely read; AWS keys that
+   can assume roles first among those. Short-lived ones come last, with their expiry. The steps are provider-specific
+   (the same ones asca's secret findings use), plus the logout commands for `gh`, AWS SSO, gcloud, Azure and Docker.
+2. **Contain**, with commands for you to run: quit it; stop the scheduled jobs that start it (LaunchAgents and
+   LaunchDaemons, systemd units, cron lines, XDG autostart, the Windows Startup folder and Run keys); disable its MCP
+   servers; remove standing allow rules (counted, never quoted, because a saved rule can hold a password) and unsafe
+   modes (`bypassPermissions`, Codex `danger-full-access` / `approval_policy = "never"`); and move its session
+   history out of reach *after* rotating, because transcripts can hold secrets it saw.
+3. **Verify**: re-run `asca access`, the kill-switch plan (the Contain steps should be gone) and the audit, then check
+   each provider's audit log for use after you revoked.
+
+With `--all`, the revoke list is shared (any agent with file access reaches the same files), each credential says
+which agents use it, and containment follows per agent, starting with the one that reaches the most long-lived
+credentials. Same limits as `asca access`: no keyring contents, no effective permissions, values never shown.
+
 ## Check a repo before you open it (`asca check-repo`)
 
 Fake recruiters have sent developers, crypto and fintech especially, "take-home tests" that run code the moment the repo is opened in an IDE or `npm install` runs. `asca check-repo` runs asca's repo checks on one folder, offline, and prints one verdict before you open it:
