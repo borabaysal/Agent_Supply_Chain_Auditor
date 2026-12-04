@@ -1279,6 +1279,43 @@ For AWS access key IDs, asca reads `~/.aws/credentials` and `~/.aws/config` loca
 
 AWS isn't called and the secret access key is never read into a report, so the card says what's local and leaves effective permissions to `aws iam`. A key that isn't in your credentials file is labelled as someone else's or an old one. `~/.aws/credentials` is also checked for group or world read permissions.
 
+## What can each agent reach? (`asca access`)
+
+Identity vendors (Okta's agent-identity product, 2026) make the point that standing credentials break IAM for agents.
+`asca access` shows what that looks like on your machine: per agent, every credential it can reach, whether it's
+**long-lived**, **short-lived** or **unknown**, and when it expires where the file says. It's read-only and offline,
+and it never prints values (names, kinds and paths only).
+
+```bash
+asca access                    # text; --format json or markdown; --no-env leaves out this shell's variables
+```
+
+A local agent runs as you, so it reaches two sets:
+
+- **What it's configured to use:** keys and `${VAR}` references in its MCP servers' `env` and `headers`, the `env`
+  block of its settings (Claude Code), `shell_environment_policy.set` (Codex), `~/.hermes/.env`, its own login and MCP
+  OAuth token store (Claude Code `~/.claude/.credentials.json`, Codex `auth.json`, Gemini CLI `oauth_creds.json` and
+  `mcp-oauth-tokens.json`, OpenCode `auth.json` and `mcp-auth.json`, goose `secrets.yaml`, Hermes `auth.json` and
+  `mcp-tokens/`, mcp-remote `~/.mcp-auth` when it launches mcp-remote), and the environment of systemd units or
+  LaunchAgents that start it.
+- **What any process running as you can read:** AWS profiles (`AKIA…` long-lived, `ASIA…`/SSO short-lived, the roles
+  each can assume), the `gh` login, `.git-credentials`, `.npmrc`, `.pypirc`, `.netrc`, pip, Docker (or the credential
+  store it uses), kubeconfig (exec plugins short-lived, bearer tokens and client certificates unknown), gcloud,
+  Azure, Hugging Face, credential-looking variables exported in your shell startup files and in this shell, and
+  *other* agents' token stores. Any agent that can read files or run commands reaches all of it.
+
+Each agent ends with a summary line, e.g. `Claude Code: uses 5 credential(s) (2 long-lived, 0 short-lived, 3 unknown)
+through 3 MCP server(s); with file access it can reach 24 (11 long-lived, 3 short-lived, 10 unknown)`.
+
+How lifetimes are decided: passwords, API keys, `AKIA…` keys, `gho_` tokens and OAuth refresh tokens are long-lived
+(they work until revoked); `ASIA…` keys, `ghu_`/`ghs_` tokens, OAuth access tokens and JWTs with an expiry, and
+exec/SSO plugins are short-lived; `ghp_`/`github_pat_` tokens (expiry set at creation), npm tokens, references and
+values that say nothing about themselves are unknown.
+
+Limits: Keychain, Credential Manager and keyring contents aren't read (asca says when a tool keeps its login there);
+effective permissions aren't checked (no network); an agent's sandbox may stop it reading some files. The JSON output
+carries a `sha256:` tag per literal value so other tools can match credentials without seeing them.
+
 ## Check a repo before you open it (`asca check-repo`)
 
 Fake recruiters have sent developers, crypto and fintech especially, "take-home tests" that run code the moment the repo is opened in an IDE or `npm install` runs. `asca check-repo` runs asca's repo checks on one folder, offline, and prints one verdict before you open it:

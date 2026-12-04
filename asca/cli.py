@@ -196,6 +196,9 @@ def run(argv: list[str] | None = None) -> int:
     if argv[:1] == ["export"]:   # `asca export intune`: last report as an Intune custom-compliance result
         from . import intune
         return intune.main(argv[1:])
+    if argv[:1] == ["access"]:   # `asca access`: per agent, every credential it can reach (names only, offline)
+        from . import access
+        return access.main(argv[1:])
     if argv[:1] == ["doctor"]:   # `asca doctor`: what asca can see here (read-only, safe to paste)
         from . import doctor
         return doctor.main(argv[1:])
