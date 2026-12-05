@@ -331,6 +331,8 @@ def run(argv: list[str] | None = None) -> int:
             findings += envguard.audit_repo(r, discover.resolve_git_dir(r))
         if not args.no_build_configs:
             findings += buildconfig.audit_repo(r, discover.resolve_git_dir(r))
+        if not args.no_skill_binaries:  # TrojanPony's kit committed to hijacked repos (AIR, 17 Nov 2026)
+            findings += skillbin.audit_repo_tree(r, stats)
         if not args.no_install_hooks:   # only risky hooks here: your own repos' husky hooks are expected
             findings += installhooks.audit(r, git_dir=discover.resolve_git_dir(r), risky_only=True)
             findings += wfsecrets.audit_repo(r, discover.resolve_git_dir(r))
