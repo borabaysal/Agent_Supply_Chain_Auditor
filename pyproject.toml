@@ -1,6 +1,6 @@
 [project]
 name = "agent-supply-chain-auditor"
-version = "0.8.0"
+version = "0.8.1"
 description = "Find the API keys, unpinned MCP servers and risky settings your AI agents left on your machine, in one command."
 readme = "README.md"
 requires-python = ">=3.10"
