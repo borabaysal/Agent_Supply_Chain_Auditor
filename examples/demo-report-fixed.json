@@ -69,6 +69,7 @@
     "persona_ioc_files": 0,
     "persona_ioc_homes": 0,
     "dev_credential_files": 0,
+    "bedrock_bearer_env": 0,
     "user_autostart_entries": 0,
     "system_autostart_entries": 0,
     "hf_snapshots": 0,

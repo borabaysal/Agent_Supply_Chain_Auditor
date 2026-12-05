@@ -168,6 +168,8 @@ def classify_value(v: str, now: datetime, name: str = "") -> tuple[str, str, str
                           ("ghu_", (SHORT, "GitHub token (ghu_, app user token: 8 hours)")),
                           ("ghs_", (SHORT, "GitHub token (ghs_, app installation token: 1 hour)")),
                           ("pypi-", (LONG, "PyPI token (no expiry)")),
+                          ("ABSK", (LONG, "Amazon Bedrock API key (ABSK…, long-term: works until its chosen expiry, up to 36,500 days)")),
+                          ("bedrock-api-key-", (SHORT, "Amazon Bedrock short-term API key (bedrock-api-key-…, 12 hours at most)")),
                           ("hf_", (LONG, "Hugging Face token (no expiry)"))):
         if v.startswith(p):
             return lt, kind, ""

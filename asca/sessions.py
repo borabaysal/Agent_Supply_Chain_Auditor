@@ -52,7 +52,7 @@ WINDOW, OVERLAP = 4000, 256        # long (unescaped) lines are scanned in overl
 # Substring tests run at memory speed; a combined regex was ~200x slower on real transcripts.
 TRIGGER_TOKENS = (
     "-----begin", "akia", "asia", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "sk-", "xox", ":aa",
-    "aiza", "_live_", "hf_", "priv", "wallet", "password",
+    "aiza", "_live_", "hf_", "priv", "wallet", "password", "absk", "bedrock-api-key-",
     # passwords typed into commands (secrets.CMD_PATTERNS); URL credentials are checked separately below
     "mysql_pwd", "rediscli_auth", "sshpass", "bearer", "mysql", "mariadb", "curl -u", "--user",
     *(a + sep + b for a, b in (("api", "key"), ("api", "secret"), ("secret", "key"), ("access", "token"),
@@ -94,6 +94,7 @@ class _Secret:
     roots: set = field(default_factory=set)
     example_files: set = field(default_factory=set)
     by_root: dict = field(default_factory=dict)        # root label -> (root path, set of files)
+    note: str = ""                                    # e.g. the IAM user a Bedrock key belongs to
 
 
 @dataclass
@@ -264,7 +265,7 @@ def _record(found: dict, root: Root, where: str, rule: str, label: str, identity
     s = found.get(h)
     if s is None:
         preview = "(private key block; no preview)" if rule == "secret.private-key" else redact(value)
-        s = found[h] = _Secret(rule, label, preview, root)
+        s = found[h] = _Secret(rule, label, preview, root, note=secrets.owner_note(rule, value))
     s.count += 1
     s.files.add(fname)
     s.roots.add(root.agent)
@@ -531,7 +532,7 @@ def audit(roots: list[Root], stats: dict, budget: Budget | None = None,
             detail=(f"{s.preview} appears {s.count} time(s) in {len(s.files)} transcript file(s) "
                     f"({', '.join(sorted(s.roots))}). Examples: {', '.join(s.examples)}. Usually the agent's own "
                     f"tool output (it read a .env or printed a config); any later skill or agent that reads past "
-                    f"sessions gets the key."),
+                    f"sessions gets the key.{s.note}"),
             remediation=REMEDIATION))
         if collect is not None:
             collect.append({"label": s.label, "hash": h, "preview": s.preview,
