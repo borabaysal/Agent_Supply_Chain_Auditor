@@ -49,6 +49,7 @@
     "mcp_local_servers": 0,
     "git_repos": 2,
     "agent_allowlist_files": 1,
+    "repo_binaries": 0,
     "git_history_blobs": 2,
     "git_history_commits": 2,
     "git_history_secrets_in_head": 0,

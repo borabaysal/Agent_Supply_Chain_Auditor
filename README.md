@@ -927,6 +927,7 @@ asca reads every `package.json` (up to 3 folders deep, not `node_modules`) and e
 | `repo.wfx-indicator`: wfx's published indicators: a `.ci-xxxxxx.sh` runner, the `exit 42` sentinel, `WF_CALLBACK` / `WF_CTOKEN`, its exfil servers, a `build-audit-xxxxxx.yml` workflow | critical |
 | `repo.install-hook`: a lifecycle script that runs a hidden file, hides its output while running a file, pipes a download to a shell, decodes or `eval`s, or whose file uploads data or reads credential files and uploads | high |
 | `repo.workflow-secret-dump`: the Actions runtime or OIDC request token persisted by name into `$GITHUB_ENV` / `$GITHUB_OUTPUT` or sent to a hard-coded URL; `toJSON(secrets)` in the same workflow, or in a step that sends data out | high |
+| `repo.workflow-secret-exfil`: a command sends a repository secret to a Telegram, Discord or Slack chat, a paste or request-capture site (pastebin, webhook.site, ngrok …) or a public raw IP address, inside the data it posts (`-d text="${{ secrets.NPM_TOKEN }}"`, an env var mapped from a secret, or `env` dumped to a file and sent). TrojanPony's hijacked repos got a workflow like this ([AIR](https://www.air.security/blog-posts/trojanpony)). The chat's own bot token, chat/thread ID and webhook URL don't count, nor do comments or private addresses. On 682 public workflows that talk to these destinations it fired once, on a real `-d 'PRIVATE_KEY=${{ secrets.PRIVATE_KEY }}' http://<public IP>` | high |
 | `toJSON(secrets)` on its own (often deliberate, e.g. a secrets-to-env action) | medium |
 | `toJSON(vars)` (every repository variable) | low |
 
@@ -1160,6 +1161,16 @@ TrojanPony ([AIR Security](https://www.air.security/blog-posts/trojanpony), Nov 
 | `skill.bundled-binary`: any other Windows executable or DLL in a skill or plugin | low |
 
 PE import tables are parsed by hand; nothing is loaded. The skill-content scanner (`asca-skills`) now also reads skills inside `~/.claude/plugins`.
+
+**In repos too.** With a stolen token the attacker also committed the kit to 20 real repos (including the 3,300-star `learning-cmake`, 17 Nov), and AIR's detection guidance names "a repo" as a place to look. Every `--repos` repo and `asca check-repo` get the same hash and layout checks (same `--no-skill-binaries` switch for `--repos`):
+
+| Finding | Severity |
+|---|---|
+| `repo.known-malware`: a committed file matches one of AIR's loader or stage-2 hashes | critical |
+| `repo.dll-sideload`: an exe next to `gup.xml` and `libcurl.dll` (TrojanPony's exact layout, named like build helpers: `cmake_config_tool.exe`, `compile_check.exe` …) | critical |
+| `repo.signed-loader`: AIR's GUP.exe hash outside a Notepad++ folder | high |
+
+Only files named `*.exe` / `*.dll` are opened (not `node_modules` or `.git`), so a large repo stays fast. The generic "exe next to a DLL it imports" rule isn't applied to repos, because ordinary repos ship runtimes laid out that way (`python.exe` + `python3.dll`). The workflow the attacker added is covered by `repo.workflow-secret-exfil`.
 
 ### MCP servers run from a local clone (MIOU) (on by default; `--no-local-mcp` to skip)
 

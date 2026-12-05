@@ -20,6 +20,9 @@ What runs (all static; nothing in the repo is executed, git is never run):
 - PolinRider: code after ``;`` + 200 spaces in build configs, node running "font" files, npm scripts that all
   start with ``node <file> &&``, env-decode + eval (asca.buildconfig)
 - ``.env`` files with secrets that are committed or not git-ignored (asca.envguard)
+- TrojanPony's Windows kit committed to the repo: AIR's malware hashes, the renamed signed GUP.exe, or the
+  exe + gup.xml + libcurl.dll layout (asca.skillbin); workflow steps that send secrets to a chat, paste site or
+  raw IP (asca.wfsecrets)
 
 A folder without ``.git`` (a zip) is treated as if every file were committed.
 Exit codes: 0 no finding at or above ``--fail-on`` (default medium), 1 there are, 2 usage error.
@@ -35,8 +38,8 @@ import sys
 from html import escape
 from pathlib import Path
 
-from . import __version__, buildconfig, fsutil, ciagent, discover, envguard, installhooks, repohooks, report, symlinks, \
-    wfsecrets
+from . import __version__, buildconfig, fsutil, ciagent, discover, envguard, installhooks, repohooks, report, skillbin, \
+    symlinks, wfsecrets
 from .model import Finding, Severity
 
 INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md", "CLAUDE.local.md", "GEMINI.md", ".cursorrules", ".windsurfrules",
@@ -105,6 +108,7 @@ def check(root: Path, stats: dict | None = None) -> list[Finding]:
     findings += wfsecrets.audit_repo(root, git_dir, assume_committed=archive)
     findings += envguard.audit_repo(root, git_dir, assume_committed=archive)
     findings += buildconfig.audit_repo(root, git_dir)
+    findings += skillbin.audit_repo_tree(root, stats)
     uniq: dict[str, Finding] = {}
     for f in findings:
         uniq.setdefault(f.fingerprint, f)

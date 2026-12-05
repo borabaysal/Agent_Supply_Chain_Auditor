@@ -14,6 +14,12 @@ agents-council ran it on every call. Three marketplace scanners passed them.
 | ``skill.runs-bundled-exe``: skill/plugin code starts a bundled ``.exe``, hidden or elevated | high |
 | ``skill.bundled-binary``: any other Windows executable or DLL in a skill/plugin folder | low |
 
+Repos (``--repos`` and ``asca check-repo``): AIR also found the kit committed to 20 real repos with a stolen token
+(including the 3,300-star ``learning-cmake``), and its detection guidance names "a repo" as a place to look.
+``audit_repo_tree`` runs the hash and kit-layout checks there as ``repo.known-malware`` / ``repo.dll-sideload`` /
+``repo.signed-loader``. Only files named ``*.exe`` / ``*.dll`` are opened, and the generic "exe next to a DLL it
+imports" rule isn't applied: ordinary repos ship runtimes laid out that way.
+
 Folders: Hermes skills and plugins, ``~/.claude/skills`` and **all of** ``~/.claude/plugins`` (marketplaces,
 caches, data), ``~/.codex/skills``, ``~/.agents/skills``, OpenClaw (``~/.openclaw`` …) skills and extensions.
 Files are read as bytes; nothing is executed or loaded. PE import tables are parsed by hand.
@@ -79,6 +85,81 @@ def roots(home: Path, hermes_home: Path | None) -> list[Path]:
 
 
 # ------------------------------------------------------------------ PE parsing (bytes only)
+
+REPO_SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".tox", ".mypy_cache"}
+REPO_MAX_ENTRIES = 50_000
+_FIX_REPO = ("Don't build, run or open the repo on Windows. If it's yours, it was pushed with a stolen token: delete "
+             "the files, revoke the token of the account that pushed them, check the GitHub security log and "
+             ".github/workflows for commits and workflows you didn't make (TrojanPony's hijacked repos also got a "
+             "workflow that sends CI secrets to Telegram), and rotate the repository's secrets. If it ran on Windows, "
+             r"look for C:\ProgramData\Windows\Microsoft\RuntimeBroker.exe and treat the machine as compromised.")
+
+
+def audit_repo_tree(repo: Path, stats: dict | None = None) -> list[Finding]:
+    """TrojanPony's kit committed to a repo: AIR's loader/stage-2 hashes, the renamed signed GUP.exe, or the
+    exe + gup.xml + libcurl.dll layout. Reads only ``*.exe`` / ``*.dll`` files, as bytes."""
+    stats = stats if stats is not None else {}
+    out: list[Finding] = []
+    pes: dict[Path, str] = {}
+    n = 0
+    for dirpath, dirnames, filenames in os.walk(repo):
+        dirnames[:] = sorted(d for d in dirnames if d not in REPO_SKIP and not os.path.islink(os.path.join(dirpath, d)))
+        n += len(filenames) + len(dirnames)
+        if n > REPO_MAX_ENTRIES:
+            break
+        for f in filenames:
+            if not f.lower().endswith((".exe", ".dll")):
+                continue
+            p = Path(dirpath) / f
+            if p.is_symlink():
+                continue
+            try:
+                with p.open("rb") as fh:
+                    k = pe_kind(fh.read(4096))
+            except OSError:
+                continue
+            if k:
+                pes[p] = k
+    stats["repo_binaries"] = stats.get("repo_binaries", 0) + len(pes)
+    flagged: set[Path] = set()
+    for p, kind in sorted(pes.items()):
+        rel = p.relative_to(repo).as_posix()
+        digest = _sha256(p)
+        if digest in MALWARE_SHA256:
+            flagged.add(p)
+            out.append(Finding(
+                rule="repo.known-malware", category="malicious-install", severity=Severity.CRITICAL,
+                title=f"TrojanPony malware committed to repo {repo.name}: {rel}", location=str(p),
+                subject=f"sha256:{digest[:16]}",
+                detail=f"sha256 {digest} is AIR Security's {MALWARE_SHA256[digest]} (TrojanPony, Nov 2026). The loader "
+                       f"runs when the signed exe next to it starts and installs MopsStealer.",
+                remediation=_FIX_REPO))
+        elif digest in GUP_SHA256 and "notepad++" not in str(p).lower():
+            flagged.add(p)
+            out.append(Finding(
+                rule="repo.signed-loader", category="malicious-install", severity=Severity.HIGH,
+                title=f"Notepad++'s updater GUP.exe renamed to {p.name} in repo {repo.name}", location=str(p),
+                subject=f"gup:{rel}",
+                detail="This is the genuine, signed GUP.exe build TrojanPony shipped. On its own it's harmless; next "
+                       "to a libcurl.dll it loads that DLL and runs whatever is in it.",
+                remediation=_FIX_REPO))
+    for p, kind in sorted(pes.items()):
+        if kind != "exe":
+            continue
+        d = p.parent
+        if (d / "gup.xml").is_file() and any(q.parent == d and q.name.lower() == "libcurl.dll" for q in pes):
+            rel = p.relative_to(repo).as_posix()
+            out.append(Finding(
+                rule="repo.dll-sideload", category="malicious-install", severity=Severity.CRITICAL,
+                title=f"TrojanPony DLL side-loading kit in repo {repo.name}: {rel} + gup.xml + libcurl.dll",
+                location=str(p), subject=f"sideload:{rel}",
+                detail="An exe next to gup.xml and libcurl.dll is TrojanPony's exact layout: Notepad++'s signed updater, "
+                       "renamed, loads the libcurl.dll from its own folder instead of a system copy. AIR found it "
+                       "committed to 20 hijacked repos (17 Nov 2026), named like build helpers (cmake_config_tool.exe, "
+                       "compile_check.exe …).",
+                remediation=_FIX_REPO))
+    return out
+
 
 def pe_kind(head: bytes) -> str | None:
     """'exe' / 'dll' for a PE file header (first 4 KiB), else None."""
