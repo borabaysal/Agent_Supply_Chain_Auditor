@@ -13,6 +13,14 @@ PATTERNS: list[tuple[str, re.Pattern, Severity, str]] = [
     ("secret.private-key", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----"),
      Severity.CRITICAL, "Private key"),
     ("secret.aws-access-key", re.compile(r"\b((?:AKIA|ASIA)[0-9A-Z]{16})\b"), Severity.HIGH, "AWS access key id"),
+    # Amazon Bedrock API keys. Long-term: "ABSK" + base64("BedrockAPIKey-<id>-at-<account>:<secret>"), 132 chars
+    # (Wiz, BeyondTrust; gitleaks rule aws-amazon-bedrock-api-key-long-lived). Short-term (<= 12 h, AWS's token
+    # generator): "bedrock-api-key-" + base64 of a presigned bedrock.amazonaws.com URL. The attack agent in
+    # Perplexity's Dec 2026 report was told to find "an AWS AKIA/ASIA key pair or Bedrock bearer token (ABSK)".
+    ("secret.bedrock-api-key", re.compile(r"\b(ABSK[A-Za-z0-9+/]{109,269}={0,2})(?![A-Za-z0-9+/=])"), Severity.HIGH,
+     "Amazon Bedrock API key"),
+    ("secret.bedrock-short-term-key", re.compile(r"\b(bedrock-api-key-[A-Za-z0-9+/]{40,}={0,2}(?:&Version=\d+)?)"),
+     Severity.MEDIUM, "Amazon Bedrock short-term API key"),
     ("secret.github-token", re.compile(r"\b((?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b"),
      Severity.HIGH, "GitHub token"),
     ("secret.anthropic-key", re.compile(r"\b(sk-ant-[A-Za-z0-9_-]{20,})"), Severity.HIGH, "Anthropic API key"),
@@ -118,6 +126,31 @@ def iter_line_secrets(line: str, seen: set[str], after: str | None = None):
                 yield rule, sev, label, value, m.end()
 
 
+def bedrock_owner(value: str) -> tuple[str, str] | None:
+    """(IAM user, account ID) decoded from a long-term Bedrock key (``ABSK`` + base64 of
+    ``BedrockAPIKey-<id>-at-<account>:<secret>``). Neither is secret; the part after ``:`` is never returned."""
+    import base64
+    import binascii
+    if not value.startswith("ABSK"):
+        return None
+    body = value[4:]
+    try:
+        raw = base64.b64decode(body + "=" * (-len(body) % 4), validate=False).decode("utf-8", "replace")
+    except (binascii.Error, ValueError):
+        return None
+    m = re.match(r"(BedrockAPIKey-[A-Za-z0-9+_.-]+)-at-(\d{12}):", raw)
+    return (m.group(1), m.group(2)) if m else None
+
+
+def owner_note(rule: str, value: str) -> str:
+    """Extra detail for a finding: which IAM user / account a Bedrock key belongs to (decoded locally)."""
+    if rule != "secret.bedrock-api-key":
+        return ""
+    o = bedrock_owner(value)
+    return (f" Decoded locally (AWS wasn't called): IAM user `{o[0]}` in account {o[1]}, the user Bedrock created "
+            f"for this key." if o else "")
+
+
 def scan_text(text: str, location: str, *, context: str) -> list[Finding]:
     found: list[Finding] = []
     seen: set[str] = set()
@@ -132,7 +165,7 @@ def scan_text(text: str, location: str, *, context: str) -> list[Finding]:
                 rule=rule, category="secrets", severity=sev,
                 title=f"{label} in {context}", location=f"{location}:{lineno}", subject=label,
                 detail=f"Literal secret material{preview}. Anything that reads this file — backups, "
-                       f"git history, an agent's context — gets the credential.",
+                       f"git history, an agent's context — gets the credential." + owner_note(rule, value),
                 remediation="Rotate the credential, move it to an env file with 0600 permissions "
                             "(or a secrets manager), and reference it by variable name.",
             ))
@@ -140,6 +173,7 @@ def scan_text(text: str, location: str, *, context: str) -> list[Finding]:
 
 
 _KNOWN_PREFIX = re.compile(r"^(sk-ant-(?:api\d\d-|admin\d\d-)?|sk-or-v1-|sk-cy-|sk-proj-|sk-svcacct-|sk-|ghp_|github_pat_|"
+                           r"ABSK|bedrock-api-key-|"
                            r"xox[abprs]-|hf_|AIza|(?:sk|rk)_live_)")
 
 

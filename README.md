@@ -32,7 +32,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 |---|---|
 | **Pinning** | Hermes Skills Hub installs with no upstream commit pin · skill taps that track a branch · plugins checked out on a moving branch · MCP servers launched with `npx`/`bunx`/`uvx`/`pipx` without an exact version · `docker run` images without `@sha256:` digest · `git+https://` installs without a commit SHA · skills that tell the agent to `curl … \| sh` · remote MCP servers (reported as *info*, since they can't be pinned) · [plugin checkouts with a branch named like a commit hash, or moved off their pin (Plugin4Shell)](#plugin-checkouts-that-arent-on-their-pinned-commit-plugin4shell) |
 | **Repo config** (GitSpawn) | `core.fsmonitor` set to a program (**critical**, see [CVE-2026-71963](https://www.rapid7.com/db/vulnerabilities/cve-2026-71963/) for Hermes, CVE-2026-19592 for Codex, CVE-2026-72718 for goose), plus every other git key that names a program: `core.hooksPath`, `core.sshCommand`, `core.askPass`, `core.pager`/`pager.*`, `core.editor`, `diff.external`, `diff.*.textconv`, `filter.*.{clean,smudge,process}`, `merge.*.driver`, `credential.helper` (non-builtin), `protocol.ext.allow`, `include.path`/`includeIf`, `!` aliases, `gpg.program`, and Git LFS's own program keys `lfs.extension.<n>.clean`/`.smudge`, `lfs.customtransfer.<n>.path` and `lfs.standaloneTransferAgent` (**critical** in a repo: [GHSA-6663-fm5v-gqm5](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5), a read-only `git status` runs them when Git LFS is installed; medium in your global config, where custom transfer agents are normal) · active (non-`.sample`) git hooks · linked worktrees/submodules (`.git` files) · project `.mcp.json` / `.cursor/mcp.json` / `.vscode/mcp.json` / `.gemini/settings.json` / `opencode.json(c)` / `.opencode/opencode.json(c)` MCP servers that ship with a repo · [coding agents in `.github/workflows` that anyone can trigger](#coding-agents-in-github-workflows-that-anyone-can-trigger-on-by-default---no-ci-agents-to-skip) · [npm install hooks and workflow steps that dump secrets (wfx)](#install-hooks-and-secret-dumping-workflow-steps-wfx-on-by-default---no-install-hooks-to-skip) |
-| **Exposed keys** | Literal API keys in agent config, cron jobs, memories, skills, plugins, scripts and MCP `env`/`headers` (Anthropic, OpenAI, OpenRouter, Cynos, GitHub, Slack, Telegram, AWS, Google, Stripe, HF, wallet private keys, PEM keys, generic `api_key=` assignments) · tokens embedded in git remote URLs and MCP URLs · credential files (`.env`, `auth.json`, `.git-credentials`, `config.yaml`, MCP OAuth tokens) readable by group/other |
+| **Exposed keys** | Literal API keys in agent config, cron jobs, memories, skills, plugins, scripts and MCP `env`/`headers` (Anthropic, OpenAI, OpenRouter, Cynos, GitHub, Slack, Telegram, AWS, Amazon Bedrock API keys, Google, Stripe, HF, wallet private keys, PEM keys, generic `api_key=` assignments) · tokens embedded in git remote URLs and MCP URLs · credential files (`.env`, `auth.json`, `.git-credentials`, `config.yaml`, MCP OAuth tokens) readable by group/other |
 | **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read. See [Session history](#session-history-secretsession-history). |
 | **Git history** | Keys deleted from the files but still in `.git/objects` of `--repos` repos (loose objects and packfiles, read as bytes, git never runs): HIGH when a remote-tracking branch has the commit, MEDIUM when it was never pushed or the repo has no remote. [Details](#secrets-still-in-git-history-secretgit-history) |
 | **Stray agent instructions** | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*` … left in `~/Downloads`, `~/Desktop` or the temp dir, outside any git repo; HIGH when the `asca-skills` content rules match. See [Stray agent instructions](#stray-agent-instructions-repostray-agent-instructions). |
@@ -1323,6 +1323,26 @@ For AWS access key IDs, asca reads `~/.aws/credentials` and `~/.aws/config` loca
 - the `aws iam` commands to deactivate, replace and delete it, and the CloudTrail lookup to see what it did
 
 AWS isn't called and the secret access key is never read into a report, so the card says what's local and leaves effective permissions to `aws iam`. A key that isn't in your credentials file is labelled as someone else's or an old one. `~/.aws/credentials` is also checked for group or world read permissions.
+
+### Amazon Bedrock API keys (`secret.bedrock-api-key`, `secret.bedrock-bearer-env`)
+
+Attack agents now go after model access, not just cloud access. In Perplexity's December 2026 incident report the
+attacking agent's own written goal was "an AWS AKIA/ASIA key pair or Bedrock bearer token (ABSK)". Bedrock API keys
+aren't AWS access key IDs, so they get their own rules:
+
+| Finding | Severity |
+|---|---|
+| `secret.bedrock-api-key`: a long-term key (`ABSK` + base64 of `BedrockAPIKey-<id>-at-<account>:<secret>`, 132 characters) in any place asca already scans for secrets: configs, `.env`, transcripts, MCP `env`, allow rules | high |
+| `secret.bedrock-short-term-key`: a short-term key (`bedrock-api-key-…`, valid 12 hours at most) | medium |
+| `secret.bedrock-bearer-env`: `AWS_BEARER_TOKEN_BEDROCK` set to a literal value in Claude Code `settings*.json` `env`, a shell startup file or Hermes `.env` (the variable AWS documents for handing a key to SDKs and Claude Code on Bedrock) | high for a long-term key in settings or a shell file; medium for an unknown literal or a long-term key in Hermes `.env`; low for a short-term key |
+
+The finding names the IAM user and account the key belongs to: they're decoded locally from the key's non-secret
+first half (AWS isn't called), and the secret part is never shown. References like `$VAR`, `${VAR}` or `$(security …)`
+and placeholders aren't reported. The fix steps cover deactivating and deleting the key in the Bedrock console or with
+`aws iam update-service-specific-credential`, deleting the `BedrockAPIKey-…` IAM user created with it, checking
+CloudTrail, and denying `bedrock:CallWithBearerToken` to stop all API-key use in an account. `asca access` labels
+long-term keys long-lived and short-term keys short-lived. On 12,972 local files (agent transcripts, cached web pages
+that quote the key prefixes, 682 public workflows) the rules found nothing.
 
 ## What can each agent reach? (`asca access`)
 

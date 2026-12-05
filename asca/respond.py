@@ -46,6 +46,17 @@ STEPS: dict[str, str] = {
                     "(servers' authorized_keys, GitHub deploy keys, signing), then delete the old one."),
     "Wallet private key": ("Wallet key: move the funds to a new wallet created on a clean device now; the old key can't "
                            "be revoked."),
+    "Amazon Bedrock API key": ("Amazon Bedrock (long-term key, ABSK…): in the Bedrock console open API keys → Long-term API keys, "
+                "select the key → Actions → Deactivate, then Delete (CLI: `aws iam list-service-specific-credentials "
+                "--user-name <BedrockAPIKey-…> --service-name bedrock.amazonaws.com` for its ID, then `aws iam "
+                "update-service-specific-credential --user-name <user> --service-specific-credential-id <ID> --status "
+                "Inactive` and `delete-service-specific-credential`). Each long-term key comes with its own IAM user "
+                "(`BedrockAPIKey-…`) and its policies: delete that user too if nothing else uses it. Check CloudTrail "
+                "for Bedrock calls you don't recognise. To stop all API-key use in an account, attach a policy that "
+                "denies `bedrock:CallWithBearerToken`. Prefer short-term keys (<= 12 h)."),
+    "Amazon Bedrock short-term API key": ("Amazon Bedrock (short-term key, bedrock-api-key-…): it stops working within 12 hours, or when the "
+                "session that generated it ends. To cut it off now, invalidate that session, or attach a policy that "
+                "denies `bedrock:CallWithBearerToken` to the role or user that created it. Then check CloudTrail."),
     "AWS access key id": ("AWS: deactivate the key first (`aws iam update-access-key --user-name <user> --access-key-id "
                           "<ID> --status Inactive`), create a new one (`aws iam create-access-key --user-name <user>`), "
                           "then delete the old one (`aws iam delete-access-key …`). Check what it did: `aws cloudtrail "

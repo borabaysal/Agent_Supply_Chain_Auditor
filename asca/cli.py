@@ -418,6 +418,8 @@ def run(argv: list[str] | None = None) -> int:
 
     if not args.no_dev_credentials:
         findings += devcreds.audit(Path.home(), stats, env=env_or_none)
+        from . import bedrock      # AWS_BEARER_TOKEN_BEDROCK in settings, shell files, Hermes .env
+        findings += bedrock.audit(Path.home(), home, stats, extra_claude=args.claude_settings)
 
     if not args.no_user_autostart:            # testmetest/Miasma: backdoor + delete-on-revoke monitor
         findings += (autostart.audit(Path.home(), stats, root=fsutil.NO_ROOT, run_keys=[]) if args.home_only
