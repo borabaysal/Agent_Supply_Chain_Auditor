@@ -104,6 +104,10 @@ asca --repos ~/Projects      # then scan your own machine (read-only, no network
   dependencies; the package is asca's standard-library code and nothing else.
 - `asca: command not found`? Run `uv tool update-shell` and open a new terminal.
 - Update: `uv tool upgrade agent-supply-chain-auditor`. Remove: `uv tool uninstall agent-supply-chain-auditor`.
+- `uv tool upgrade` says "Nothing to upgrade" and that the package is pinned? It was installed with an exact version
+  (e.g. `agent-supply-chain-auditor==0.8.0`), and uv never upgrades past that. Reinstall without the pin:
+  `uv tool install --python 3.12 agent-supply-chain-auditor@latest`. Reports and baselines are kept, and later
+  `uv tool upgrade` runs work again.
 - Already use pipx? `pipx install agent-supply-chain-auditor` does the same.
 - Each release is published from GitHub Actions with PyPI trusted publishing (no stored tokens), with PyPI
   attestations and GitHub build provenance for its files. See [docs/releasing.md](docs/releasing.md).
