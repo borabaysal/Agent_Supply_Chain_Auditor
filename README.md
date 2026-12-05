@@ -13,8 +13,13 @@ asca 0.8.0: FAIL (fail-on high)
     ⚠️ Claude Code 2.1.128 (CLI): 6 known vulnerabilities (worst: high)
   [CRITICAL] core.fsmonitor names a program git runs on every index refresh
       ~/Projects/downloaded-repo/.git/config:3
+      fix: If you did not set this yourself, treat the repo as hostile: do not open it in an agent.
+           Remove it without running git in the repo (edit .git/config by hand) or `git config
+           --unset core.fsmonitor` from a safe shell. Upgrade agents to patched versions.
   [HIGH] Hub skill `some-community-skill` is not pinned to a commit
       ~/.hermes/skills/.hub/lock.json#installed.some-community-skill
+      fix: Review the upstream diff before every update; vendor the reviewed copy into a repo you
+           control (or a tap pinned to a commit) and install from there.
   ...
   report: asca-report.md  (asca-report.json)
 ```
@@ -444,6 +449,8 @@ On by default (`--no-agent-versions` to skip). asca reads each agent's installed
 Each version is matched against a bundled table (`asca/agentadv_data.py`) built from the GitHub Advisory Database **and each vendor's own repository advisories**. The second source matters: some advisories are published only in the vendor's repo and never reach the global database or OSV. In November 2026 that was 6 for Claude Code and Claude Desktop (including the symlink file write GHSA-5j29-h97v-84ch) and goose's CVE-2026-72718. With `--online-advisories`, OSV.dev, the GitHub Advisory Database and the vendor's repository advisories are queried live as well, and duplicates are merged by alias.
 
 You get one finding per installed agent, e.g. `Claude Code 2.1.128 is affected by 6 known vulnerabilities (4 high, 1 medium, 1 low)`, listing each advisory, which ones have no CVE ID, which are only in the vendor's repo, and the version to upgrade to. A new advisory for your version changes the finding, so `--telegram change` alerts once. Refresh the bundled table with `python3 scripts/update_agent_advisories.py` (read-only GitHub API).
+
+The fix uses the commands for the way that copy was installed, worked out from its path: `brew upgrade --cask <cask>` for `Caskroom/<cask>/<version>`, `brew upgrade <formula>` for `Cellar/…`, `npm install -g <package>@latest` for an npm folder, `claude update` for Claude Code's native installer. `claude update` and npm don't touch a Homebrew copy, so the old generic advice could leave a vulnerable copy in place. When a **newer copy of the same agent is also installed** (common after switching from Homebrew or npm to the native installer: `claude --version` shows only the copy that comes first on your PATH), the fix says so, names the newer copy, points to `which -a <command>`, and gives the command to remove the old one (for a cask: `brew uninstall --cask <cask>`, without `--zap`, so the app's settings stay). The finding's fingerprint doesn't change, so baselines still match.
 
 Codex's Plugin4Shell fix (0.146.0) has no published advisory, so it's a hand-curated entry (`CURATED` in `asca/agentvers.py`); Claude Code's is GHSA-pq7j-f95f-qfcv / CVE-2026-86063 (2.1.179).
 

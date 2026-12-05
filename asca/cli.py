@@ -569,6 +569,8 @@ def _print_summary(rep: Report, md: Path, js: Path) -> None:
             print(line)
     for f in rep.failing[:15]:
         print(f"  [{f.severity.name}] {f.title}\n      {f.location}")
+        if f.remediation:             # the fix used to be only in the report file; wrapped, never cut
+            print(fsutil.wrap_field("fix", f.remediation))
     if len(rep.failing) > 15:
         print(f"  … {len(rep.failing) - 15} more")
     print(f"  report: {md}  ({js})")

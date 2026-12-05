@@ -151,7 +151,7 @@
       "location": "/home/demo/.npm-global/lib/node_modules/@anthropic-ai/claude-code/package.json",
       "subject": "claude-code@2.1.128:1d663b7f",
       "detail": "GHSA-5j29-h97v-84ch (CVE-2026-103435) high: Arbitrary File Write via Write-Time Symlink Following (TOCTOU) in Claude Code; GHSA-5xjx-9qx6-jcrv (CVE-2026-88968) high: Claude Code: TOCTOU Race in Edit Tool Allows File Writes Outside the Workspace; GHSA-7835-87q9-rgvv (CVE-2026-55607) high: Claude Code: Sandbox Escape via Git Worktree Path Confusion Allows Unsandboxed Code Execut; GHSA-pq7j-f95f-qfcv (CVE-2026-86063) high: Claude Code: Plugin Hash Pin Bypass Allows Bypass of Hash Pinning; GHSA-fg94-h982-f3mm (CVE-2026-54316) medium: Claude Code: Out-of-Band Data Exfiltration via Pre-Approved HuggingFace Domain in WebFetch; GHSA-gfvf-j8jh-jxxw (CVE-2026-103012) low: Managed Settings Not Applied When a Stored API Key Was Preferred Over Enterprise Sign-In. Only in the vendor's repository advisories, not in OSV or the global database: GHSA-5j29-h97v-84ch, GHSA-gfvf-j8jh-jxxw. Version read from /home/demo/.npm-global/lib/node_modules/@anthropic-ai/claude-code/package.json (nothing was run). Table reviewed 2026-11-30.",
-      "remediation": "Upgrade Claude Code to 2.1.260 or later: `claude update` (native installer) or `npm install -g @anthropic-ai/claude-code@latest`.",
+      "remediation": "Upgrade Claude Code to 2.1.260 or later (installed with npm in /home/demo/.npm-global/lib/node_modules): `npm install -g @anthropic-ai/claude-code@latest`.",
       "suppressed": false,
       "suppress_reason": "",
       "fingerprint": "58840fac62d8007c"

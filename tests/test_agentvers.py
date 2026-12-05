@@ -202,3 +202,56 @@ def test_desktop_folder_without_app_dirs_is_not_an_install(tmp_path):
     (tmp_path / "AnthropicClaude" / "packages").mkdir(parents=True)
     env = {"LOCALAPPDATA": str(tmp_path), "PATH": ""}
     assert A.installed(tmp_path, env=env, brew_dirs=[], app_dirs=[]) == []
+
+
+@pytest.mark.parametrize("where,how,upgrade,remove", [
+    ("/opt/homebrew/Caskroom/claude-code/2.1.236", "Homebrew cask", "brew upgrade --cask claude-code",
+     "brew uninstall --cask claude-code"),
+    ("/usr/local/Cellar/block-goose-cli/1.10.0_1", "Homebrew formula", "brew upgrade block-goose-cli",
+     "brew uninstall block-goose-cli"),
+    ("/usr/local/lib/node_modules/@openai/codex/package.json", "npm in /usr/local/lib/node_modules",
+     "npm install -g @openai/codex@latest", "npm uninstall -g @openai/codex"),
+    ("/home/u/.npm-global/lib/node_modules/opencode-ai/package.json", "npm in /home/u/.npm-global/lib/node_modules",
+     "npm install -g opencode-ai@latest", "npm uninstall -g opencode-ai"),
+    ("/home/u/.local/share/claude/versions/2.1.10", "Claude Code native installer", "claude update", ""),
+])
+def test_install_method_from_path(where, how, upgrade, remove):
+    m = A.install_method(str(Path(where)))
+    assert (m["how"].replace("\\", "/"), m["upgrade"], m["remove"]) == (how, upgrade, remove)
+
+
+def test_install_method_unknown():
+    assert A.install_method("/x/package.json") == {} and A.install_method("/Applications/Claude.app") == {}
+
+
+def test_brew_copy_gets_brew_fix_not_claude_update(tmp_path):
+    brew = tmp_path / "homebrew" / "Caskroom"
+    (brew / "claude-code" / "2.1.128").mkdir(parents=True)
+    inst = A.installed(tmp_path, env={}, brew_dirs=[brew], app_dirs=[])
+    (f,) = A.audit({}, installs=inst)
+    assert "(installed with Homebrew cask): `brew upgrade --cask claude-code`" in f.remediation
+    assert "claude update" not in f.remediation and "npm install" not in f.remediation
+
+
+def test_old_second_copy_says_remove_it(tmp_path):
+    brew = tmp_path / "homebrew" / "Caskroom"
+    (brew / "claude-code" / "2.1.128").mkdir(parents=True)
+    vdir = tmp_path / ".local" / "share" / "claude" / "versions"
+    (vdir / "2.99.0").mkdir(parents=True)
+    inst = A.installed(tmp_path, env={}, brew_dirs=[brew], app_dirs=[])
+    assert {i["version"] for i in inst} == {"2.1.128", "2.99.0"}
+    (f,) = A.audit({}, installs=inst)                     # only the old copy is affected
+    assert "2.1.128" in f.title
+    r = f.remediation
+    assert "older, second copy of Claude Code (installed with Homebrew cask)" in r
+    assert "2.99.0 is also installed at" in r and "`which -a claude`" in r
+    assert "remove this copy: `brew uninstall --cask claude-code` (don't add --zap" in r
+    assert "upgrade it to" in r and "`brew upgrade --cask claude-code`" in r
+
+
+def test_second_copy_without_known_method_and_fingerprint_unchanged():
+    old = {"agent": "claude-code", "version": "2.1.128", "where": "/x/package.json"}
+    (alone,) = A.audit({}, installs=[old])
+    (two,) = A.audit({}, installs=[old, {"agent": "claude-code", "version": "2.99.0", "where": "/y"}])
+    assert "older, second copy" in two.remediation and "claude update" in two.remediation
+    assert alone.fingerprint == two.fingerprint             # baselines still match
