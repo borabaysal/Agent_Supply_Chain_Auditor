@@ -37,19 +37,21 @@ from .model import Finding, Severity
 AGENTS: dict[str, dict] = {
     "claude-code": {"label": "Claude Code", "npm": "@anthropic-ai/claude-code", "repos": ("anthropics/claude-code",),
                     "repo_packages": {"@anthropic-ai/claude-code", "claude-code"}, "brew": ("claude-code",),
-                    "upgrade": "`claude update` (native installer) or `npm install -g @anthropic-ai/claude-code@latest`"},
+                    "upgrade": "`claude update` (native installer) or `npm install -g @anthropic-ai/claude-code@latest`",
+                    "bin": "claude"},
     "codex": {"label": "Codex CLI", "npm": "@openai/codex", "repos": ("openai/codex",),
               "repo_packages": {"@openai/codex", "codex", "codex-cli"}, "brew": ("codex",),
-              "upgrade": "`npm install -g @openai/codex@latest` or `brew upgrade codex`"},
+              "upgrade": "`npm install -g @openai/codex@latest` or `brew upgrade codex`", "bin": "codex"},
     "gemini-cli": {"label": "Gemini CLI", "npm": "@google/gemini-cli", "repos": ("google-gemini/gemini-cli",),
                    "repo_packages": {"@google/gemini-cli", "gemini-cli"}, "brew": ("gemini-cli",),
-                   "upgrade": "`npm install -g @google/gemini-cli@latest` or `brew upgrade gemini-cli`"},
+                   "upgrade": "`npm install -g @google/gemini-cli@latest` or `brew upgrade gemini-cli`", "bin": "gemini"},
     "goose": {"label": "goose", "npm": None, "repos": ("block/goose",), "repo_packages": {"goose", "goose-cli"},
-              "brew": ("block-goose-cli",), "upgrade": "`goose update` or `brew upgrade block-goose-cli`"},
+              "brew": ("block-goose-cli",), "upgrade": "`goose update` or `brew upgrade block-goose-cli`", "bin": "goose"},
     "opencode": {"label": "OpenCode", "npm": "opencode-ai", "npm_alt": ("@opencode/cli",),
                  "repos": ("anomalyco/opencode",), "repo_packages": {"opencode-ai", "@opencode/cli", "opencode"},
                  "brew": ("opencode", "opencode-v2"),
-                 "upgrade": "`npm install -g @opencode/cli@latest` (or `opencode-ai@latest` for 1.x) or `brew upgrade opencode`"},
+                 "upgrade": "`npm install -g @opencode/cli@latest` (or `opencode-ai@latest` for 1.x) or `brew upgrade opencode`",
+                 "bin": "opencode"},
     "claude-desktop": {"label": "Claude Desktop", "npm": None, "repos": ("anthropics/claude-code",),
                        "repo_packages": {"Claude Desktop"}, "brew": (),
                        "upgrade": "Claude menu → Check for Updates, or download it again from claude.ai/download"},
@@ -374,7 +376,53 @@ def _merge(rows: list[dict]) -> list[dict]:
     return out
 
 
-def finding(inst: dict, rows: list[dict], reviewed: str) -> Finding:
+def install_method(where: str) -> dict:
+    """How this copy was installed, from its path alone: {"how", "upgrade", "remove"} (commands), or {} if unknown.
+
+    Homebrew keeps ``<prefix>/Caskroom/<cask>/<version>`` and ``<prefix>/Cellar/<formula>/<version>``; npm keeps
+    ``<root>/node_modules/<package>/package.json``; Claude Code's native installer keeps
+    ``~/.local/share/claude/versions/<version>``. The generic upgrade line ("`claude update` or npm ...") doesn't touch
+    a Homebrew copy, so a Homebrew install needs Homebrew's own commands.
+    """
+    p = Path(where)
+    parts = p.parts
+    if len(parts) >= 3 and parts[-3] == "Caskroom":
+        return {"how": "Homebrew cask", "upgrade": f"brew upgrade --cask {parts[-2]}",
+                "remove": f"brew uninstall --cask {parts[-2]}"}
+    if len(parts) >= 3 and parts[-3] == "Cellar":
+        return {"how": "Homebrew formula", "upgrade": f"brew upgrade {parts[-2]}", "remove": f"brew uninstall {parts[-2]}"}
+    if p.name == "package.json" and "node_modules" in parts[:-1]:
+        i = len(parts) - 1 - parts[::-1].index("node_modules")
+        pkg = "/".join(parts[i + 1:-1])
+        if pkg:
+            return {"how": f"npm in {Path(*parts[:i + 1])}", "upgrade": f"npm install -g {pkg}@latest",
+                    "remove": f"npm uninstall -g {pkg}"}
+    if len(parts) >= 2 and parts[-2] == "versions" and "claude" in parts[-3:-2]:
+        return {"how": "Claude Code native installer", "upgrade": "claude update", "remove": ""}
+    return {}
+
+
+def _fix(spec: dict, inst: dict, target: str, newer: dict | None) -> str:
+    m = install_method(inst["where"])
+    to = f" to {target} or later" if target else ""
+    if newer:
+        # Two copies: the old one is usually a leftover from an earlier install method, and `--version` only shows
+        # whichever comes first on PATH. Removing it is the fix when the newer one is the one in use.
+        which = f" `which -a {spec['bin']}` lists the copies on your PATH in the order they run." if spec.get("bin") else ""
+        if m.get("remove"):
+            keep = (f" (don't add --zap, which also deletes the app's settings)" if m["how"] == "Homebrew cask" else "")
+            return (f"This is an older, second copy of {spec['label']} (installed with {m['how']}); {newer['version']} is also installed "
+                    f"at {newer['where']}.{which} If you use the newer one, remove this copy: `{m['remove']}`{keep}. "
+                    f"If you use this one, upgrade it{to}: `{m['upgrade']}`.")
+        return (f"This is an older, second copy of {spec['label']}; {newer['version']} is also installed at "
+                f"{newer['where']}.{which} Upgrade this copy{to} or remove it: "
+                + (f"`{m['upgrade']}`." if m else f"{spec['upgrade']}."))
+    if m:
+        return f"Upgrade {spec['label']}{to} (installed with {m['how']}): `{m['upgrade']}`."
+    return f"Upgrade {spec['label']}{to}: {spec['upgrade']}."
+
+
+def finding(inst: dict, rows: list[dict], reviewed: str, newer: dict | None = None) -> Finding:
     spec = AGENTS[inst["agent"]]
     rows = sorted(_merge(rows), key=lambda r: (-int(_SEV.get(r["severity"], Severity.MEDIUM)), r["id"]))
     worst = max(_SEV.get(r["severity"], Severity.MEDIUM) for r in rows)
@@ -401,8 +449,7 @@ def finding(inst: dict, rows: list[dict], reviewed: str) -> Finding:
                 + (f" Only in the vendor's repository advisories, not in OSV or the global database: "
                    f"{', '.join(repo_only)}." if repo_only else "")
                 + f" Version read from {inst['where']} (nothing was run). Table reviewed {reviewed}."),
-        remediation=(f"Upgrade {spec['label']} to {target} or later: {spec['upgrade']}." if target else
-                     f"Upgrade {spec['label']}: {spec['upgrade']}.")
+        remediation=_fix(spec, inst, target, newer)
                     + (f" No fixed version is listed for {', '.join(unfixed[:4])}; follow those advisories' "
                        f"mitigations." if unfixed else ""))
 
@@ -429,5 +476,8 @@ def audit(stats: dict, *, use_online: bool = False, home: Path | None = None, in
                                    remediation="Check network access to osv.dev / api.github.com; set "
                                                "ASCA_GITHUB_TOKEN if rate-limited."))
         if rows:
-            out.append(finding(inst, rows, reviewed))
+            newer = max((o for o in installs if o["agent"] == inst["agent"] and o is not inst
+                         and parse(o["version"]) and parse(o["version"]) > parse(inst["version"])),
+                        key=lambda o: parse(o["version"]), default=None)
+            out.append(finding(inst, rows, reviewed, newer))
     return out
