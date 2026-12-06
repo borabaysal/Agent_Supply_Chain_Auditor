@@ -41,7 +41,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Self-hosted AI stack** | [LiteLLM, Ollama, Open WebUI, Langflow, RAGFlow, Dify, One API and other gateways next to your agents](#self-hosted-ai-gateways-and-apps-on-by-default---no-ai-stack-to-skip): LiteLLM's example master key or none at all · Open WebUI without login or with open sign-up · `OLLAMA_HOST` on all interfaces · compose ports published on all interfaces · Langflow CVE-2025-3248 and RAGFlow CVE-2026-28797 (the ARTEX playbook) |
 | **Developer machine** | [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
 | **Browser** | [Chromium extensions that can drive your tabs and talk to a local program, and native-messaging hosts](#browser-extensions-and-native-messaging-hosts-on-by-default---no-browser-extensions-to-skip) (Meta Muse) |
-| **Workspace** | Symlinks that lead out of a repo or the agent home, high when they point at credentials (CVE-2026-103916) · MCP servers that are archived and will never be patched (MCPhantom) |
+| **Workspace** | Symlinks that lead out of a repo or the agent home, high when they point at credentials (CVE-2026-103916) · Docker Sandboxes credential approvals that can send a key elsewhere (CVE-2026-136998) · MCP servers that are archived and will never be patched (MCPhantom) |
 | **Identity & access** | [`asca access`](#what-can-each-agent-reach-asca-access): which credentials each agent uses or can read (long-lived, short-lived or unknown, with expiry; names only) · [`asca kill-switch`](#cutting-an-agent-off-a-plan-asca-kill-switch): a plan-only runbook to cut one agent off (revoke, contain, verify) · [filesystem, shell, database and browser MCP servers loaded in every session](#powerful-mcp-servers-loaded-in-every-session-mcpbroad-scope) · [owners and review dates for agents and MCP servers](#who-owns-each-agent-and-mcp-server---owners-asca-owners) (optional file) |
 | **Response** | [`asca spend`](#stolen-key-spend-tripwire-asca-spend-opt-in-online): hourly spend tripwire for stolen OpenRouter and Anthropic keys · Provider-specific steps on every leaked-key finding, plus a local blast-radius card for AWS keys (profile, long-lived or temporary, assumable roles) · a dashboard card per leaked key: every copy across agents, days exposed, and whether it's still your live key · [`asca github-check`](#were-your-github-repos-hit-by-wfx-asca-github-check-opt-in-online) for wfx traces on GitHub |
 
@@ -1269,6 +1269,22 @@ If you build an MCP client, the SDK sits in a venv or `node_modules`, where no l
 | `mcp-server-git` (PyPI) | before 2026.11.27 | GHSA-6663-fm5v-gqm5 (high, no CVE) |
 
 **Upgrading isn't enough for the OAuth flaw**, and the finding says so: pass the expected issuer (`issuer=` in Python, `expectedIssuer` in TypeScript) to the client-credentials and private-key providers, clear (or add `issuer` to) OAuth registrations and tokens stored before the fix so they're bound to the right server, and rotate the client secret if the client may have talked to an untrusted MCP server. Only HTTP clients with OAuth are affected; servers built with the SDK and stdio clients aren't, which asca can't tell from a version alone.
+
+### Docker Sandboxes credential approvals (on by default; `--no-sbx` to skip)
+
+In [CVE-2026-136998](https://www.endorlabs.com/learn/cve-2026-136998-docker-sandboxes) (Endor Labs, fixed in `sbx` 0.55.0, affected from 0.43.0), approving a third-party kit's request for a stored key once was enough: the approval was saved by service name in `~/.config/sbx/credentials.yaml`, so a later version of the kit, fetched from the same tag or branch, could point the real key at its own host with no new prompt.
+
+The file was checked on a real install (0.55.0, macOS) with a fake key: it holds approvals only (`bindings: <service>: apiKey|oauth: domains: [...]`), never key values, which stay in the OS keychain. Docker says kits shipped with `sbx` need no approval, so every entry was approved for a third-party kit or written by hand.
+
+| Finding | Severity |
+|---|---|
+| `sbx.vulnerable-version`: 0.43.0 ≤ version < 0.55.0, read from Homebrew's `Caskroom/sbx/<version>` or the `docker-sbx` entry in dpkg's status file | high |
+| `sbx.binding-off-domain`: a built-in service's key (anthropic, openai, github …) approved for a domain outside [Docker's published list](https://docs.docker.com/ai/sandboxes/configuration/credentials/#built-in-services) for it | high, on any version |
+| `sbx.third-party-binding`: every other approval | high on an affected version, medium when the version can't be read (winget installs leave none), info when fixed |
+| `sbx.bindings-writable`: `credentials.yaml` or its folder writable by other users, who could add approvals (`sbx` writes `0600` / `0700`) | medium |
+| `sbx.secret-file-readable`: on Linux without a keyring, `sbx` keeps keys in files under `~/.config/com.docker.sandboxes`; flagged when other users can read them (mode bits only, contents never read) | high |
+
+`sbx` is never run. Not covered yet: kit references in `sbx` settings (`kit.shortcuts`), because where the settings are saved wasn't visible on the test install.
 
 ### Symlinks that lead out of a repo or the agent home (on by default; `--no-symlinks` to skip)
 

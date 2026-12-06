@@ -112,6 +112,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--github-token-scopes", action="store_true",
                    help="ONLINE: look up the scopes of GitHub tokens found locally (one HTTPS request per token, "
                         "sent only to that token's own GitHub host)")
+    p.add_argument("--no-sbx", action="store_true",
+                   help="skip Docker Sandboxes (sbx) version and credential approvals (CVE-2026-136998)")
     p.add_argument("--no-dev-credentials", action="store_true",
                    help="skip developer credential files (.npmrc, .pypirc, pip.conf, .netrc, Docker, Azure CLI, "
                         "Hugging Face, .git-credentials)")
@@ -415,6 +417,10 @@ def run(argv: list[str] | None = None) -> int:
 
     if not args.no_docker_daemon:
         findings += dockerd.audit(home=Path.home(), stats=stats)
+
+    if not args.no_sbx:                       # Docker Sandboxes credential approvals (CVE-2026-136998)
+        from . import sbx
+        findings += sbx.audit(Path.home(), stats, env=env_or_none)
 
     if not args.no_dev_credentials:
         findings += devcreds.audit(Path.home(), stats, env=env_or_none)
