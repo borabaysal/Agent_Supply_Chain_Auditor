@@ -14,6 +14,9 @@ Design
   ``\\n``-joined ``.env`` dumps inside a JSON line are seen like plain text.
 - Cursor keeps chats in SQLite (``state.vscdb``); those are read with stdlib ``sqlite3`` in
   read-only URI mode (falling back to ``immutable=1``), chat-related keys only.
+- Current Hermes versions keep every conversation in ``state.db`` (table ``messages``: role, content, tool_calls,
+  timestamp), not in ``sessions/*.json``. It's read the same way, newest rows first. It is the whole history, so
+  it gets the remaining total budget rather than the per-file cap.
 - Meta Muse caches its chat transcript as JSON under ``~/Library/Caches`` (``com.meta.endo/HatchEmbedDurableCache``
   and ``ConversationCache/hatch-*.json``).
 """
@@ -78,7 +81,7 @@ class Root:
     agent: str           # label shown in findings, e.g. "Hermes sessions"
     path: Path           # directory (or single file) holding history
     suffixes: tuple[str, ...] = ()   # empty = any text file
-    kind: str = "text"   # text | sqlite
+    kind: str = "text"   # text | sqlite | hermes-db
     prefix: str = ""     # only file names starting with this (folders shared with other apps)
 
 
@@ -126,6 +129,7 @@ def default_roots(home: Path, hermes_home: Path | None, env: dict | None = None)
         for h in homes:
             tag = "" if h == hermes_home else f" (profile {h.name})"
             roots.append(Root(f"Hermes sessions{tag}", h / "sessions", (".json", ".jsonl")))
+            roots.append(Root(f"Hermes session store{tag}", h / "state.db", kind="hermes-db"))
             roots.append(Root(f"Hermes cron output{tag}", h / "cron" / "output"))
     claude = Path(env["CLAUDE_CONFIG_DIR"]).expanduser() if env.get("CLAUDE_CONFIG_DIR") else home / ".claude"
     roots.append(Root("Claude Code transcripts", claude / "projects", (".jsonl",)))
@@ -275,8 +279,13 @@ def _record(found: dict, root: Root, where: str, rule: str, label: str, identity
         s.examples.append(where)
 
 
+_IOC = "\x00ioc"           # key in `found` carrying a sessionioc.IocScan (injection payloads), when enabled
+
+
 def _scan_blob(block: bytes, first_line: int, path: Path, root: Root, found: dict) -> None:
     text = block.decode("utf-8", "replace")
+    if _IOC in found:
+        found[_IOC].scan(text, path, root.agent, first_line)
     for ln_off, ln in candidate_lines(text):
         following = ""
         if "PRIVATE KEY" in ln:
@@ -357,6 +366,8 @@ def _scan_sqlite(path: Path, root: Root, budget: Budget, found: dict) -> None:
                 data = data[: max(0, cap - read)]
                 read += len(data)
                 text = data.decode("utf-8", "replace")
+                if _IOC in found:
+                    found[_IOC].scan(text, Path(f"{path}#{key}"), root.agent)
                 rows = text.split("\n")
                 for i, ln in enumerate(rows, 1):
                     following = "\n".join(rows[i:i + 6]) if "PRIVATE KEY" in ln else ""
@@ -367,6 +378,41 @@ def _scan_sqlite(path: Path, root: Root, budget: Budget, found: dict) -> None:
                     break
             if read >= cap:
                 break
+        budget.used_bytes += read
+    finally:
+        con.close()
+
+
+def _scan_hermes_db(path: Path, root: Root, budget: Budget, found: dict) -> None:
+    """Hermes ``state.db``: ``messages`` rows, newest first. Injection IOCs are matched in tool results only."""
+    con = _sqlite_connect(path)
+    try:
+        cols = {r[1] for r in con.execute("PRAGMA table_info(messages)")}
+        if not {"id", "role", "content"} <= cols:
+            return
+        extra = ", tool_calls" if "tool_calls" in cols else ", NULL"
+        extra += ", timestamp" if "timestamp" in cols else ", NULL"
+        extra += ", session_id" if "session_id" in cols else ", NULL"
+        cap = max(0, budget.total_bytes - budget.used_bytes)
+        read = 0
+        for mid, role, content, calls, ts, sid in con.execute(
+                f"SELECT id, role, content{extra} FROM messages ORDER BY id DESC"):
+            text = "\n".join(x for x in (content, calls) if isinstance(x, str))
+            if not text:
+                continue
+            if read + len(text) > cap:
+                budget.truncated_files += 1
+                break
+            read += len(text)
+            where = f"{path}#messages/{mid}"
+            if _IOC in found and role == "tool":
+                found[_IOC].scan(text, path, root.agent, where=f"{where} (session {sid})", when=ts)
+            if triggered(text):
+                rows = text.split("\n")
+                for i, ln in enumerate(rows, 1):
+                    following = "\n".join(rows[i:i + 6]) if "PRIVATE KEY" in ln else ""
+                    for rule, label, ident, val in scan_line(unescape(ln), following):
+                        _record(found, root, f"{where}:{i}", rule, label, ident, val, str(path))
         budget.used_bytes += read
     finally:
         con.close()
@@ -444,10 +490,14 @@ def audit_permissions(root: Root, limit: int = 200_000) -> list[Finding]:
 # ------------------------------------------------------------------ entry point
 
 def audit(roots: list[Root], stats: dict, budget: Budget | None = None,
-          collect: list | None = None) -> list[Finding]:
-    """collect: if given, one dict per secret found (label, hash, preview, roots, files) for provexpo."""
+          collect: list | None = None, iocs: list[dict] | None = None) -> list[Finding]:
+    """collect: if given, one dict per secret found (label, hash, preview, roots, files) for provexpo.
+    iocs: injection-payload IOC packs (asca.sessionioc) matched in the same pass."""
+    from . import sessionioc
     budget = budget or Budget()
-    found: dict[str, _Secret] = {}
+    found: dict = {}
+    if iocs:
+        found[_IOC] = sessionioc.IocScan(iocs)
     out: list[Finding] = []
     unreadable: dict[str, list[str]] = {}
     files: list[tuple[float, int, int, Path, Root]] = []
@@ -494,6 +544,8 @@ def audit(roots: list[Root], stats: dict, budget: Budget | None = None,
             try:
                 if root.kind == "sqlite":
                     _scan_sqlite(fp, root, budget, found)
+                elif root.kind == "hermes-db":
+                    _scan_hermes_db(fp, root, budget, found)
                 elif fut is not None:
                     data = fut.result()
                     cap = min(budget.file_bytes, max(0, budget.total_bytes - budget.used_bytes))
@@ -523,6 +575,10 @@ def audit(roots: list[Root], stats: dict, budget: Budget | None = None,
                    + (" …" if len(bad) > EXAMPLES else ""),
             remediation="Run the audit as the user that owns the agent's history, or fix the file permissions."))
 
+    ioc = found.pop(_IOC, None)
+    if ioc is not None:
+        out += ioc.findings()
+        stats["session_injection_iocs"] = len(ioc.hits)
     for h, s in sorted(found.items(), key=lambda kv: (kv[1].root.agent, kv[1].label, kv[0])):
         sev = secrets.RULE_SEVERITY.get(s.rule, Severity.HIGH)
         out.append(Finding(
