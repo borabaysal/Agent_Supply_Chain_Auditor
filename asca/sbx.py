@@ -110,6 +110,8 @@ def installed(brew_dirs: list[Path] | None = None, dpkg_status: Path | None = No
 
 
 def _loose(p: Path, bits: int) -> bool:
+    if os.name == "nt":            # Windows reports 0o666/0o777 for everything; mode bits mean nothing there
+        return False
     try:
         return bool(p.stat().st_mode & bits)
     except OSError:
