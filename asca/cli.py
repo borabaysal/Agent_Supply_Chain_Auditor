@@ -142,6 +142,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "are still in git history")
     p.add_argument("--git-history-budget-mb", type=int, default=512, metavar="MB",
                    help="max MiB of old file versions read across all repos (default: %(default)s)")
+    p.add_argument("--session-iocs", action="append", default=[], type=Path, metavar="FILE",
+                   help="extra IOC pack (JSON, same shape as --persona-iocs) of injection payloads to look for in "
+                        "agent session history; the built-in client-attestation pack always runs")
     p.add_argument("--no-session-history", action="store_true",
                    help="don't scan agent session/transcript history (Hermes sessions + cron output, Claude Code, "
                         "Codex, Cursor, Meta Muse) for saved secrets")
@@ -349,9 +352,15 @@ def run(argv: list[str] | None = None) -> int:
         roots = sessions.default_roots(Path.home(), home, env_or_none)
         targets["session_history"] = [str(r.path) for r in roots if r.path.exists()]
         session_secrets: list = []
+        from . import personaioc, sessionioc
+        try:
+            ioc_packs = [sessionioc.ATTESTATION_PACK] + [personaioc.load_pack(p) for p in args.session_iocs]
+        except (OSError, ValueError) as exc:
+            print(f"asca: cannot read session IOC pack: {exc}", file=sys.stderr)
+            return 2
         findings += sessions.audit(roots, stats, sessions.Budget(
             total_bytes=args.session_budget_mb * sessions.MiB, file_bytes=args.session_file_cap_mb * sessions.MiB,
-            max_files=args.session_max_files), collect=session_secrets)
+            max_files=args.session_max_files), collect=session_secrets, iocs=ioc_packs)
 
     if not args.no_stray_instructions or args.instructions_dir:
         dirs = [] if args.no_stray_instructions else stray.default_dirs(Path.home())

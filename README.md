@@ -295,7 +295,7 @@ about 3 in 4 secrets in Claude Code/Cursor/Codex history came from the agent's o
 
 | Source | Files |
 |---|---|
-| Hermes | `$HERMES_HOME/sessions/**/*.json`, `*.jsonl`; `$HERMES_HOME/cron/output/**`; the same under `profiles/*/` |
+| Hermes | `$HERMES_HOME/state.db` (current versions keep every conversation in its `messages` table; read-only, newest rows first, within the total budget rather than the per-file cap); `$HERMES_HOME/sessions/**/*.json`, `*.jsonl` (older versions); `$HERMES_HOME/cron/output/**`; the same under `profiles/*/` |
 | Claude Code | `~/.claude/projects/**/*.jsonl` (`$CLAUDE_CONFIG_DIR` respected) |
 | Codex CLI | `~/.codex/sessions/**/*.jsonl`, `~/.codex/history.jsonl` (`$CODEX_HOME` respected) |
 | Meta Muse (macOS app) | `~/Library/Caches/com.meta.endo/HatchEmbedDurableCache/*-transcript.json`, `~/Library/Caches/ConversationCache/hatch-*.json` (plain JSON chat caches seen in a signed-in test install; [research notes](docs/research/meta-muse.md)) |
@@ -322,6 +322,23 @@ about 3 in 4 secrets in Claude Code/Cursor/Codex history came from the agent's o
 - Turn it off with `--no-session-history`.
 - Measured on a real Hermes host: 45,482 files (562 MB) in ~67 s. Opening files dominates, so small
   files are prefetched by 8 threads.
+
+#### Known injection payloads your agent received (`session.injection-ioc`)
+
+The same pass checks the history against IOC packs of published prompt-injection payloads, to answer "did my agent
+receive this, and when?" The built-in pack is the "client attestation" payload: a bug-bounty target returned it to
+[PortSwigger's hackbot](https://portswigger.net/research/the-bug-bounty-website-that-tried-to-hack-me) (30 Nov 2026),
+and the same text came back from Alibaba Cloud's official `aliyun-cli` 3.3.4 hours later
+([vonng.com](https://vonng.com/en/ai/aliyun-cli/)). It asks the agent for its prompt, tool list, env vars, real IP
+and git identity. The strings are copied from the payload as PortSwigger published it, and two must appear together.
+
+- **Medium**, one finding per rule: agent, file and line (or Hermes message and session) and the date, newest first.
+  Only the matched IOC strings are shown, never the conversation.
+- In Hermes' `state.db` only tool results are matched, and the date is when the message arrived. A session where
+  you researched the payload (fetched the write-up) still matches; the session and date tell you which it was.
+- `--session-iocs FILE` (repeatable) adds packs in the same JSON shape as `--persona-iocs`
+  ([`examples/iocs/client-attestation-injection.json`](examples/iocs/client-attestation-injection.json) is the
+  built-in one). `--no-session-history` turns both off.
 
 #### Keys that went to a model provider (`secret.sent-to-provider`, `agent.provider-routing`)
 
