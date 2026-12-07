@@ -701,6 +701,27 @@ asca-skills restore <name> --quarantine ~/.local/state/asca/quarantine        # 
 Exit codes for `asca-skills scan`: 0 PASS, 1 FAIL (warnings at or above `--fail-on`), 2 error,
 **3 BLOCKED** (a gated finding; takes precedence).
 
+### Unpatched AI coding extensions (on by default; `--no-ide-extensions` to skip)
+
+No advisory feed covers the VS Code Marketplace, so asca keeps a small curated table of AI coding extensions with
+known, unpatched flaws and matches it against the extensions installed in VS Code, Insiders, Cursor, Windsurf and
+VSCodium (and their `-server` remotes). Only `package.json` is read; `extensions.json` decides which folder is the
+current one, so a copy left behind after an update isn't reported.
+
+**Bito (`Bito.Bito`, 952K installs).** [Akamai](https://www.akamai.com/blog/security-research/2026/dec/akamai-bito-flaw-950k-installs-command-execution)
+(3 Dec 2026): the extension serves unauthenticated endpoints on a local port with a wildcard CORS header, so a
+webpage, browser extension or local script can find it in seconds, read files and Bito's session token, overwrite
+shell start-up files or git hooks, and run commands. Bito hasn't responded, and there's no CVE and no announced fix.
+
+| Finding | Severity |
+|---|---|
+| `ide.extension-vulnerable`: Bito 1.6.8, 1.6.9 or 1.7.0 (Akamai confirmed 1.6.8 and 1.7.0) | high |
+| `ide.extension-vulnerable`: Bito 1.7.1, released the day after the report with no security note. Its code (checked in the published package) newly restricts the token files' permissions, but both endpoints, the wildcard CORS header and the unguarded git command are still there | medium ("not confirmed fixed") |
+| `ide.extension-token-readable`: Bito's token files (`~/.bito/profile/*.json`, `~/.bitowingman/env`, `config.json`, `config_bk.json`, `ide_cra/config/*.json`; paths from the extension's code) readable by other users (mode bits only) | medium |
+
+The advice follows Akamai: disable or uninstall it, ask Bito support to revoke your tokens (signing out doesn't), rotate
+credentials from workspaces you opened, and check shell start-up files and git hooks.
+
 ## IDE & agent inventory (`asca inventory`)
 
 Coding agents increasingly arrive as IDE extensions, and extensions auto-update. On 29 Oct 2026
@@ -1790,7 +1811,7 @@ It's only a path: no report content or secret is added.
 - The Docker check reads the host's daemon configuration. Run inside a container, it can't see the host's.
 - The CI-agent check reads workflow files only. It doesn't see repository or organisation settings (the default token permissions, "require approval for fork PRs", branch rules), reusable workflows in other repos, or composite actions that wrap an agent under another name. A job without a `permissions:` block is reported as "doesn't restrict" because the repository default may be read-write.
 - `global core.fsmonitor=false` is suggested as defence in depth only. A repo-local value still overrides it.
-- Version advisories cover Hermes Agent, Claude Code, Codex, Gemini CLI, goose, OpenCode and Claude Desktop. IDE extensions (Cursor, Copilot, Cline …) aren't matched: no advisory feed covers the VS Code Marketplace, so the inventory only tracks their versions. A goose or OpenCode installed with the curl script has no version on disk and isn't checked.
+- Version advisories cover Hermes Agent, Claude Code, Codex, Gemini CLI, goose, OpenCode and Claude Desktop. IDE extensions are matched only against a small hand-curated table of AI coding extensions ([`ide.extension-vulnerable`](#unpatched-ai-coding-extensions-on-by-default---no-ide-extensions-to-skip), Bito today): no advisory feed covers the VS Code Marketplace. A goose or OpenCode installed with the curl script has no version on disk and isn't checked.
 
 ## Contributing
 

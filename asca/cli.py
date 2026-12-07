@@ -114,6 +114,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "sent only to that token's own GitHub host)")
     p.add_argument("--no-sbx", action="store_true",
                    help="skip Docker Sandboxes (sbx) version and credential approvals (CVE-2026-136998)")
+    p.add_argument("--no-ide-extensions", action="store_true",
+                   help="skip known-vulnerable AI coding extensions in VS Code/Cursor/Windsurf (e.g. Bito)")
     p.add_argument("--no-dev-credentials", action="store_true",
                    help="skip developer credential files (.npmrc, .pypirc, pip.conf, .netrc, Docker, Azure CLI, "
                         "Hugging Face, .git-credentials)")
@@ -426,6 +428,10 @@ def run(argv: list[str] | None = None) -> int:
 
     if not args.no_docker_daemon:
         findings += dockerd.audit(home=Path.home(), stats=stats)
+
+    if not args.no_ide_extensions:            # AI coding extensions with unpatched flaws (Bito, Akamai Dec 2026)
+        from . import ideext
+        findings += ideext.audit(Path.home(), stats)
 
     if not args.no_sbx:                       # Docker Sandboxes credential approvals (CVE-2026-136998)
         from . import sbx
