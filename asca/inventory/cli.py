@@ -81,12 +81,12 @@ def _write_private(path: Path, text: str) -> None:
 
 
 def _load_baseline(path: Path | None) -> tuple[dict, set[str]]:
+    """(entries by fingerprint, approved publishers); entries may expire (asca.baseline)."""
     if not path:
         return {}, set()
-    data = json.loads(path.read_text(encoding="utf-8"))
-    sup = {i["fingerprint"]: i.get("reason", "accepted") for i in data.get("suppress", [])
-           if isinstance(i, dict) and i.get("fingerprint")}
-    return sup, {str(a) for a in data.get("approved_publishers", [])}
+    from .. import baseline
+    data, entries = baseline.load(path)
+    return entries, {str(a) for a in data.get("approved_publishers", [])}
 
 
 def owners_md(rows: list[dict]) -> list[str]:
@@ -218,9 +218,9 @@ def run(argv: list[str] | None = None) -> int:
         findings.append(Finding(rule="scanner.parse-error", category="scanner", severity=Severity.HIGH,
                                 title=f"Couldn't read {Path(loc).name}", location=loc, subject=loc, detail=msg,
                                 remediation="Fix or move the file; until then items it lists aren't tracked."))
-    for f in findings:
-        if f.fingerprint in suppress:
-            f.suppressed, f.suppress_reason = True, suppress[f.fingerprint]
+    if suppress:
+        from .. import baseline
+        findings += baseline.apply(findings, suppress, path=args.baseline)
     active = [f for f in findings if not f.suppressed]
     failed = any(f.severity >= fail_on for f in active)
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -254,6 +254,7 @@ def run(argv: list[str] | None = None) -> int:
 
     prev_alerted = set(prev_state.get("alerted", []))
     alertable = {f.fingerprint for f in active if f.severity >= alert_on}
+    alertable |= {f.fingerprint for f in active if f.baseline == "expired" or f.rule == "baseline.expired"}
     mode = args.telegram
     send = (mode == "always" or (mode == "fail" and failed)
             or (mode == "change" and bool(alertable - prev_alerted)))

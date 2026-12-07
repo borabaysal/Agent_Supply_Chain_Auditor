@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import access, doctor, fsutil, yamlmini
+from . import access, dates, doctor, fsutil, yamlmini
 from .model import Finding, Severity
 
 DEFAULT_DAYS = 90
@@ -118,10 +118,10 @@ def review_due(doc: dict, e: dict) -> tuple[date | None, str]:
     if not r:
         return None, "never reviewed (no reviewed_at)"
     try:
-        d = date.fromisoformat(str(r)[:10])
+        d = dates.parse_day(r)                    # shared with baseline expiry: UTC days
     except ValueError:
         return None, f"reviewed_at {str(r)[:20]!r} isn't a YYYY-MM-DD date"
-    return d + timedelta(days=days), ""
+    return dates.due(d, days), ""
 
 
 def info(doc: dict | None, t: Thing) -> dict:
