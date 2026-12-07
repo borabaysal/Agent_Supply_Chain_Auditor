@@ -21,6 +21,7 @@ asca 0.9.0: FAIL (fail-on high)
       fix: Review the upstream diff before every update; vendor the reviewed copy into a repo you
            control (or a tap pinned to a commit) and install from there.
   ...
+  scan took 2m 41s
   report: asca-report.md  (asca-report.json)
 ```
 
@@ -207,6 +208,26 @@ asca 0.9.0: FAIL (fail-on high)
 ```
 
 It covers Hermes Agent, Claude Code, Codex CLI, Gemini CLI, goose, OpenCode and Claude Desktop (every copy, e.g. two npm prefixes give two rows) and, on macOS, the ChatGPT, Codex and Meta Muse apps. The same table is the "Agents on this host" section of the Markdown report and the `agents` list in the JSON (`name`, `version`, `kind`, `where`, `known_vulnerabilities`, `worst`). The vulnerability count comes from the same run's version checks, so it's 0 when `--no-agent-versions` is set. A host with none says so. Telegram alerts carry it as one line (`🤖 Agents: Hermes Agent 0.23.4 ✅ · Claude Code 2.1.128 ⚠️ 6`). `asca demo` plants an outdated Claude Code in its fake home so the section has something to show; with `--home-only` (which the demo uses) only installs inside the home folder are listed.
+
+**Long scans.** In a terminal, asca shows one updating line on stderr while it works, so a long run doesn't look hung:
+
+```text
+asca: scanning session history… 24,644 of 46,068 files (2m 55s)
+```
+
+It's redrawn at most twice a second, cleared before the summary, and the summary ends with `scan took …`. It only
+appears when stderr is a terminal, and never with `--format json`/`sarif`/`none`, `--telegram`, `$CI` set, or
+`-q`/`--quiet`, so reports, pipes, cron mail and logs stay clean.
+
+When a `--repos` folder is your whole home folder (`~`, `$HOME`, `%USERPROFILE%`), a drive root (`C:\`) or `/`, asca
+prints one tip before it starts (interactive runs only, never a refusal):
+
+```text
+tip: --repos is your whole home folder; this can take minutes. Point it at your projects folder (e.g. --repos ~/Projects) for a faster scan. Agent settings and session history are scanned either way.
+```
+
+`asca doctor --repos <folder>` gives the same tip and says how long finding the repos took, so you can judge the run
+before starting it.
 
 Exit codes: `0` PASS · `1` FAIL · `2` usage/config/alert-delivery error.
 

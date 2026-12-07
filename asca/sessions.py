@@ -493,7 +493,7 @@ def audit(roots: list[Root], stats: dict, budget: Budget | None = None,
           collect: list | None = None, iocs: list[dict] | None = None) -> list[Finding]:
     """collect: if given, one dict per secret found (label, hash, preview, roots, files) for provexpo.
     iocs: injection-payload IOC packs (asca.sessionioc) matched in the same pass."""
-    from . import sessionioc
+    from . import progress, sessionioc
     budget = budget or Budget()
     found: dict = {}
     if iocs:
@@ -541,6 +541,7 @@ def audit(roots: list[Root], stats: dict, budget: Budget | None = None,
                     fut.cancel()
                 continue
             budget.used_files += 1
+            progress.update(f"{budget.used_files:,} of {len(plan):,} files")
             try:
                 if root.kind == "sqlite":
                     _scan_sqlite(fp, root, budget, found)
