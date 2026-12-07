@@ -9,7 +9,8 @@ output. Two differences are expected and normalised before comparing, nothing el
   - "python3 -m asca" in a hint is printed as "asca" when asca was started as the installed command (the comment
     column after it is re-aligned, so runs of spaces before "#" are collapsed);
   - the Python version in `asca doctor` (the installed tool may run on a different patch release);
-  - the demo's random temp folder name (`asca-demo-xxxxxxxx`), which Windows shows in the demo's text output.
+  - the demo's random temp folder name (`asca-demo-xxxxxxxx`), which Windows shows in the demo's text output;
+  - how long the scan took (`scan took 8s` at the end of the text summary), which depends on the machine's load.
 Standard library only. Exits 1 and prints a diff on any other difference.
 """
 from __future__ import annotations
@@ -49,6 +50,7 @@ def normalise(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("python3 -m asca", "asca")
     text = re.sub(r"(?m) {2,}#", " #", text)
     text = re.sub(r"asca-demo-[a-z0-9_]{8}", "asca-demo-X", text)   # random demo temp folder (shown on Windows)
+    text = re.sub(r"(?m)^(  scan took )\d+[hms](?: \d+[ms])?$", r"\1X", text)   # duration (asca.progress.elapsed)
     return _PYVER.sub(r"\1X", text)
 
 

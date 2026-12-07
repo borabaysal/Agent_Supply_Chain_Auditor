@@ -164,3 +164,14 @@ def test_doctor_shows_search_time_and_tip(tmp_path):
     assert "finding them took" in text and "whole home folder" in text
     d2 = doctor.collect(home, env={}, repos=[home / "Projects"])
     assert d2["repos"]["broad"] == []
+
+
+def test_parity_check_ignores_only_the_duration():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "parity_check", Path(__file__).resolve().parent.parent / "scripts" / "parity_check.py")
+    pc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pc)
+    for a, b in (("0s", "8s"), ("59s", "1m 05s"), ("1m 05s", "1h 02m")):
+        assert pc.normalise(f"x\n  scan took {a}\n  report: r") == pc.normalise(f"x\n  scan took {b}\n  report: r")
+    assert pc.normalise("  scan took 8s and more") != pc.normalise("  scan took 9s and more")
