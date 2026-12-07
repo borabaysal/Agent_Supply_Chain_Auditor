@@ -1884,6 +1884,11 @@ uv venv .venv && uv pip install --python .venv/bin/python pytest==8.4.2
 .venv/bin/python -m pytest -q
 ```
 
+CI runs on Linux, macOS and Windows. GitHub's macOS arm64 runners are sometimes short of capacity and cancel a
+queued job before it starts ("not acquired by Runner … after multiple attempts"). `retry-runner-shortage.yml`
+re-runs a run automatically when that's the *only* problem (at most twice; any real failure is left for you), using
+`scripts/ci_retry_runner_shortage.py`.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
