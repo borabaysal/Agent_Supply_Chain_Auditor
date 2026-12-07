@@ -171,6 +171,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="owners/review file for agents and MCP servers (see `asca owners --init`); no file, no findings")
     p.add_argument("--write-baseline", type=Path, metavar="FILE",
                    help="write all current findings to FILE as a baseline, then exit 0")
+    p.add_argument("--expire-days", type=int, metavar="N",
+                   help="with --write-baseline: each accepted risk holds for N days (sets `until`), then is "
+                        "reported again")
     p.add_argument("-o", "--output", type=Path, default=Path("asca-report"),
                    help="output path prefix; writes PREFIX.md and PREFIX.json (default: ./asca-report)")
     p.add_argument("--format", choices=("text", "json", "sarif", "none"), default="text",
@@ -186,15 +189,11 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def apply_baseline(findings: list[Finding], path: Path) -> None:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    accepted = {}
-    for item in data.get("suppress", []):
-        if isinstance(item, dict) and item.get("fingerprint"):
-            accepted[item["fingerprint"]] = item.get("reason", "accepted")
-    for f in findings:
-        if f.fingerprint in accepted:
-            f.suppressed, f.suppress_reason = True, accepted[f.fingerprint]
+def apply_baseline(findings: list[Finding], path: Path, stats: dict | None = None, today=None) -> list[Finding]:
+    """Suppress accepted findings; expired entries report their finding again (asca.baseline)."""
+    from . import baseline
+    _doc, entries = baseline.load(path)
+    return baseline.apply(findings, entries, path=path, stats=stats, today=today)
 
 
 def run(argv: list[str] | None = None) -> int:
@@ -501,15 +500,18 @@ def run(argv: list[str] | None = None) -> int:
     respond.enrich(findings, Path.home())     # provider-specific steps + AWS blast-radius card (text only)
     stats["remediation_guarded"] = autostart.guard_remediation(findings)   # never "rotate first" over a wiper
 
+    if args.expire_days is not None and (args.expire_days < 1 or not args.write_baseline):
+        print("asca: --expire-days needs --write-baseline and a number of days >= 1", file=sys.stderr)
+        return 2
     if args.write_baseline:
-        args.write_baseline.write_text(json.dumps({"suppress": [
-            {"fingerprint": f.fingerprint, "rule": f.rule, "title": f.title, "reason": "accepted at baseline"}
-            for f in sorted(findings, key=lambda x: x.fingerprint)]}, indent=2) + "\n", encoding="utf-8")
-        print(f"asca: wrote {len(findings)} fingerprints to {args.write_baseline}")
+        from . import baseline
+        n = baseline.write(args.write_baseline, findings, expire_days=args.expire_days)
+        until = f", accepted for {args.expire_days} days" if args.expire_days else ""
+        print(f"asca: wrote {n} fingerprints to {args.write_baseline}{until}")
         return 0
     if args.baseline:
         try:
-            apply_baseline(findings, args.baseline)
+            findings += apply_baseline(findings, args.baseline, stats)
         except (OSError, ValueError) as exc:
             print(f"asca: cannot read baseline: {exc}", file=sys.stderr)
             return 2
@@ -561,7 +563,8 @@ def _previous_state(json_path: Path) -> tuple[str, frozenset] | None:
     sev = Severity.parse(d.get("fail_on", "high"))
     failing = frozenset(f["fingerprint"] for f in d.get("findings", [])
                         if not f.get("suppressed") and Severity.parse(f["severity"]) >= sev)
-    return d.get("result", ""), failing
+    expired = frozenset(f["fingerprint"] for f in d.get("findings", []) if f.get("baseline") == "expired")
+    return d.get("result", ""), failing, expired
 
 
 def _maybe_alert(args, rep: Report, md_path: Path, prev) -> int:
@@ -569,7 +572,8 @@ def _maybe_alert(args, rep: Report, md_path: Path, prev) -> int:
     if mode == "never" or (mode == "fail" and rep.passed):
         return 0
     if mode == "change":
-        now = ("PASS" if rep.passed else "FAIL", frozenset(f.fingerprint for f in rep.failing))
+        now = ("PASS" if rep.passed else "FAIL", frozenset(f.fingerprint for f in rep.failing),
+               frozenset(f.fingerprint for f in rep.findings if f.baseline == "expired"))   # an expiry is a change
         if prev == now:
             print("asca: telegram: result unchanged since last run; no alert")
             return 0
@@ -588,6 +592,9 @@ def _print_summary(rep: Report, md: Path, js: Path) -> None:
     c = rep.counts()
     print(f"asca {rep.version}: {'PASS' if rep.passed else 'FAIL'} (fail-on {rep.fail_on.name.lower()})")
     print("  " + "  ".join(f"{k}={v}" for k, v in c.items()))
+    from . import baseline
+    if baseline.no_date_note(rep.stats):
+        print("  " + baseline.no_date_note(rep.stats))
     if rep.targets.get("host_audit"):
         from . import discovery
         for line in discovery.text_lines(rep.discovery):

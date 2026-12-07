@@ -478,3 +478,32 @@ def test_deny_rule_and_env_guard_removal(env, tmp_path):
     assert ("inventory.guard-removed", "medium") in got
     titles = [f["title"] for f in rep["findings"] if f["rule"] == "inventory.deny-removed"]
     assert any("Read(./.env)" in t for t in titles)
+
+
+def test_baseline_expiry_in_inventory(env, tmp_path):
+    """feat-baseline-expiry: an expired inventory baseline entry reports its finding again, and alerts."""
+    import shutil
+    env.run()
+    _ext(env.home, ".cursor/extensions", "rando", "helper", "0.0.1")
+    rc, rep = env.run(telegram="never")
+    hit = next(f for f in rep["findings"] if f["rule"] == "inventory.new")
+    fp = hit["fingerprint"]
+    base = tmp_path / "inv-baseline.json"
+
+    def again(until):                       # the change findings exist on the run where the change happens
+        shutil.rmtree(env.home / ".cursor" / "extensions")
+        env.run(telegram="never")
+        _ext(env.home, ".cursor/extensions", "rando", "helper", "0.0.1")
+        base.write_text(json.dumps({"suppress": [{"fingerprint": fp, "reason": "trial", "until": until}]}))
+        return env.run("--baseline", str(base))
+
+    rc, rep = again("2999-01-01")
+    f = next(x for x in rep["findings"] if x["fingerprint"] == fp)
+    assert f["suppressed"] and f["baseline"] == "suppressed"
+    n = len(env.sent)
+    rc, rep = again("2000-01-01")
+    f = next(x for x in rep["findings"] if x["fingerprint"] == fp)
+    assert f["baseline"] == "expired" and not f["suppressed"]
+    assert f["detail"].startswith("Accepted risk expired on 2000-01-01 (reason: trial).")
+    assert any(x["rule"] == "baseline.expired" for x in rep["findings"])
+    assert len(env.sent) == n + 1

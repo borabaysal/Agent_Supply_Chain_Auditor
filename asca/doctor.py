@@ -221,6 +221,12 @@ def collect(home: Path, *, env: dict | None = None, repos: list[Path] = (), base
         b = baseline.expanduser()
         base = "given, readable" if b.is_file() and os.access(b, os.R_OK) else \
             ("given, not readable" if b.exists() else "given, not found")
+        if base == "given, readable":             # counts only: no fingerprints, titles or reasons
+            from . import baseline as _bl
+            try:
+                base += f", {_bl.summary(b)}"
+            except (OSError, ValueError) as exc:
+                base = f"given, can't be used ({type(exc).__name__}: {str(exc).split(': ', 1)[-1][:120]})"
     else:
         default = home / ".config" / "asca" / "baseline.json"
         base = "none (found ~/.config/asca/baseline.json: pass it with --baseline)" if default.is_file() else "none"

@@ -120,6 +120,10 @@ def to_sarif(findings: list[Finding], *, root: Path | None = None, command: str 
         if f.suppressed:
             r["suppressions"] = [{"kind": "external", "status": "accepted",
                                   "justification": f.suppress_reason or "accepted in the asca baseline"}]
+        if f.baseline:                                   # suppressed / expired, and the entry's last day
+            r["properties"]["asca-baseline"] = f.baseline
+            if f.baseline_due:
+                r["properties"]["asca-baseline-until"] = f.baseline_due
         results.append(r)
     ids = list(rules)
     for r in results:

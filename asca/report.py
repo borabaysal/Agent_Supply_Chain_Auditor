@@ -103,6 +103,9 @@ def to_markdown(r: Report) -> str:
         for f in sup:
             lines.append(f"| `{f.fingerprint}` | {_md_cell(f.title)} | {_md_cell(f.suppress_reason)} |")
         lines.append("")
+    from . import baseline
+    if baseline.no_date_note(r.stats):
+        lines += [f"_{baseline.no_date_note(r.stats)}_", ""]
     if not active:
         lines += ["No findings. 🎉", ""]
     lines += ["---", "_Secrets are never written to this report: only a 4-char prefix, length and a short hash._", ""]

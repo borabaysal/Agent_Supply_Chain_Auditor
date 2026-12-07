@@ -85,7 +85,7 @@ def test_baseline_states(box):
     b.parent.mkdir(parents=True)
     b.write_text("{}")
     assert doctor.collect(box["home"], env={})["baseline"].startswith("none (found ~/.config/asca/baseline.json")
-    assert doctor.collect(box["home"], env={}, baseline=b)["baseline"] == "given, readable"
+    assert doctor.collect(box["home"], env={}, baseline=b)["baseline"] == "given, readable, 0 accepted risk(s)"
     assert doctor.collect(box["home"], env={}, baseline=box["tmp"] / "nope.json")["baseline"] == "given, not found"
 
 

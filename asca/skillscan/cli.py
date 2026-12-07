@@ -177,15 +177,14 @@ def run(argv: list[str] | None = None) -> int:
         uniq.setdefault(f.fingerprint, f)
     findings = list(uniq.values())
 
-    if args.write_baseline:
-        args.write_baseline.write_text(json.dumps({"suppress": [
-            {"fingerprint": f.fingerprint, "rule": f.rule, "title": f.title, "reason": "accepted at baseline"}
-            for f in sorted(findings, key=lambda x: x.fingerprint)]}, indent=2) + "\n", encoding="utf-8")
-        print(f"asca-skills: wrote {len(findings)} fingerprints to {args.write_baseline}")
+    if args.write_baseline:                   # same format as asca: accepted_at, kept reasons (asca.baseline)
+        from .. import baseline
+        n = baseline.write(args.write_baseline, findings)
+        print(f"asca-skills: wrote {n} fingerprints to {args.write_baseline}")
         return 0
     if args.baseline:
         try:
-            apply_baseline(findings, args.baseline)
+            findings += apply_baseline(findings, args.baseline, stats)
         except (OSError, ValueError) as exc:
             print(f"asca-skills: cannot read baseline: {exc}", file=sys.stderr)
             return 2
@@ -271,7 +270,8 @@ def _alert(args, rep, md_path, prev, blocked: int = 0, moved: list[str] | None =
     if mode == "never" or (mode == "fail" and rep.passed):
         return 0
     if mode == "change":
-        now = ("PASS" if rep.passed else "FAIL", frozenset(f.fingerprint for f in rep.failing))
+        now = ("PASS" if rep.passed else "FAIL", frozenset(f.fingerprint for f in rep.failing),
+               frozenset(f.fingerprint for f in rep.findings if f.baseline == "expired"))   # an expiry is a change
         if prev == now:
             return 0
     token, chat = report.resolve_telegram(args.telegram_chat, args.env_file)

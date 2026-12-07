@@ -41,6 +41,8 @@ class Finding:
     remediation: str = ""
     suppressed: bool = False
     suppress_reason: str = ""
+    baseline: str = ""         # "suppressed" / "expired" when a baseline entry matched (asca.baseline)
+    baseline_due: str = ""     # that entry's last day, if it has one
 
     @property
     def fingerprint(self) -> str:
@@ -51,6 +53,9 @@ class Finding:
         d = asdict(self)
         d["severity"] = self.severity.name.lower()
         d["fingerprint"] = self.fingerprint
+        for k in ("baseline", "baseline_due"):      # only when a baseline matched: reports without one are unchanged
+            if not d[k]:
+                del d[k]
         return d
 
 

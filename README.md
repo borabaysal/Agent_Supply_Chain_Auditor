@@ -213,12 +213,40 @@ Exit codes: `0` PASS · `1` FAIL · `2` usage/config/alert-delivery error.
 ### Accepting a risk (baseline)
 
 ```bash
-asca --write-baseline asca-baseline.json   # snapshot current fingerprints
+asca --write-baseline asca-baseline.json                   # snapshot current fingerprints
+asca --write-baseline asca-baseline.json --expire-days 90  # …each accepted for 90 days
 # edit the "reason" fields, then:
 asca --baseline asca-baseline.json         # suppressed findings are listed but don't fail
 ```
 
 Fingerprints are `sha256(rule, location, subject)`, so a *new* problem in the same file still fails.
+
+**Accepted risks can expire.** An entry without an end date suppresses its finding forever, the standing exception
+nobody reviews again. Give entries an end date:
+
+```json
+{"suppress": [
+  {"fingerprint": "3f1c…", "rule": "secret.session-history", "title": "…",
+   "reason": "daily short-lived key", "accepted_by": "sude", "accepted_at": "2026-12-07", "until": "2027-03-07"},
+  {"fingerprint": "9ab0…", "reason": "…", "accepted_at": "2026-12-07", "review_every_days": 90}
+]}
+```
+
+- `until` is the last day the acceptance holds. `review_every_days` counts from `accepted_at`; with both, the earlier
+  date wins. Dates are whole days in UTC (a timestamp with a time zone is converted first), and the last day itself
+  still counts.
+- After that day the finding is reported again with its own severity, its detail starting "Accepted risk expired on
+  <date> (reason: …)", plus one **low** `baseline.expired` finding listing what expired. In the JSON each matched
+  finding carries `baseline` (`suppressed`/`expired`) and `baseline_due`; SARIF carries them as `asca-baseline` /
+  `asca-baseline-until` properties. `--telegram change` treats an expiry as a change, even below `--fail-on`.
+- Entries without a date keep working as before. The summary, the Markdown report and `asca doctor --baseline FILE`
+  say how many have no review date (`doctor` shows counts only: entries, expired, without a date).
+- `--write-baseline` writes `accepted_at` (today) on every entry, and `--expire-days N` adds `until` = today + N.
+  Writing over an existing file keeps each entry's `reason`, `accepted_by` and `review_every_days` (and other keys,
+  such as inventory's `approved_publishers`), so writing it again is how you re-accept what's still there.
+- A date that doesn't parse, or a `review_every_days` without `accepted_at`, stops the run with exit 2: a typo
+  must not turn into "accepted forever".
+- The same fields work in `asca inventory --baseline` and `asca-skills scan --baseline`.
 
 ### Telegram alerts
 
