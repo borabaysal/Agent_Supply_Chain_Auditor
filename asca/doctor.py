@@ -20,6 +20,7 @@ import os
 import platform
 import stat
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -215,7 +216,11 @@ def collect(home: Path, *, env: dict | None = None, repos: list[Path] = (), base
     if repos:
         roots_ok = [r for r in repos if r.expanduser().is_dir()]
         repo_info["roots_missing"] = len(repos) - len(roots_ok)
+        from . import progress
+        t0 = time.monotonic()
         repo_info["git_repos"] = len(discover.find_repos(list(roots_ok)))
+        repo_info["search_seconds"] = round(time.monotonic() - t0, 1)
+        repo_info["broad"] = sorted({k for k in (progress.broad_root(r, home) for r in repos) if k})
 
     if baseline is not None:
         b = baseline.expanduser()
@@ -291,7 +296,13 @@ def text(d: dict) -> str:
         lines.append("Repos: not checked. Add --repos <folder with your code> (here and to the scan) to include them.")
     else:
         miss = f", {r['roots_missing']} --repos folder(s) not found" if r.get("roots_missing") else ""
-        lines.append(f"Repos: {r['git_repos']} git repo(s) under {r['roots_given']} --repos folder(s){miss}")
+        took = r.get("search_seconds")
+        took = f" (finding them took {took:g}s; the scan walks the same folders, then reads each repo)" \
+            if took is not None else ""
+        lines.append(f"Repos: {r['git_repos']} git repo(s) under {r['roots_given']} --repos folder(s){miss}{took}")
+        if r.get("broad"):
+            from . import progress
+            lines.append("  " + progress.tip_text(set(r["broad"])))
     lines.append(f"Baseline: {d['baseline']}")
     lines.append(f"Inventory history: {d['inventory']}")
     t = d["telegram"]

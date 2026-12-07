@@ -9,6 +9,7 @@ import json
 import os
 import socket
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -182,6 +183,8 @@ def build_parser() -> argparse.ArgumentParser:
                                            "$TELEGRAM_HOME_CHANNEL)")
     p.add_argument("--env-file", type=Path, help="read TELEGRAM_* settings from a dotenv file")
     p.add_argument("--host-label", default=socket.gethostname(), help="name shown in alerts")
+    p.add_argument("-q", "--quiet", action="store_true",
+                   help="no progress line and no tips on stderr (they only appear in an interactive terminal anyway)")
     p.add_argument("--version", action="version", version=f"asca {__version__}")
     return p
 
@@ -251,6 +254,29 @@ def run(argv: list[str] | None = None) -> int:
         print(f"asca: {exc}", file=sys.stderr)
         return 2
 
+    from . import progress
+    started = time.monotonic()
+    if not args.quiet and _isatty(sys.stderr):   # --repos ~ walks the whole home folder: say so, never refuse
+        kinds = {k for k in (progress.broad_root(r, Path.home()) for r in args.repos) if k}
+        if kinds:
+            print(progress.tip_text(kinds), file=sys.stderr)
+    if progress.wanted(sys.stderr, fmt=args.format, quiet=args.quiet, telegram=args.telegram):
+        progress.start(sys.stderr)
+    try:
+        return _audit(args, fail_on, env_or_none, started)
+    finally:
+        progress.stop()
+
+
+def _isatty(stream) -> bool:
+    try:
+        return bool(stream.isatty())
+    except (AttributeError, ValueError, OSError):
+        return False
+
+
+def _audit(args, fail_on, env_or_none, started: float) -> int:
+    from . import progress
     stats: dict = {}
     findings: list[Finding] = []
     targets: dict = {}
@@ -265,6 +291,7 @@ def run(argv: list[str] | None = None) -> int:
     if args.home_only and not args.hermes_home:   # $HERMES_HOME may point outside home: only ~/.hermes counts
         home = None if args.no_hermes or not (Path.home() / ".hermes").is_dir() else Path.home() / ".hermes"
     if home is not None:
+        progress.phase("checking Hermes")
         if not home.is_dir():
             print(f"asca: hermes home {home} not found", file=sys.stderr)
             return 2
@@ -299,6 +326,7 @@ def run(argv: list[str] | None = None) -> int:
             local_reviewed=hermes.advisories_reviewed_at(args.advisories) if args.advisories else None,
             local_path=str(args.advisories) if args.advisories else None)
 
+    progress.phase("checking agent versions and MCP configs")
     if not args.no_agent_versions:
         findings += agentvers.audit(stats, use_online=args.online_advisories)
     if not args.no_plugin_pins:
@@ -317,12 +345,15 @@ def run(argv: list[str] | None = None) -> int:
         if not args.home_only:
             findings += mcplocal.host_audit()
 
+    if args.repos:
+        progress.phase("looking for git repos")
     repos = discover.find_repos(args.repos)
     targets["repo_roots"] = [str(p) for p in args.repos]
     stats["git_repos"] = len(repos)
     from . import githistory
     gh_budget = githistory.Budget(total_bytes=max(1, args.git_history_budget_mb) * githistory.MiB)
-    for r in repos:
+    for n, r in enumerate(repos, 1):
+        progress.phase("checking repos", f"{n}/{len(repos)}")
         findings += discover.audit_repo(r)
         if not args.no_git_history:
             findings += githistory.audit_repo(r, discover.resolve_git_dir(r), gh_budget, stats)
@@ -351,6 +382,7 @@ def run(argv: list[str] | None = None) -> int:
         if min(args.session_budget_mb, args.session_file_cap_mb, args.session_max_files) < 1:
             print("asca: session budgets must be >= 1", file=sys.stderr)
             return 2
+        progress.phase("scanning session history")
         roots = sessions.default_roots(Path.home(), home, env_or_none)
         targets["session_history"] = [str(r.path) for r in roots if r.path.exists()]
         session_secrets: list = []
@@ -364,6 +396,7 @@ def run(argv: list[str] | None = None) -> int:
             total_bytes=args.session_budget_mb * sessions.MiB, file_bytes=args.session_file_cap_mb * sessions.MiB,
             max_files=args.session_max_files), collect=session_secrets, iocs=ioc_packs)
 
+    progress.phase("checking agent settings, hooks and credentials")
     if not args.no_stray_instructions or args.instructions_dir:
         dirs = [] if args.no_stray_instructions else stray.default_dirs(Path.home())
         if args.home_only:
@@ -400,6 +433,7 @@ def run(argv: list[str] | None = None) -> int:
     if not args.no_build_configs:             # PolinRider's second stage writes into the editor itself
         findings += buildconfig.audit_ide(Path.home(), stats, env_or_none, system=not args.home_only)
 
+    progress.phase("checking Python, model caches and local AI apps")
     sites = None
     if not args.no_python_startup:
         sites = pystartup.discover(Path.home(), hermes_install=args.hermes_install or (
@@ -491,6 +525,7 @@ def run(argv: list[str] | None = None) -> int:
         owner_cols = owners.lookup(odoc, othings)
         targets["owners_file"] = str(args.owners)
 
+    progress.stop()                           # the line is gone before anything else is printed
     # dedupe (the same file can be reached via two roots)
     uniq: dict[str, Finding] = {}
     for f in findings:
@@ -545,7 +580,7 @@ def run(argv: list[str] | None = None) -> int:
         sys.stdout.write(json.dumps(sarif.to_sarif(findings, root=root, command="asca", owners=owner_cols),
                                     indent=1) + "\n")
     elif args.format == "text":
-        _print_summary(rep, md_path, json_path)
+        _print_summary(rep, md_path, json_path, took=time.monotonic() - started)
 
     alert_rc = _maybe_alert(args, rep, md_path, prev)
     if alert_rc:
@@ -584,7 +619,7 @@ def _maybe_alert(args, rep: Report, md_path: Path, prev) -> int:
     return 0 if ok else 2
 
 
-def _print_summary(rep: Report, md: Path, js: Path) -> None:
+def _print_summary(rep: Report, md: Path, js: Path, took: float | None = None) -> None:
     c = rep.counts()
     print(f"asca {rep.version}: {'PASS' if rep.passed else 'FAIL'} (fail-on {rep.fail_on.name.lower()})")
     print("  " + "  ".join(f"{k}={v}" for k, v in c.items()))
@@ -598,6 +633,9 @@ def _print_summary(rep: Report, md: Path, js: Path) -> None:
             print(fsutil.wrap_field("fix", f.remediation))
     if len(rep.failing) > 15:
         print(f"  … {len(rep.failing) - 15} more")
+    if took is not None:
+        from .progress import elapsed
+        print(f"  scan took {elapsed(took)}")
     print(f"  report: {md}  ({js})")
 
 

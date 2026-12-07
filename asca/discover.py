@@ -30,7 +30,9 @@ def resolve_git_dir(worktree: Path) -> Path | None:
 
 def find_repos(roots: list[Path]) -> list[Path]:
     """Worktrees under each root (root included), without following symlinks."""
+    from . import progress
     found: list[Path] = []
+    walked = 0
     for root in roots:
         root = root.expanduser()
         if not root.is_dir():
@@ -38,6 +40,8 @@ def find_repos(roots: list[Path]) -> list[Path]:
         stack = [(root, 0)]
         while stack:
             d, depth = stack.pop()
+            walked += 1
+            progress.update(f"{walked:,} folders, {len(found)} repos")
             if resolve_git_dir(d):
                 found.append(d)
             if depth >= MAX_DEPTH:
