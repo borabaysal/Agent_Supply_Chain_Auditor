@@ -19,6 +19,8 @@ Everything here is read as text. Nothing is started, nothing is contacted, no co
 | Langflow < 1.3.0 (CVE-2025-3248, unauthenticated RCE, CISA KEV) and RAGFlow v0.24.0 (CVE-2026-28797) | site-packages metadata, compose image tags | critical |
 | MONAI Label < 0.8.6 (CVE-2026-133968, exploited as a zero-day by Cairn agents, CISA KEV) and < 0.8.8 (two more critical RCEs) | ``monailabel`` dist-info, ``projectmonai/monailabel`` image tags | critical |
 | MONAI Label without ``MONAI_LABEL_AUTH_ENABLE=True`` (authentication is off by default) | compose service ``environment``, ``.env`` next to it | high, critical when published on all interfaces |
+| ARTEX ≤ 0.7.0 (GHSA-9fqx-7xv3-gj58: a target website makes the agent run commands, and ~30 more advisories, fixed in 0.7.1) | ``ghcr.io/baarai/artex`` image tags; for ``artex:local`` (built from a checkout, the default) the top release in the checkout's ``CHANGELOG.md``, when ``go.mod`` is ``github.com/Autumn-27/artex`` | critical |
+| ARTEX's panel published on all interfaces (``ARTEX_BIND_ADDR=0.0.0.0`` in ``.env``) | compose + ``.env`` | medium, as for the other apps |
 
 Compose and ``.env`` files are found under the home folder (depth 4), the ``--repos`` roots and, on POSIX,
 ``/opt`` and ``/srv`` (depth 3), skipping dependency/cache folders, with a directory budget. Example files
@@ -60,6 +62,9 @@ PRODUCTS = [
     (re.compile(r"labring/fastgpt"), "FastGPT"),
     (re.compile(r"lobehub/lobe-chat"), "LobeChat"),
     (re.compile(r"projectmonai/monailabel"), "MONAI Label"),
+    # ARTEX (BaaRai/ARTEX): compose builds `artex:local` from the checkout; 0.7.1 adds ghcr.io images. The
+    # runner/worker/egress-proxy images (`artex-runner` …) are its sandbox, not the panel.
+    (re.compile(r"(?:^|/)baarai/artex(?=[:@]|$)|^artex(?=[:@]|$)"), "ARTEX"),
 ]
 CAIRN = "https://aws.amazon.com/blogs/security/chinese-nexus-actors-cairn-ai-agents-found-a-zero-day-on-their-own/"
 MONAI_RELEASES = "https://github.com/Project-MONAI/MONAILabel/releases"
@@ -76,8 +81,11 @@ _PRODUCT_FIX = {
     "RAGFlow": "Set `REGISTER_ENABLED=0` once your accounts exist.",
     "MONAI Label": "Set `MONAI_LABEL_AUTH_ENABLE=True` with a Keycloak realm, and run it as an unprivileged user "
                    "that can write only to the datastore.",
+    "ARTEX": "Keep `ARTEX_BIND_ADDR=127.0.0.1` (the default) and reach the panel over SSH or Tailscale.",
 }
-VULNS = [  # (product, source, package or image regex, range, ids, summary, fixed)
+ENDOR_ARTEX = "https://www.endorlabs.com/learn/aartex-ai-pentest-agent-prompt-injection-rce-ghsa-9fqx-7xv3-gj58"
+ARTEX_ADVISORIES = "https://github.com/BaaRai/ARTEX/security/advisories"
+VULNS = [  # (product, source, package or image substring, range, ids, summary, fixed)
     ("Langflow", "pypi", "langflow", "< 1.3.0", "CVE-2025-3248",
      "unauthenticated remote code execution via /api/v1/validate/code (CISA KEV)", "1.3.0"),
     ("Langflow", "pypi", "langflow-base", "< 0.3.0", "CVE-2025-3248",
@@ -104,8 +112,28 @@ VULNS = [  # (product, source, package or image regex, range, ids, summary, fixe
     ("MONAI Label", "image", "projectmonai/monailabel", ">= 0.8.6, < 0.8.8", "GHSA-j5c7-p3x5-gw2x / GHSA-gfjg-c3x6-24gw",
      "remote code execution through a client-supplied bundle_path (fixed in 0.8.7) and through request values "
      "evaluated in the bundle config (fixed in 0.8.8), both critical", "0.8.8"),
+    # Endor Labs (Dec 2026): a page ARTEX is pointed at can prompt-inject it into running commands on the host
+    # (CVSS 8.2 in Docker, 9.6 native). 0.7.1 (1 Dec) fixed it with ~30 other advisories that affect <= 0.7.0.
+    ("ARTEX", "image", "baarai/artex", "< 0.7.1", "GHSA-9fqx-7xv3-gj58",
+     "a target website can prompt-inject the agent into running commands on the machine it runs on (CVSS 9.6 "
+     "native, 8.2 in Docker), plus about 30 more advisories fixed in the same release", "0.7.1"),
 ]
-_VULN_SOURCE = {"MONAI Label": f"Amazon's Cairn report, {CAIRN}; releases: {MONAI_RELEASES}"}
+_VULN_SOURCE = {"MONAI Label": f"Amazon's Cairn report, {CAIRN}; releases: {MONAI_RELEASES}",
+                "ARTEX": f"Endor Labs, {ENDOR_ARTEX}; all advisories: {ARTEX_ADVISORIES}"}
+_ARTEX_MODULE = re.compile(r"^module\s+github\.com/autumn-27/artex\s*$", re.M | re.I)
+_CHANGELOG_RELEASE = re.compile(r"^##\s*\[v?(\d+\.\d+\.\d+)\]", re.M)
+
+
+def artex_checkout_version(d: Path) -> str | None:
+    """Top released version in an ARTEX checkout's CHANGELOG.md, if go.mod says it's ARTEX."""
+    try:
+        if not _ARTEX_MODULE.search((d / "go.mod").read_text(encoding="utf-8", errors="replace")[:4096]):
+            return None
+        with open(d / "CHANGELOG.md", encoding="utf-8", errors="replace") as fh:
+            m = _CHANGELOG_RELEASE.search(fh.read(65536))
+    except OSError:
+        return None
+    return m.group(1) if m else None
 _BUMP = {Severity.LOW: Severity.MEDIUM, Severity.MEDIUM: Severity.HIGH, Severity.HIGH: Severity.CRITICAL,
          Severity.CRITICAL: Severity.CRITICAL}
 
@@ -418,6 +446,11 @@ def _compose(ctx: _Ctx, p: Path, doc, env: dict) -> list[tuple[str, dict, str | 
         for vprod, src, pkg, rng, cve, summary, fixed in VULNS:
             if src == "image" and pkg in image.lower() and ver and agentvers.in_range(ver, rng):
                 _vuln(ctx, vprod, f"{pkg}:{ver}", where, cve, summary, fixed)
+        if prod == "ARTEX" and not ver:                 # artex:local: built from this checkout
+            cver = artex_checkout_version(p.parent)
+            for vprod, src, pkg, rng, cve, summary, fixed in VULNS:
+                if vprod == "ARTEX" and cver and agentvers.in_range(cver, rng):
+                    _vuln(ctx, vprod, f"ARTEX checkout:{cver}", str(p.parent), cve, summary, fixed)
         pubs = []
         if str(svc.get("network_mode", "")).strip() == "host":
             pubs.append("host network")

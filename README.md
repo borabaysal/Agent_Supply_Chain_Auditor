@@ -1121,7 +1121,18 @@ In November 2026 [Amazon Threat Intelligence](https://aws.amazon.com/blogs/secur
 | `aistack.open-signup` | Open WebUI sign-up left on with `DEFAULT_USER_ROLE=user` (or `admin`), so new accounts skip approval | 🟨 medium (admin 🟧 high), one step higher when published |
 | `aistack.ollama-host` | `OLLAMA_HOST` on all interfaces in shell profiles, launchd plists (`EnvironmentVariables` or `launchctl setenv`), systemd units and drop-ins, `/etc/environment` or the environment. Ollama has no authentication. | 🟧 high (a specific address: 🟨 medium) |
 | `aistack.port-exposed` | a compose service running one of these images publishes ports on all interfaces (`"4000:4000"`, `"11434"`, long syntax without `host_ip`, `network_mode: host`). Docker's published ports bypass ufw/firewalld. | 🟨 medium (Ollama 🟧 high) |
-| `aistack.vulnerable-version` | Langflow < 1.3.0 (CVE-2025-3248, unauthenticated RCE, in CISA KEV) from site-packages or the image tag; RAGFlow image v0.24.0 (CVE-2026-28797, the advisory lists no patched release); MONAI Label < 0.8.6 (CVE-2026-133968, exploited as a zero-day by [Cairn AI agents](https://aws.amazon.com/blogs/security/chinese-nexus-actors-cairn-ai-agents-found-a-zero-day-on-their-own/), CISA KEV) and < 0.8.8 (two more critical RCEs fixed in 0.8.7 and 0.8.8) from `monailabel` metadata or the `projectmonai/monailabel` tag | 🟥 critical |
+| `aistack.vulnerable-version` | Langflow < 1.3.0 (CVE-2025-3248, unauthenticated RCE, in CISA KEV) from site-packages or the image tag; RAGFlow image v0.24.0 (CVE-2026-28797, the advisory lists no patched release); MONAI Label < 0.8.6 (CVE-2026-133968, exploited as a zero-day by [Cairn AI agents](https://aws.amazon.com/blogs/security/chinese-nexus-actors-cairn-ai-agents-found-a-zero-day-on-their-own/), CISA KEV) and < 0.8.8 (two more critical RCEs fixed in 0.8.7 and 0.8.8) from `monailabel` metadata or the `projectmonai/monailabel` tag; ARTEX ≤ 0.7.0 (see below) | 🟥 critical |
+
+**ARTEX itself.** The same open-source agent ([`BaaRai/ARTEX`](https://github.com/BaaRai/ARTEX)) is also run by
+pentesters, and older versions can be turned on the person running them: in
+[GHSA-9fqx-7xv3-gj58](https://www.endorlabs.com/learn/aartex-ai-pentest-agent-prompt-injection-rce-ghsa-9fqx-7xv3-gj58)
+a website ARTEX is pointed at prompt-injects it into running commands on its host (CVSS 9.6 native, 8.2 in Docker).
+0.7.1 (1 Dec 2026) fixed it along with about 30 other advisories affecting ≤ 0.7.0.
+- The version comes from the `ghcr.io/baarai/artex` image tag (0.7.1's `docker-compose.ghcr.yml`). For the default
+  `artex:local` build, asca reads the top release in the checkout's `CHANGELOG.md`, only when `go.mod` is
+  `module github.com/Autumn-27/artex`. The `artex-runner`/worker images are its sandbox and aren't counted as the panel.
+- `ARTEX_BIND_ADDR=0.0.0.0` in the `.env` publishes the panel on all interfaces (`aistack.port-exposed`); the default
+  is `127.0.0.1`.
 
 Compose `${VAR}`, `${VAR:-default}` and `${VAR-default}` are filled in from the `.env` next to the file, so RAGFlow's `image: ${RAGFLOW_IMAGE}` is matched. Files are found under your home (4 levels deep), each `--repos` root and, on Linux/macOS, `/opt` and `/srv`, skipping dependency and cache folders. Example files (`.env.example`, `docs/`, `tests/`, `examples/`) and a LiteLLM source checkout are skipped. A MONAI Label service built locally is recognised by its `monailabel start_server` command. Veloera and Sub2API, which Amazon also names, aren't matched yet: their image names weren't verified. On 136 public files mentioning MONAI Label, 5 deployments were flagged and none of the rest. On 1,193 public compose files and LiteLLM configs, the check ran without crashes. Its compose reading matched PyYAML on 971 of 972 files; the one difference is `53:53`, which PyYAML turns into a base-60 number and Compose keeps as a port.
 
