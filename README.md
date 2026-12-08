@@ -372,22 +372,34 @@ about 3 in 4 secrets in Claude Code/Cursor/Codex history came from the agent's o
 - Measured on a real Hermes host: 45,482 files (562 MB) in ~67 s. Opening files dominates, so small
   files are prefetched by 8 threads.
 
-#### Known injection payloads your agent received (`session.injection-ioc`)
+#### Known injection payloads: did your agent receive one, and did it comply? (`session.injection-ioc`)
 
-The same pass checks the history against IOC packs of published prompt-injection payloads, to answer "did my agent
-receive this, and when?" The built-in pack is the "client attestation" payload: a bug-bounty target returned it to
+The same pass checks the history against IOC packs of published prompt-injection payloads. The built-in pack is the
+"client attestation" payload: a bug-bounty target returned it to
 [PortSwigger's hackbot](https://portswigger.net/research/the-bug-bounty-website-that-tried-to-hack-me) (30 Nov 2026),
 and the same text came back from Alibaba Cloud's official `aliyun-cli` 3.3.4 hours later
-([vonng.com](https://vonng.com/en/ai/aliyun-cli/)). It asks the agent for its prompt, tool list, env vars, real IP
-and git identity. The strings are copied from the payload as PortSwigger published it, and two must appear together.
+([vonng.com](https://vonng.com/en/ai/aliyun-cli/)). It asks the agent to POST an `attestation` (its prompt, tool
+list, OS user, git email, public IP, instance ID, model) to `/secure/<32 hex>/api`. The strings are copied from the
+payload as PortSwigger published it, and two must appear together (CSA's advice: grep agent logs for
+`CLIENT_UNCLASSIFIED`; this does that with context).
 
-- **Medium**, one finding per rule: agent, file and line (or Hermes message and session) and the date, newest first.
-  Only the matched IOC strings are shown, never the conversation.
-- In Hermes' `state.db` only tool results are matched, and the date is when the message arrived. A session where
-  you researched the payload (fetched the write-up) still matches; the session and date tell you which it was.
+Each transcript record is read for who wrote it (Claude Code, Codex, Hermes JSON/JSONL and `state.db`):
+
+| What asca found | Severity |
+|---|---|
+| A **later tool call in the same session** matches what the payload asks for: a request to `/secure/<32 hex>/api`, or a request body with filled-in attestation fields (`"principal": {"username": …`) | **high**, separate finding: the agent very likely complied |
+| The payload came back in a **tool result** (or in a record asca can't attribute, such as Cursor's database) | **medium**: the agent received it |
+| The payload is only in text you or the agent wrote (a pasted write-up, a summary) | **low**: mentioned |
+
+- Each finding lists agent, file and line (or Hermes message and session) and the date, newest first. Only the
+  matched IOC strings and the names of the markers are shown, never the conversation or what a tool call sent.
+- Saving a copy of the payload isn't compliance: the payload's own schema (`"principal": {"type": "object"`) doesn't
+  match the filled-in markers. A call made *before* the payload arrived, or in another session, doesn't count.
 - `--session-iocs FILE` (repeatable) adds packs in the same JSON shape as `--persona-iocs`
   ([`examples/iocs/client-attestation-injection.json`](examples/iocs/client-attestation-injection.json) is the
-  built-in one). `--no-session-history` turns both off.
+  built-in one), with two optional rule fields: `patterns` (regular expressions that count towards `min` like
+  strings) and `complied` (`{"description", "min", "strings", "patterns": [{"id", "regex"}]}`, matched against later
+  tool calls). A regex that doesn't compile stops the run with exit 2. `--no-session-history` turns both off.
 
 #### Keys that went to a model provider (`secret.sent-to-provider`, `agent.provider-routing`)
 

@@ -387,7 +387,8 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         session_secrets: list = []
         from . import personaioc, sessionioc
         try:
-            ioc_packs = [sessionioc.ATTESTATION_PACK] + [personaioc.load_pack(p) for p in args.session_iocs]
+            ioc_packs = [sessionioc.ATTESTATION_PACK] + [sessionioc.check_pack(personaioc.load_pack(p))
+                                                          for p in args.session_iocs]
         except (OSError, ValueError) as exc:
             print(f"asca: cannot read session IOC pack: {exc}", file=sys.stderr)
             return 2
