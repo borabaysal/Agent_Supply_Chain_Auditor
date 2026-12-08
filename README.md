@@ -783,6 +783,25 @@ shell start-up files or git hooks, and run commands. Bito hasn't responded, and 
 The advice follows Akamai: disable or uninstall it, ask Bito support to revoke your tokens (signing out doesn't), rotate
 credentials from workspaces you opened, and check shell start-up files and git hooks.
 
+**Amazon Q Developer's language-server runtime (`ide.amazonq-runtime-vulnerable`).** The Amazon Q plugins download
+the agent itself ("Language Servers for AWS", `@aws/lsp-codewhisperer`) separately, and
+[AWS bulletin 2026-206](https://aws.amazon.com/security/security-bulletins/2026-206-aws/) (1 Dec 2026) says the plugin
+version "alone does not show" which runtime you run. asca reads it from disk instead, never running it:
+
+- **Where:** `<cache>/aws/toolkits/language-servers/AmazonQ/<version>/servers/aws-lsp-codewhisperer.js` (VS Code) and
+  `…/AmazonQ-JetBrains-temp/<version>/aws-lsp-codewhisperer.js` (JetBrains). `<cache>` is `~/Library/Caches` on
+  macOS, `%LOCALAPPDATA%` on Windows and `~/.cache` on Linux. These paths come from the extensions' own code.
+- **Version:** the runtime embeds its version (`{"agenticChat":"X.Y.Z"}`); asca falls back to the folder name, and
+  reports when the two disagree. The IDE starts the newest version it has, so that's the one judged.
+- **Findings:**
+  - **High:** the newest downloaded runtime is before 1.81.0. The finding lists which of the five CVEs apply:
+    - CVE-2026-137931/137932: a changed MCP server config runs without a new consent prompt (1.65.0 to before 1.78.0 / 1.71.0);
+    - CVE-2026-137933: command injection through the code-review tool (before 1.81.0);
+    - CVE-2026-137934 / 137935: symlink workspace escapes.
+  - **Medium:** an installed VS Code extension bundles an affected fallback copy (used when the download fails to start).
+- **Fix:** update the plugin, then restart the IDE with network access so it downloads the latest runtime.
+  Visual Studio and Eclipse aren't checked yet, because their runtime location isn't confirmed.
+
 ## IDE & agent inventory (`asca inventory`)
 
 Coding agents increasingly arrive as IDE extensions, and extensions auto-update. On 29 Oct 2026
