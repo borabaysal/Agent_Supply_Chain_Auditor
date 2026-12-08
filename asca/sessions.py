@@ -384,7 +384,8 @@ def _scan_sqlite(path: Path, root: Root, budget: Budget, found: dict) -> None:
 
 
 def _scan_hermes_db(path: Path, root: Root, budget: Budget, found: dict) -> None:
-    """Hermes ``state.db``: ``messages`` rows, newest first. Injection IOCs are matched in tool results only."""
+    """Hermes ``state.db``: ``messages`` rows, newest first. Injection IOCs: payloads in tool results, and
+    assistant tool calls (``complied`` markers), per session; ordering comes from the message id."""
     con = _sqlite_connect(path)
     try:
         cols = {r[1] for r in con.execute("PRAGMA table_info(messages)")}
@@ -405,8 +406,12 @@ def _scan_hermes_db(path: Path, root: Root, budget: Budget, found: dict) -> None
                 break
             read += len(text)
             where = f"{path}#messages/{mid}"
-            if _IOC in found and role == "tool":
-                found[_IOC].scan(text, path, root.agent, where=f"{where} (session {sid})", when=ts)
+            if _IOC in found:
+                kw = dict(when=ts, session=f"{path}#session/{sid}", seq=mid)
+                if role == "tool":
+                    found[_IOC].scan(text, path, root.agent, where=f"{where} (session {sid})", kind="output", **kw)
+                elif isinstance(calls, str) and calls:
+                    found[_IOC].scan(calls, path, root.agent, where=f"{where} (session {sid})", kind="call", **kw)
             if triggered(text):
                 rows = text.split("\n")
                 for i, ln in enumerate(rows, 1):
