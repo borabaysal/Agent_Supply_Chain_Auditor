@@ -3,8 +3,9 @@
 Baseline (``baseline.json``) maps every destination host to first/last seen and the set of
 agents that used it. A summary run:
   1. reads log records in (last_run, now],
-  2. computes new hosts, new registrable domains, new agent→host pairs, direct (proxy-
-     bypassing) connections, IP-literal destinations, and failures,
+  2. computes new hosts, new registrable domains, new cloud accounts under a known domain (S3 bucket, storage
+     account… read from the host name, see ``accounts.py``), new agent→host pairs, direct (proxy-bypassing)
+     connections, IP-literal destinations, and failures,
   3. folds the window into the baseline (unless --no-learn), and
   4. returns a report; the CLI sends Telegram only when there is a difference
      (or when the proxy looks dead, because silence must never mean "fine" by accident).
@@ -20,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .accounts import AllowList, account_of
 from .log import iter_records
 
 # second-level public suffixes common enough to matter; not a full PSL, on purpose (stdlib only)
@@ -70,6 +72,7 @@ class Diff:
     hosts: Counter = field(default_factory=Counter)
     new_domains: dict = field(default_factory=dict)      # domain -> {hosts, agents, count}
     new_hosts: dict = field(default_factory=dict)        # host (under a known domain) -> {agents, count}
+    new_accounts: dict = field(default_factory=dict)     # (agent, provider:account) -> {label, account, hosts, …}
     new_pairs: dict = field(default_factory=dict)        # (agent, host) -> count, host already known
     direct: dict = field(default_factory=dict)           # (agent, ip:port) -> {count, host_hint}
     ip_literals: dict = field(default_factory=dict)      # ip:port -> {agents, count}
@@ -78,11 +81,13 @@ class Diff:
     proxy_alive: bool = True
     corrupt_lines: int = 0
     first_run: bool = False
+    strict: bool = False              # --strict: new accounts rank with new domains (listed first)
+    allowlist: str = ""               # --accounts file in use
 
     @property
     def has_changes(self) -> bool:
-        return bool(self.new_domains or self.new_hosts or self.new_pairs or self.direct or self.ip_literals
-                    or not self.proxy_alive)
+        return bool(self.new_domains or self.new_accounts or self.new_hosts or self.new_pairs or self.direct
+                    or self.ip_literals or not self.proxy_alive)
 
 
 def load_baseline(path: Path) -> dict:
@@ -114,13 +119,25 @@ def _agent(r: dict) -> str:
     return label
 
 
+def known_accounts(hosts: dict) -> dict[str, set]:
+    """provider:account -> agents that used it, derived from the learned hosts (no separate baseline to migrate)."""
+    out: dict[str, set] = defaultdict(set)
+    for h, e in hosts.items():
+        acc = account_of(h)
+        if acc:
+            out[acc.key].update(e.get("agents", []))
+    return out
+
+
 def compute(logdir: Path, baseline: dict, *, since: float | None = None, until: float | None = None,
-            stale_hours: float = 26.0) -> Diff:
+            stale_hours: float = 26.0, allow: AllowList | None = None, strict: bool = False) -> Diff:
     until = until or time.time()
     since = since if since is not None else (baseline.get("last_run") or until - 86400)
-    d = Diff(window=(since, until), first_run=not baseline["hosts"])
+    d = Diff(window=(since, until), first_run=not baseline["hosts"], strict=strict,
+             allowlist=allow.source if allow else "")
     known_hosts = baseline["hosts"]
     known_domains = {registrable(h) for h in known_hosts}
+    accts = known_accounts(known_hosts)
     known_direct = baseline.get("direct", {})
     ip_to_host: dict[str, str] = {}
     saw_proxy_activity = False
@@ -163,6 +180,21 @@ def compute(logdir: Path, baseline: dict, *, since: float | None = None, until: 
                 e["count"] += 1
             continue
         dom = registrable(host)
+        acc = account_of(host)
+        if acc is not None:
+            if allow is not None and allow.allows(acc):
+                continue                    # one of your own accounts: never a new-host/account/pair row
+            outsider = allow is not None    # an allow-list is given and this account isn't in it: report every time
+            first_seen = agent not in accts.get(acc.key, ())
+            if outsider or (first_seen and dom in known_domains):
+                e = d.new_accounts.setdefault((agent, acc.key), {
+                    "agent": agent, "provider": acc.provider, "label": acc.label, "account": acc.account,
+                    "hosts": set(), "count": 0, "seen_by": sorted(accts.get(acc.key, set()) - {agent}),
+                    "why": "not in your accounts list" if outsider else "first seen"})
+                e["hosts"].add(host)
+                e["count"] += 1
+                if dom in known_domains:
+                    continue                # the account row replaces the new-host / new-pair row
         if host not in known_hosts:
             if dom not in known_domains:
                 e = d.new_domains.setdefault(dom, {"hosts": set(), "agents": set(), "count": 0})
@@ -224,8 +256,16 @@ def to_markdown(d: Diff, host_label: str = "") -> str:
         if rows:
             out.extend([f"## {title}", "", header, "|" + "---|" * (header.count("|") - 1), *rows, ""])
 
+    acct_rows = [f"| {v['label']} `{v['account']}` | {v['agent']} | {_fmt_set(v['hosts'])} | {v['count']} | "
+                 f"{v['why']}" + (f"; used before by {_fmt_set(v['seen_by'])}" if v['seen_by'] else "") + " |"
+                 for _, v in sorted(d.new_accounts.items())]
+    acct_head = "| account | agent | hosts | conns | why |"
+    if d.strict:
+        section("🏷 New accounts under known domains", acct_rows, acct_head)
     section("🆕 New domains", [f"| `{k}` | {_fmt_set(v['hosts'])} | {_fmt_set(v['agents'])} | {v['count']} |"
                               for k, v in sorted(d.new_domains.items())], "| domain | hosts | agents | conns |")
+    if not d.strict:
+        section("🏷 New accounts under known domains", acct_rows, acct_head)
     section("🔸 New hosts under known domains", [f"| `{k}` | {_fmt_set(v['agents'])} | {v['count']} |"
                                                 for k, v in sorted(d.new_hosts.items())], "| host | agents | conns |")
     section("🔁 Known host, first use by this agent", [f"| {a} | `{h}` | {n} |" for (a, h), n in sorted(d.new_pairs.items())],
@@ -270,8 +310,15 @@ def to_telegram(d: Diff, host_label: str, report_path: str | None, max_items: in
         if len(items) > max_items:
             parts.append(f"…and {len(items) - max_items} more")
 
+    acct = [f"• {e(v['label'])} <code>{e(v['account'])}</code> by {e(v['agent'])} ({v['count']}×)"
+            + (" · not in your accounts list" if v["why"] != "first seen" else "")
+            for _, v in sorted(d.new_accounts.items())]
+    if d.strict:
+        block("🏷 New accounts (known domain)", acct)
     block("🆕 New domains", [f"• <code>{e(k)}</code> by {e(_fmt_set(v['agents']))} ({v['count']}×)"
                             for k, v in sorted(d.new_domains.items())])
+    if not d.strict:
+        block("🏷 New accounts (known domain)", acct)
     block("🚧 Bypassed proxy", [f"• {e(v['agent'])} → <code>{e(v['dest'])}</code>"
                                + (f" ({e(v['host_hint'])})" if v['host_hint'] else "")
                                for _, v in sorted(d.direct.items())])

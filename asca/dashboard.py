@@ -180,8 +180,8 @@ def _egress(j: Job) -> None:
     t = j.text
     if "No proxy activity" in t:
         j.status, j.summary = "fail", "no proxy activity: the egress proxy may be down"
-    elif re.search(r"^## (🆕|🔸|🔁|🔢|🚧)", t, re.M):
-        heads = re.findall(r"^## (?:🆕|🔸|🔁|🔢|🚧) (.+)$", t, re.M)
+    elif re.search(r"^## (🆕|🏷|🔸|🔁|🔢|🚧)", t, re.M):
+        heads = re.findall(r"^## (?:🆕|🏷|🔸|🔁|🔢|🚧) (.+)$", t, re.M)
         j.status, j.summary = "warn", "; ".join(heads)
     else:
         j.status, j.summary = "pass", "no new destinations"
