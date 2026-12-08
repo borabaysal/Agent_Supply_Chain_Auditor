@@ -1,5 +1,5 @@
 """AI coding extensions in VS Code-family editors with known, unpatched flaws (``ide.extension-vulnerable``,
-``ide.extension-token-readable``; ``--no-ide-extensions`` to skip).
+``ide.extension-token-readable``, and Amazon Q's downloaded runtime in ``asca.amazonq``; ``--no-ide-extensions`` to skip).
 
 asca's inventory already lists editor extensions by id and version; this matches them against a small curated table
 of advisories for AI coding extensions (``IDE_ADVISORIES``), the same model as the agent-version checks. Only
@@ -149,6 +149,8 @@ def audit(home: Path, stats: dict | None = None, *, dirs=None) -> list[Finding]:
                         f"versions leave them open. asca read the mode bits only."),
                 remediation=("chmod 600 the files listed. If anyone else uses this machine, ask Bito support to "
                              "revoke your tokens (signing out doesn't).")))
+    from . import amazonq                      # Amazon Q's separately downloaded runtime (AWS bulletin 2026-206)
+    out += amazonq.audit(home, stats, dirs=dirs)
     return out
 
 
