@@ -70,7 +70,7 @@ def test_newest_folder_decides(tmp_path):
     assert audit(tmp_path)[0] == []
     runtime(tmp_path, "1.79.0", "1.79.0", product="AmazonQ-JetBrains-temp")
     (f,) = audit(tmp_path)[0]
-    assert "(JetBrains)" in f.title and f.location.endswith("AmazonQ-JetBrains-temp/1.79.0")
+    assert "(JetBrains)" in f.title and Path(f.location).parts[-2:] == ("AmazonQ-JetBrains-temp", "1.79.0")
 
 
 def test_older_versions_listed(tmp_path):
