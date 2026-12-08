@@ -1,6 +1,6 @@
 {
   "tool": "agent-supply-chain-auditor",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "generated_at": "2000-01-01T00:00:00Z",
   "result": "FAIL",
   "fail_on": "high",
@@ -308,7 +308,7 @@
     }
   ],
   "demo": {
-    "asca_version": "0.9.0",
+    "asca_version": "0.10.0",
     "fixed": false,
     "note": "Real asca output for the planted `asca demo` setup. All values are fake (asca-demo markers); paths are rewritten to /home/demo.",
     "regenerate": "python3 -m asca demo --write-reports examples (Linux, Python 3.11+)"
