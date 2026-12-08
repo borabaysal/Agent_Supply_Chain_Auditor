@@ -573,6 +573,7 @@ python3 -m asca.egress show --since-hours 6 --agent nightly-scraper
 | Signal | Why it matters |
 |---|---|
 | 🆕 New registrable domain (`evil.xyz`, `foo.github.io`) | The classic exfiltration / C2 / surprise-telemetry signal |
+| 🏷 New cloud account under a known domain (S3 bucket `attacker-drop`, Azure storage account, …) | Same domain, different account: an agent with a valid token writing to someone else's bucket |
 | 🔸 New host under a known domain (`uploads.github.com`) | Lower risk, but new capability use |
 | 🔁 Known host, first use by this agent | A tool or job reaching somewhere it never did before |
 | 🔢 IP-literal destination | Skipping DNS is unusual for legitimate agent traffic |
@@ -581,6 +582,31 @@ python3 -m asca.egress show --since-hours 6 --agent nightly-scraper
 
 The first `summary` run learns a baseline and sends no alert. After that, each run diffs only the
 window since the previous run and folds it into the baseline (`--no-learn` to keep it out).
+
+**Same domain, different account.** Agents talk to a predictable set of buckets, storage accounts and tenants, so
+a first-seen one stands out even on a single request, where volume anomalies would miss a one-record leak. The
+account is read from the host name ([`asca/egress/accounts.py`](asca/egress/accounts.py), formats from each vendor's
+docs): S3 buckets (virtual-hosted, regional, dualstack, accelerate, website), S3 access points and S3 Control, Azure
+storage accounts, Key Vaults and App Service apps, Google Cloud Storage buckets, Cloudflare R2 accounts, Supabase
+projects, Firebase databases, Snowflake accounts, Databricks workspaces, and ngrok / Cloudflare quick tunnels.
+
+- An account is new **per agent**: the row says when other agents used it before. A new endpoint of a known
+  account (`acme.s3.us-east-1…` after `acme.s3…`) stays a 🔸 new host.
+- It ranks below a new domain and above a new host; `--strict` lists it first. The first account on a domain
+  you've never used is reported as the new domain. Look-alikes such as `acme.s3.amazonaws.com.evil.xyz` are new
+  domains, never accounts.
+- `--accounts FILE` lists your own accounts, one `[provider:]pattern` per line with `*` wildcards and `#`
+  comments (`s3:acme-*`, `azure-storage:acmeprod?`, a bare `shared-bucket` matches any provider). Listed accounts
+  are never reported. Any other account is reported **every time it's used**, even after the baseline learned it.
+  A bad file stops the run with exit 2.
+- Known accounts come from the hosts already in the baseline, so existing baselines need no migration.
+- Nothing beyond the host name is logged or shown.
+
+**What it can't see.** Only accounts in the host name are visible, because TLS is never intercepted. Path-style
+S3 and GCS requests (`s3.amazonaws.com/<bucket>`, `storage.googleapis.com/<bucket>`), the Microsoft tenant in a
+login URL path (`login.microsoftonline.com/<tenant>`) and account IDs in API parameters or request bodies are
+invisible. Treat this as detection. The stronger prevention is a data perimeter on the platform: VPC endpoint and
+SCP policies on `aws:ResourceOrgID` / `aws:ResourceAccount`, and Microsoft Entra Tenant Restrictions v2.
 
 **Attribution.** On Linux, each proxied connection is traced to the client process via
 `/proc/net/tcp` → socket inode → `/proc/<pid>/fd`, then up the parent chain. It's labelled by

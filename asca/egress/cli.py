@@ -63,6 +63,11 @@ def build_parser() -> argparse.ArgumentParser:
     sm.add_argument("--env-file", type=Path)
     sm.add_argument("--host-label", default=socket.gethostname())
     sm.add_argument("--format", choices=("text", "json", "none"), default="text")
+    sm.add_argument("--accounts", type=Path, metavar="FILE",
+                    help="your own cloud accounts, one [provider:]pattern per line (e.g. s3:acme-*): never "
+                         "reported; any other account is reported every time it's used")
+    sm.add_argument("--strict", action="store_true",
+                    help="rank new accounts under known domains with new domains (listed first)")
 
     sh = sub.add_parser("show", help="print log records")
     sh.add_argument("--since-hours", type=float, default=24)
@@ -116,7 +121,15 @@ def run(argv: list[str] | None = None) -> int:
     baseline = esum.load_baseline(bpath)
     now = time.time()
     since = now - args.since_hours * 3600 if args.since_hours else None
-    diff = esum.compute(logs, baseline, since=since, until=now)
+    allow = None
+    if args.accounts:
+        from .accounts import AllowList
+        try:
+            allow = AllowList.load(args.accounts)
+        except (OSError, ValueError, UnicodeDecodeError) as exc:
+            print(f"asca-egress: cannot read accounts list: {exc}", file=sys.stderr)
+            return 2
+    diff = esum.compute(logs, baseline, since=since, until=now, allow=allow, strict=args.strict)
     md = esum.to_markdown(diff, args.host_label)
     out = args.output or state / "summary-latest"
     mdp = out.with_suffix(".md")
@@ -130,6 +143,8 @@ def run(argv: list[str] | None = None) -> int:
     elif args.format == "json":
         print(json.dumps({"changes": diff.has_changes, "proxy_alive": diff.proxy_alive, "total": diff.total,
                           "new_domains": sorted(diff.new_domains), "new_hosts": sorted(diff.new_hosts),
+                          "new_accounts": [{k: v[k] for k in ("agent", "provider", "account", "why")}
+                                           for _, v in sorted(diff.new_accounts.items())],
                           "direct": sorted(v["dest"] for v in diff.direct.values()),
                           "ip_literals": sorted(diff.ip_literals)}, indent=2))
     send = args.telegram == "always" or (args.telegram == "change" and diff.has_changes and not diff.first_run)
