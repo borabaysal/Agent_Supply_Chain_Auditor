@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Release guard: the pushed tag, pyproject.toml's version and asca.__version__ must be the same.
 
-    python scripts/release_check.py v0.9.0
+    python scripts/release_check.py v0.10.0
 """
 from __future__ import annotations
 
