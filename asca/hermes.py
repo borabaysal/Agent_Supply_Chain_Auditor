@@ -199,6 +199,7 @@ def audit_git_dir(git_dir: Path, worktree: Path) -> list[Finding]:
         entries = gitconfig.parse(cfg.read_text(encoding="utf-8", errors="replace"), str(cfg))
         out.extend(gitconfig.audit_entries(entries, scope="repo", repo=worktree))
         out.extend(gitconfig.audit_remote_credentials(entries))
+        out.extend(gitconfig.audit_exfil_remotes(entries))
     out.extend(gitconfig.audit_hooks(git_dir))
     return out
 

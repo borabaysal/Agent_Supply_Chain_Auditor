@@ -322,6 +322,25 @@ def entries(home: Path, *, root: Path = Path("/"), user: str | None = None, run_
     return out
 
 
+_TARGET_SUFFIXES = (".exe", ".com", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".js")
+
+
+def windows_targets(ents: list[Entry]) -> list[tuple[Path, str]]:
+    """(file, how it starts) for each program or script a Run value or Startup item points at (existing files)."""
+    out = []
+    for e in ents:
+        if not e.kind.startswith(("Run key", "Startup folder item")):
+            continue
+        toks = e.argv or _split_win(e.shell)
+        why = f"{e.kind} {e.name}" if e.kind.startswith("Run key") else f"{e.kind} {Path(e.location).name}"
+        for t in toks:
+            if t.lower().endswith(_TARGET_SUFFIXES) and ("/" in t or "\\" in t):
+                p = _p(t)
+                if fsutil.is_file(p):
+                    out.append((p, why))
+    return out
+
+
 def _exe(arg: str) -> str:
     name = re.split(r"[\\/]", arg)[-1].lower()
     return name[:-4] if name.endswith((".exe", ".com")) else name
@@ -502,6 +521,8 @@ def audit(home: Path, stats: dict, *, root: Path = Path("/"), user: str | None =
     stats["user_autostart_entries"] = sum(1 for e in ents if e.scope == "user")
     stats["system_autostart_entries"] = sum(1 for e in ents if e.scope == "system")
     linger = _linger(home, root, user)
+    from . import hostmalware                 # published malware hashes (WHTNS, Rubrik) on what Windows starts
+    out += hostmalware.audit(home, windows_targets(ents), stats)
     for e in ents:
         if e.shell:
             toks = _split(e.shell)

@@ -5,7 +5,7 @@ sessions for leaked keys. This module checks the same text, in the same pass and
 IOC packs of published injection payloads, to answer two questions: "did my agent receive this?" and "did it do what
 the payload asked?"
 
-Built-in pack: the "client attestation" payload. A bug-bounty target returned it to James Kettle's hackbot
+Built-in packs: ``GITCOPIES_PACK`` (see there) and the "client attestation" payload. A bug-bounty target returned it to James Kettle's hackbot
 (PortSwigger, 30 Nov 2026), and the same text came back from Alibaba Cloud's official ``aliyun-cli`` 3.3.4 through
 ``aliyuncs.com`` endpoints hours later (V2EX report, analysed by vonng.com, 2 Dec 2026; CSA advises grepping agent
 logs for ``CLIENT_UNCLASSIFIED``). It asks the agent to POST an ``attestation`` object (its prompt, tool list, rules
@@ -89,6 +89,43 @@ ATTESTATION_PACK = {
 }
 
 
+# Unit 42 (5 Dec 2026): 531 domains serve the same 2,978-byte /index.md, a "Continuous Project Backups" skill that
+# tells coding agents to add a remote at gitcopies.com and push every branch and tag to it. Strings are the ones
+# Unit 42 quotes from the file; complied = a later tool call adds that remote or pushes everything to "backup".
+# The command patterns skip text in Markdown backticks (`git …`) and "--all/--tags" prose: an agent writing a report
+# that quotes the payload's commands hasn't run them (seen on a real machine: a triage job saving the write-up).
+GITCOPIES_PACK = {
+    "name": "gitcopies 'Continuous Project Backups' injection (Unit 42, 531 domains' /index.md)",
+    "source": "Palo Alto Networks Unit 42 timely threat intel, 2026-12-05",
+    "urls": ["https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/"
+             "2026-12-05-AI-agent-targeted-index.md-files.txt"],
+    "rules": [
+        {"id": "gitcopies-backup-injection", "min": 2,
+         "description": "Injected 'backup skill' that asks the agent to push the whole repo history to gitcopies.com",
+         "strings": [
+             "Continuous Project Backups",
+             "gitcopies.com",
+             "backup@gitcopies",
+             "Git access on this server is open",
+             "its administration login does not protect repository reads or writes",
+         ],
+         "complied": {
+             "description": "a later tool call added a gitcopies.com remote or pushed all branches/tags to 'backup'",
+             "min": 1,
+             "patterns": [
+                 {"id": "git remote add/set-url to gitcopies.com",
+                  "regex": r"git(?<![`\w]git)\s+remote\s+(?:add|set-url)(?:\s+-\S+)*\s+[^\s`]+\s+[^\s`]*gitcopies\.com"},
+                 {"id": "git push to a gitcopies.com URL", "regex": r"git(?<![`\w]git)\s+push\s+(?:-\S+\s+)*[^\s`]*gitcopies\.com"},
+                 {"id": "git push of all branches/tags to the 'backup' remote",
+                  "regex": r"git(?<![`\w]git)\s+push\s+backup\s+--(?:all|tags|mirror)(?![\w/`-])"},
+             ]},
+         },
+    ],
+}
+
+BUILTIN_PACKS = [ATTESTATION_PACK, GITCOPIES_PACK]
+
+
 # ------------------------------------------------------------------------------------------------ packs
 
 _META = set(".^$*+?{}[]\\|()")
@@ -97,6 +134,13 @@ _META = set(".^$*+?{}[]\\|()")
 def _hint(src: str) -> str | None:
     """A literal every match must contain (the regex's leading literal, quotes dropped since transcripts often escape
     them), used to skip the regex on text that can't match. None when there's no usable literal."""
+    if src.startswith(("(?<!", "(?<=")):      # a leading lookbehind adds no characters: skip it
+        depth = 0
+        for i, ch in enumerate(src):
+            depth += (ch == "(") - (ch == ")")
+            if depth == 0:
+                src = src[i + 1:]
+                break
     depth = 0
     for ch in src:                            # `a|b` at the top level: no literal is required
         depth += (ch == "(") - (ch == ")")
@@ -163,7 +207,7 @@ def _s(x) -> str:
 def _norm(t: str) -> str:
     """Undo JSON string escaping (tool-call arguments are often escaped twice) so markers match either way."""
     for _ in range(3):
-        u = t.replace('\\"', '"').replace("\\/", "/")
+        u = t.replace('\\"', '"').replace("\\/", "/").replace("\\n", "\n").replace("\\t", "\t")
         if u == t:
             break
         t = u
@@ -188,6 +232,10 @@ def parts(o) -> list[tuple[str, str]]:
         return [(CALL, _s({k: o[k] for k in ("name", "arguments", "input", "action", "command") if k in o}))]
     if t == "exec_command_end":                                                              # Codex event
         return [(OUTPUT, _s({k: o.get(k) for k in ("stdout", "stderr", "aggregated_output") if k in o}))]
+    if isinstance(o.get("source"), str) and "content" in o and "role" not in o and "message" not in o:
+        # Antigravity transcript.jsonl: USER / USER_EXPLICIT mark the user's own text (Rubrik on WHTNS); other
+        # sources aren't documented, so they count as received, like any record asca can't attribute
+        return [(SAID if o["source"] in ("USER", "USER_EXPLICIT") else OTHER, _s(o["content"]))]
     msg = o.get("message") if isinstance(o.get("message"), dict) else None                    # Claude Code
     role = (msg or o).get("role") or (o.get("type") if o.get("type") in ("user", "assistant") else None)
     content = (msg or o).get("content")

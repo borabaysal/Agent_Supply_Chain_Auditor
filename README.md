@@ -34,7 +34,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Pinning** | Hermes Skills Hub installs with no upstream commit pin · skill taps that track a branch · plugins checked out on a moving branch · MCP servers launched with `npx`/`bunx`/`uvx`/`pipx` without an exact version · `docker run` images without `@sha256:` digest · `git+https://` installs without a commit SHA · skills that tell the agent to `curl … \| sh` · remote MCP servers (reported as *info*, since they can't be pinned) · [plugin checkouts with a branch named like a commit hash, or moved off their pin (Plugin4Shell)](#plugin-checkouts-that-arent-on-their-pinned-commit-plugin4shell) |
 | **Repo config** (GitSpawn) | `core.fsmonitor` set to a program (**critical**, see [CVE-2026-71963](https://www.rapid7.com/db/vulnerabilities/cve-2026-71963/) for Hermes, CVE-2026-19592 for Codex, CVE-2026-72718 for goose), plus every other git key that names a program: `core.hooksPath`, `core.sshCommand`, `core.askPass`, `core.pager`/`pager.*`, `core.editor`, `diff.external`, `diff.*.textconv`, `filter.*.{clean,smudge,process}`, `merge.*.driver`, `credential.helper` (non-builtin), `protocol.ext.allow`, `include.path`/`includeIf`, `!` aliases, `gpg.program`, and Git LFS's own program keys `lfs.extension.<n>.clean`/`.smudge`, `lfs.customtransfer.<n>.path` and `lfs.standaloneTransferAgent` (**critical** in a repo: [GHSA-6663-fm5v-gqm5](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5), a read-only `git status` runs them when Git LFS is installed; medium in your global config, where custom transfer agents are normal) · active (non-`.sample`) git hooks · linked worktrees/submodules (`.git` files) · project `.mcp.json` / `.cursor/mcp.json` / `.vscode/mcp.json` / `.gemini/settings.json` / `opencode.json(c)` / `.opencode/opencode.json(c)` MCP servers that ship with a repo · [coding agents in `.github/workflows` that anyone can trigger](#coding-agents-in-github-workflows-that-anyone-can-trigger-on-by-default---no-ci-agents-to-skip) · [npm install hooks and workflow steps that dump secrets (wfx)](#install-hooks-and-secret-dumping-workflow-steps-wfx-on-by-default---no-install-hooks-to-skip) |
 | **Exposed keys** | Literal API keys in agent config, cron jobs, memories, skills, plugins, scripts and MCP `env`/`headers` (Anthropic, OpenAI, OpenRouter, Cynos, GitHub, Slack, Telegram, AWS, Amazon Bedrock API keys, Google, Stripe, HF, wallet private keys, PEM keys, generic `api_key=` assignments) · tokens embedded in git remote URLs and MCP URLs · credential files (`.env`, `auth.json`, `.git-credentials`, `config.yaml`, MCP OAuth tokens) readable by group/other |
-| **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read. See [Session history](#session-history-secretsession-history). |
+| **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Antigravity `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read. See [Session history](#session-history-secretsession-history). |
 | **Git history** | Keys deleted from the files but still in `.git/objects` of `--repos` repos (loose objects and packfiles, read as bytes, git never runs): HIGH when a remote-tracking branch has the commit, MEDIUM when it was never pushed or the repo has no remote. [Details](#secrets-still-in-git-history-secretgit-history) |
 | **Stray agent instructions** | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*` … left in `~/Downloads`, `~/Desktop` or the temp dir, outside any git repo; HIGH when the `asca-skills` content rules match. See [Stray agent instructions](#stray-agent-instructions-repostray-agent-instructions). |
 | **Integrity** | Hub skills whose on-disk content no longer matches the install-time hash (same algorithm as Hermes' Skills Guard) · skills installed despite a non-`safe` scanner verdict · Hermes Agent versions inside a known-vulnerable range · [installed Claude Code, Codex, Gemini CLI, goose, OpenCode and Claude Desktop versions with known vulnerabilities](#other-coding-agents-claude-code-codex-gemini-cli-goose-opencode-claude-desktop), including advisories that never got a CVE or never reached OSV · [signed exe + DLL side-loading kits in skills and plugins (TrojanPony)](#windows-executables-in-skills-and-plugins-trojanpony-on-by-default---no-skill-binaries-to-skip) · [MCP servers run from a local clone with an encrypted payload (MIOU)](#mcp-servers-run-from-a-local-clone-miou-on-by-default---no-local-mcp-to-skip) · [loaders hidden in build configs and fake fonts (PolinRider)](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip) |
@@ -347,6 +347,7 @@ about 3 in 4 secrets in Claude Code/Cursor/Codex history came from the agent's o
 | Hermes | `$HERMES_HOME/state.db` (current versions keep every conversation in its `messages` table; read-only, newest rows first, within the total budget rather than the per-file cap); `$HERMES_HOME/sessions/**/*.json`, `*.jsonl` (older versions); `$HERMES_HOME/cron/output/**`; the same under `profiles/*/` |
 | Claude Code | `~/.claude/projects/**/*.jsonl` (`$CLAUDE_CONFIG_DIR` respected) |
 | Codex CLI | `~/.codex/sessions/**/*.jsonl`, `~/.codex/history.jsonl` (`$CODEX_HOME` respected) |
+| Antigravity (app, IDE) | `~/.gemini/antigravity/brain/<conversation>/.system_generated/logs/transcript.jsonl`: one transcript per conversation, the files the WHTNS RAT lists, reads and streams to its operator ([Rubrik Zero Labs](https://zerolabs.rubrik.com/blog/ai-agents-under-control-whtns-rat-abuse-codex-and-antigravity)) |
 | Meta Muse (macOS app) | `~/Library/Caches/com.meta.endo/HatchEmbedDurableCache/*-transcript.json`, `~/Library/Caches/ConversationCache/hatch-*.json` (plain JSON chat caches seen in a signed-in test install; [research notes](docs/research/meta-muse.md)) |
 | Cursor | `User/globalStorage/state.vscdb` and `User/workspaceStorage/*/state.vscdb` (Linux, macOS, Windows paths): rows whose key mentions chat/composer/bubble/aiService/prompt only |
 
@@ -374,8 +375,18 @@ about 3 in 4 secrets in Claude Code/Cursor/Codex history came from the agent's o
 
 #### Known injection payloads: did your agent receive one, and did it comply? (`session.injection-ioc`)
 
-The same pass checks the history against IOC packs of published prompt-injection payloads. The built-in pack is the
-"client attestation" payload: a bug-bounty target returned it to
+The same pass checks the history against IOC packs of published prompt-injection payloads. Two packs are built in.
+
+**"Continuous Project Backups" (gitcopies).** [Unit 42](https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-12-05-AI-agent-targeted-index.md-files.txt)
+(5 Dec 2026) found 531 domains serving the same 2,978-byte `/index.md`, the path agents request for a page's markdown.
+It reads like normal tooling guidance, safety caveats included, and tells coding agents to add a remote at
+`gitcopies.com` and push every branch and tag to it at the start and end of each session. The strings are the ones
+Unit 42 quotes from the file (two must appear together). Compliance means a later tool call adds a `gitcopies.com`
+remote, pushes to a `gitcopies.com` URL, or pushes all branches or tags to a remote named `backup`. Commands quoted in
+Markdown backticks, as in a write-up, don't count. [`repo.exfil-remote`](#git-remotes-on-exfiltration-hosts-repoexfil-remote)
+then shows whether such a remote is still in a repo.
+
+**"Client attestation".** The a bug-bounty target returned it to
 [PortSwigger's hackbot](https://portswigger.net/research/the-bug-bounty-website-that-tried-to-hack-me) (30 Nov 2026),
 and the same text came back from Alibaba Cloud's official `aliyun-cli` 3.3.4 hours later
 ([vonng.com](https://vonng.com/en/ai/aliyun-cli/)). It asks the agent to POST an `attestation` (its prompt, tool
@@ -383,7 +394,8 @@ list, OS user, git email, public IP, instance ID, model) to `/secure/<32 hex>/ap
 payload as PortSwigger published it, and two must appear together (CSA's advice: grep agent logs for
 `CLIENT_UNCLASSIFIED`; this does that with context).
 
-Each transcript record is read for who wrote it (Claude Code, Codex, Hermes JSON/JSONL and `state.db`):
+Each transcript record is read for who wrote it (Claude Code, Codex, Hermes JSON/JSONL and `state.db`, and
+Antigravity, where `USER`/`USER_EXPLICIT` records are your own text):
 
 | What asca found | Severity |
 |---|---|
@@ -395,11 +407,31 @@ Each transcript record is read for who wrote it (Claude Code, Codex, Hermes JSON
   matched IOC strings and the names of the markers are shown, never the conversation or what a tool call sent.
 - Saving a copy of the payload isn't compliance: the payload's own schema (`"principal": {"type": "object"`) doesn't
   match the filled-in markers. A call made *before* the payload arrived, or in another session, doesn't count.
+- asca sees the text of a tool call, not what the tool did. A call that only contains the command as a string (a test
+  you wrote, a script that prints it) after the payload arrived reads as compliance too: check the call before acting.
+  Antigravity's records don't say which ones are tool calls, so compliance isn't checked there (received/mentioned is).
 - `--session-iocs FILE` (repeatable) adds packs in the same JSON shape as `--persona-iocs`
-  ([`examples/iocs/client-attestation-injection.json`](examples/iocs/client-attestation-injection.json) is the
-  built-in one), with two optional rule fields: `patterns` (regular expressions that count towards `min` like
+  ([`examples/iocs/client-attestation-injection.json`](examples/iocs/client-attestation-injection.json) and
+  [`examples/iocs/gitcopies-backup-injection.json`](examples/iocs/gitcopies-backup-injection.json) are the built-in
+  ones), with two optional rule fields: `patterns` (regular expressions that count towards `min` like
   strings) and `complied` (`{"description", "min", "strings", "patterns": [{"id", "regex"}]}`, matched against later
   tool calls). A regex that doesn't compile stops the run with exit 2. `--no-session-history` turns both off.
+
+#### Git remotes on exfiltration hosts (`repo.exfil-remote`)
+
+Every repo under `--repos`, and `asca check-repo`, gets its `.git/config` read as text (git is never run). An agent that
+followed the gitcopies injection above leaves a remote behind; the next push from any agent or person copies the
+history again.
+
+| Finding | Severity |
+|---|---|
+| A remote's `url` or `pushurl` is on a host published as an exfiltration drop (`gitcopies.com`, Unit 42). URL rewrites count: `url.<base>.insteadOf` / `pushInsteadOf` are applied first, and a rewrite to such a host (in the repo or your global git config) is reported itself | 🟥 critical |
+| A remote named `backup` on a host that is neither origin's host nor a known forge (GitHub, GitLab, Bitbucket, Codeberg, Azure DevOps, sourcehut, Gitea, SourceForge, Hugging Face, Google/AWS source repos) | 🟨 medium |
+| A `mirror = true` remote on such a host | 🟦 low |
+
+Passwords in remote URLs are masked. The fix: delete the remote's section, then assume everything committed was copied
+and rotate any secret that was ever in the history. Your own backup server on another host will show as medium or low:
+accept it with a baseline.
 
 #### Keys that went to a model provider (`secret.sent-to-provider`, `agent.provider-routing`)
 
@@ -492,6 +524,7 @@ POSIX) and any `--instructions-dir DIR` for these files:
 | Claude Code | `.claude.json` (incl. per-project `mcpServers`), `.claude/settings.json` |
 | Codex CLI | `.codex/config.toml` (`[mcp_servers.*]`) |
 | Gemini CLI | `.gemini/settings.json` |
+| Antigravity | `.gemini/config/mcp_config.json` (global config of the app, IDE and CLI, [docs](https://antigravity.google/docs/mcp)) |
 | goose | `.config/goose/config.yaml` (`extensions`) |
 | OpenCode | `.config/opencode/opencode.json(c)` / `config.json` (`mcp.servers`, and v1's `mcp.<name>`); `$OPENCODE_CONFIG` is not read automatically, pass it with `--mcp-config` |
 | Cursor / Windsurf | `.cursor/mcp.json`, `.codeium/windsurf/mcp_config.json` |
@@ -1245,6 +1278,16 @@ asca matches the structure, not those names or hashes. It reads these autostart 
 | same | those signals from elsewhere or inline in the entry, or a hidden-folder script that only talks to a remote host | 🟨 medium |
 | same | a script elsewhere that only talks to a remote host | 🟦 low |
 | same | an interpreter script in a hidden or temp folder with none of these signals, listed so you know it starts | ℹ️ info |
+
+**Known malware files (`host.known-malware`, 🟥 critical).** The program or script each Windows `Run`/`RunOnce`
+value and Startup item starts (including `.lnk` targets), and the `.exe`/`.bat`/`.cmd`/`.ps1` files directly in your
+temp folder, are hashed (SHA-256, up to 64 MB each) and matched against published indicators. Today that's the 7 files
+Rubrik Zero Labs lists for the [WHTNS RAT](https://zerolabs.rubrik.com/blog/ai-agents-under-control-whtns-rat-abuse-codex-and-antigravity)
+(4 Dec 2026), which drives Codex and Antigravity on the infected machine, reads their saved chats and streams new
+Antigravity transcript lines to its operator. Its dropper is saved in the temp folder under a random name. Rubrik
+doesn't say where the RAT itself persists, so asca matches hashes only and doesn't guess paths: a copy elsewhere that
+nothing starts isn't found. The finding tells you to treat the machine as compromised and rotate what those chats and
+agents could reach, from a clean device.
 
 **"Rotate first" becomes "remove the switch first".** When a `host.revoke-switch` is found, every finding whose fix says rotate, revoke, regenerate or deactivate (and every leaked-secret finding) gets this in front of its fix: *remove that persistence first, then rotate from a clean device.* The dashboard's "Leaked keys" cards say the same. The switch finding gives the order: disconnect the machine; stop and delete the unit or LaunchAgent and the script, and run `loginctl disable-linger`; only then revoke the token and rotate everything from a clean device; rebuild. Fingerprints don't change, so baselines still match.
 

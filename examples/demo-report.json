@@ -80,6 +80,7 @@
     "bedrock_bearer_env": 0,
     "user_autostart_entries": 0,
     "system_autostart_entries": 0,
+    "known_malware_files_hashed": 0,
     "hf_snapshots": 0,
     "ollama_models": 0,
     "ai_stack_dirs": 22,
