@@ -136,6 +136,10 @@ def default_roots(home: Path, hermes_home: Path | None, env: dict | None = None)
     codex = Path(env["CODEX_HOME"]).expanduser() if env.get("CODEX_HOME") else home / ".codex"
     roots.append(Root("Codex sessions", codex / "sessions", (".jsonl",)))
     roots.append(Root("Codex prompt history", codex / "history.jsonl"))
+    # Google Antigravity (app/IDE): one transcript per conversation, <id>/.system_generated/logs/transcript.jsonl
+    # (Rubrik Zero Labs on WHTNS, which reads and streams these; app data dir per antigravity.google/docs/mcp)
+    roots.append(Root("Antigravity transcripts", home / ".gemini" / "antigravity" / "brain", (".jsonl",),
+                      prefix="transcript"))
     # Meta Muse (macOS app 14.1): the chat transcript and conversation cache, plain JSON in ~/Library/Caches
     # (observed in a signed-in test install, docs/research/meta-muse.md 3b). ConversationCache isn't
     # namespaced, so only Muse's hatch-* files are read there.

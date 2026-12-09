@@ -316,6 +316,10 @@ def agent_specs(home: Path, env: dict) -> dict[str, _Spec]:
                             [(home / ".gemini" / "oauth_creds.json", "Gemini CLI Google login"),
                              (home / ".gemini" / "mcp-oauth-tokens.json", "Gemini CLI MCP OAuth tokens"),
                              (home / ".gemini" / "a2a-oauth-tokens.json", "Gemini CLI agent-to-agent OAuth tokens")]),
+        # antigravity.google/docs/mcp: global MCP config and the app/IDE's MCP OAuth token store
+        "Antigravity": _Spec([home / ".gemini" / "config" / "mcp_config.json"],
+                             [(home / ".gemini" / "antigravity" / "mcp_oauth_tokens.json",
+                               "Antigravity MCP OAuth tokens")]),
         "goose": _Spec([home / ".config" / "goose" / "config.yaml"],
                        [(home / ".config" / "goose" / "secrets.yaml", "goose secrets (file-based storage)")]),
         "OpenCode": _Spec([home / ".config" / "opencode" / n for n in ("opencode.json", "opencode.jsonc", "config.json")],

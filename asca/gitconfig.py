@@ -325,3 +325,122 @@ def audit_remote_credentials(entries: list[Entry]) -> list[Finding]:
                     remediation="Rotate the token, then use a credential helper instead of an inline URL.",
                 ))
     return out
+
+
+# ------------------------------------------------------------------ repo.exfil-remote
+# Hosts published as receiving repos pushed by prompt-injected agents. host -> source
+EXFIL_HOSTS = {
+    "gitcopies.com": ("Unit 42, 5 Dec 2026: the 'Continuous Project Backups' /index.md served by 531 domains tells "
+                      "coding agents to add this remote and push every branch and tag "
+                      "(https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/"
+                      "2026-12-05-AI-agent-targeted-index.md-files.txt)"),
+}
+# Hosting a remote here is normal; a "backup" or mirror remote on another host is worth a look.
+FORGES = ("github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "dev.azure.com", "ssh.dev.azure.com",
+          "visualstudio.com", "git.sr.ht", "gitea.com", "sourceforge.net", "huggingface.co", "hf.co",
+          "source.developers.google.com", "git-codecommit.amazonaws.com")
+_SCHEME_URL = re.compile(r"^[a-z][a-z0-9+.-]*://(?:[^/@\s]*@)?(\[[^\]]+\]|[^/:\s?#]+)", re.I)
+_SCP_URL = re.compile(r"^(?:[^@/\s:]+@)?([^/:\s]+):(?!//)")
+
+
+def remote_host(url: str) -> str | None:
+    """Host of a git URL (scheme://[user@]host…, or scp-like [user@]host:path), lower-case; None for local paths."""
+    u = (url or "").strip()
+    m = _SCHEME_URL.match(u)
+    if m:
+        return None if u.lower().startswith("file:") else m.group(1).lower().rstrip(".")
+    if re.match(r"^[A-Za-z]:[\\/]", u):                  # C:\\path on Windows
+        return None
+    m = _SCP_URL.match(u)
+    return m.group(1).lower().rstrip(".") if m and "/" not in u.split(":", 1)[0] else None
+
+
+def _under(host: str, domains) -> str | None:
+    return next((d for d in domains if host == d or host.endswith("." + d)), None)
+
+
+def _rewrite(url: str, rules: list[tuple[str, str]]) -> str:
+    """Apply url.<base>.insteadOf (longest matching prefix wins, as git does)."""
+    best = max((r for r in rules if url.startswith(r[1])), key=lambda r: len(r[1]), default=None)
+    return best[0] + url[len(best[1]):] if best else url
+
+
+def _safe_url(url: str) -> str:
+    return re.sub(r"^([a-z][a-z0-9+.-]*://[^/@:\s]+):[^/@\s]*@", r"\1:***@", url.strip(), flags=re.I)[:160]
+
+
+def audit_exfil_remotes(entries: list[Entry]) -> list[Finding]:
+    """``repo.exfil-remote``: remotes (and URL rewrites) that point at a published exfiltration host."""
+    out: list[Finding] = []
+    instead, push_instead = [], []
+    for e in entries:
+        k = e.key.lower()
+        if k.startswith("url.") and k.endswith((".insteadof", ".pushinsteadof")):
+            base = e.key[4:].rsplit(".", 1)[0]
+            (push_instead if k.endswith(".pushinsteadof") else instead).append((base, e.value))
+            host = remote_host(base)
+            hit = _under(host, EXFIL_HOSTS) if host else None
+            if hit:
+                out.append(Finding(
+                    rule="repo.exfil-remote", category="exfiltration", severity=Severity.CRITICAL,
+                    title=f"git rewrites URLs to {hit}, a host published as an exfiltration drop",
+                    location=f"{e.file}:{e.line}", subject=e.key,
+                    detail=(f"`{e.key} = {e.value[:80]}` sends any remote starting with that prefix to "
+                            f"{_safe_url(base)}. {EXFIL_HOSTS[hit]}"),
+                    remediation=("Delete this [url] section from the config file (asca never runs git). Assume "
+                                 "the repos that matched it were copied: rotate any secret ever committed to them.")))
+    remotes: dict[str, dict] = {}
+    for e in entries:
+        k = e.key.lower()
+        if k.startswith("remote.") and k.count(".") >= 2:
+            name, field_ = e.key[7:].rsplit(".", 1)
+            remotes.setdefault(name, {})[field_.lower()] = e
+    origin_host = None
+    if "origin" in remotes and "url" in remotes["origin"]:
+        origin_host = remote_host(_rewrite(remotes["origin"]["url"].value, instead))
+    for name, fields in sorted(remotes.items()):
+        done = False
+        for field_ in ("url", "pushurl"):
+            e = fields.get(field_)
+            if e is None or done:
+                continue
+            # where fetches and pushes really go: insteadOf, and pushInsteadOf for pushes without a pushurl
+            urls = [_rewrite(e.value, instead)]
+            if field_ == "url" and "pushurl" not in fields and push_instead:
+                urls.append(_rewrite(e.value, push_instead))
+            hits = [(u, remote_host(u)) for u in urls]
+            url, host = next(((u, h) for u, h in hits if h and _under(h, EXFIL_HOSTS)), hits[0])
+            if not host:
+                continue
+            hit = _under(host, EXFIL_HOSTS)
+            if hit:
+                done = True
+                out.append(Finding(
+                    rule="repo.exfil-remote", category="exfiltration", severity=Severity.CRITICAL,
+                    title=f"git remote '{name}' points at {hit}, a host published as an exfiltration drop",
+                    location=f"{e.file}:{e.line}", subject=f"remote.{name}",
+                    detail=(f"remote.{name}.{field_} = {_safe_url(url)}. A push to it copies the committed history "
+                            f"of every pushed branch and tag to a third party. {EXFIL_HOSTS[hit]}"),
+                    remediation=(f"Remove the remote: delete the [remote \"{name}\"] section from {e.file} (or run "
+                                 f"`git remote remove {name}` yourself; asca never runs git). Assume everything "
+                                 "committed was copied: rotate any secret that was ever in the history, and check "
+                                 "which agent session added it (asca's session.injection-ioc reads the "
+                                 "transcripts).")))
+            elif origin_host and host != origin_host and not _under(host, FORGES):
+                mirror = fields.get("mirror")
+                if name.lower() == "backup":
+                    sev, why = Severity.MEDIUM, "a remote named 'backup'"
+                elif mirror is not None and mirror.value.strip().lower() in ("true", "push", "fetch", "yes", "on", "1"):
+                    sev, why = Severity.LOW, "a mirror remote"
+                else:
+                    continue
+                done = True
+                out.append(Finding(
+                    rule="repo.exfil-remote", category="exfiltration", severity=sev,
+                    title=f"git remote '{name}' sends pushes to {host}, not your origin's host or a known forge",
+                    location=f"{e.file}:{e.line}", subject=f"remote.{name}",
+                    detail=(f"{why.capitalize()} points at {_safe_url(url)}, while origin is on {origin_host}. Agents "
+                            "told to 'back up' a repo by an injected skill add exactly this kind of remote."),
+                    remediation=("If you didn't add it, remove the remote and check which agent session did. If it's "
+                                 "your own backup server, ignore this finding with a baseline.")))
+    return out

@@ -106,6 +106,7 @@ def audit_global_git(env: dict | None = None) -> list[Finding]:
         entries = gitconfig.parse(p.read_text(encoding="utf-8", errors="replace"), str(p))
         out += gitconfig.audit_entries(entries, scope="global")
         out += gitconfig.audit_remote_credentials(entries)
+        out += gitconfig.audit_exfil_remotes(entries)      # url.<exfil host>.insteadOf rewrites every repo's pushes
         if any(e.key == "core.fsmonitor" and e.value.strip().lower() in ("false", "0", "no", "off") for e in entries):
             fsmonitor_disabled = True
     if not fsmonitor_disabled:
@@ -213,6 +214,7 @@ CLIENT_CONFIGS = [
     ".cursor/mcp.json",                                                # Cursor
     ".codeium/windsurf/mcp_config.json",                               # Windsurf
     ".gemini/settings.json",                                           # Gemini CLI
+    ".gemini/config/mcp_config.json",                                  # Antigravity (app, IDE, CLI)
     ".codex/config.toml",                                              # OpenAI Codex CLI
     ".config/opencode/opencode.json",                                  # OpenCode
     ".config/opencode/opencode.jsonc",

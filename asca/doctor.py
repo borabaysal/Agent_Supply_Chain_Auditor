@@ -54,6 +54,9 @@ def agents_table(home: Path, env: dict) -> list[Agent]:
         Agent("Codex CLI", [over("CODEX_HOME", home / ".codex")], ["Codex sessions", "Codex prompt history"]),
         Agent("Cursor", [(home / ".cursor", "")] + [(s / "Cursor", "") for s in sup], ["Cursor chat store"]),
         Agent("Gemini CLI", [(home / ".gemini", "")]),
+        # app/IDE data in ~/.gemini/antigravity, CLI in ~/.gemini/antigravity-cli (antigravity.google/docs/mcp)
+        Agent("Antigravity", [(home / ".gemini" / "antigravity", ""), (home / ".gemini" / "antigravity-cli", "")],
+              ["Antigravity transcripts"]),
         Agent("goose", [(home / ".config" / "goose", "")]),
         Agent("OpenCode", [(home / ".config" / "opencode", ""), (home / ".local" / "share" / "opencode", "")]),
         Agent("OpenClaw", [(home / ".openclaw", "")]),
@@ -79,6 +82,15 @@ def _mine(st) -> bool:
     return not hasattr(os, "getuid") or st.st_uid == os.getuid()
 
 
+def _listable(d: Path) -> bool:
+    try:
+        with os.scandir(d) as it:
+            next(it, None)
+        return True
+    except OSError:
+        return False
+
+
 def probe(p: Path, home: Path) -> tuple[str, str]:
     """('found'|'absent'|'unreadable', fix) for one folder. Lists it; reads no file."""
     try:
@@ -86,6 +98,10 @@ def probe(p: Path, home: Path) -> tuple[str, str]:
     except FileNotFoundError:
         return "absent", ""
     except PermissionError:
+        # a folder inside another agent's folder that can't be searched (~/.gemini/antigravity when ~/.gemini is
+        # chmod 0): asca can't tell whether it exists, and the parent's own row already reports the problem
+        if p.parent != home and not _listable(p.parent):
+            return "absent", ""
         return "unreadable", _fix(p, home, None)
     except OSError:
         return "absent", ""
