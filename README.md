@@ -6,7 +6,7 @@ Try it on sample data first: `asca demo` (from a git clone: `python3 -m asca dem
 
 ```
 $ asca --repos ~/Projects --telegram fail --env-file ~/.hermes/.env
-asca 0.10.0: FAIL (fail-on high)
+asca 0.11.0: FAIL (fail-on high)
   critical=1  high=2  medium=1  low=5  info=2  suppressed=0
   agents on this host:
     ✅ Hermes Agent 0.23.4 (agent): no known vulnerabilities
@@ -149,7 +149,7 @@ python3 -m asca doctor --format json
 
 ```
 asca doctor: read-only, folder names and counts only (no file contents, no network)
-asca 0.10.0, Python 3.12.8, macOS 15.6
+asca 0.11.0, Python 3.12.8, macOS 15.6
 
 Agents:
   Hermes Agent    found, readable  1204 history file(s)  [~/.hermes]
@@ -199,7 +199,7 @@ asca --instructions-dir ~/shared       # also look for stray AGENTS.md/CLAUDE.md
 Every audit starts by listing the agents it found and their versions, read from files only, whatever checks you switched off. For example:
 
 ```text
-asca 0.10.0: FAIL (fail-on high)
+asca 0.11.0: FAIL (fail-on high)
   critical=0  high=2  medium=1  low=3  info=1  suppressed=0
   agents on this host:
     ✅ Hermes Agent 0.23.4 (agent): no known vulnerabilities
