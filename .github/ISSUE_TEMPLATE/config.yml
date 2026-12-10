@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/borabaysal/Agent_Supply_Chain_Auditor/security/advisories/new
+    about: A way to make asca run scanned content, leak a secret or pass silently. See SECURITY.md.
+  - name: How to test or review asca safely
+    url: https://github.com/borabaysal/Agent_Supply_Chain_Auditor/blob/main/TESTING.md
+    about: Check the package before running it, and what's safe to share.
