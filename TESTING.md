@@ -113,14 +113,25 @@ It's a public GitHub issue, so share only what's safe to make public:
 | Each finding's severity and rule ID (below), or its title with any `name` in backticks replaced by `<name>` | Anything that looks like a key, even with asca's masking |
 
 Finding titles can name your MCP servers, skills or repos. To list only severities and rule IDs, which are the same on
-every machine:
+every machine, write the report to your temp folder, print those two fields from it, then delete it.
+
+macOS and Linux:
 
 ```bash
-asca --repos ~/Projects --format json -o /tmp/asca-report > asca-findings.json
-python3 -c 'import json; [print(f["severity"], f["rule"]) for f in json.load(open("asca-findings.json"))["findings"]]'
+asca --repos ~/Projects -o /tmp/asca-report
+python3 -c 'import json; [print(f["severity"], f["rule"]) for f in json.load(open("/tmp/asca-report.json"))["findings"]]'
+rm /tmp/asca-report.json /tmp/asca-report.md
 ```
 
-`-o /tmp/asca-report` keeps the full report out of your current folder. Delete `asca-findings.json` afterwards.
+Windows (PowerShell, no Python needed):
+
+```powershell
+asca --repos $HOME\Projects -o $env:TEMP\asca-report
+(Get-Content $env:TEMP\asca-report.json -Raw | ConvertFrom-Json).findings | ForEach-Object { "$($_.severity) $($_.rule)" }
+Remove-Item $env:TEMP\asca-report.json, $env:TEMP\asca-report.md
+```
+
+From a git clone, use `python3 -m asca` (Windows: `py -m asca`) instead of `asca`.
 
 Would you rather not post at all? That's fine: tell me only whether it worked and how long it took.
 

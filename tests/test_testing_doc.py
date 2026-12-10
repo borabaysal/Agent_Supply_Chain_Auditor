@@ -91,3 +91,11 @@ def test_tester_form_warns_before_anything_is_pasted():
 def test_code_review_form_sends_security_bugs_to_private_reporting():
     d = yamlmini.load((FORMS / "code-review.yml").read_text(encoding="utf-8"))
     assert "security/advisories/new" in d["body"][0]["attributes"]["value"]
+
+
+def test_share_commands_cover_windows():
+    """/tmp doesn't exist on Windows, and Windows PowerShell 5.1's `>` writes UTF-16: read the report file instead."""
+    text = (ROOT / "TESTING.md").read_text(encoding="utf-8")
+    share = text[text.index("## 4. Tell me what you found"):text.index("## Reviewing the code")]
+    assert "```powershell" in share and "$env:TEMP" in share and "ConvertFrom-Json" in share
+    assert " > " not in share                      # no stdout redirection to a file
