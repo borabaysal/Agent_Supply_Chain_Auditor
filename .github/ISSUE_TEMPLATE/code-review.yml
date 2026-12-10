@@ -24,7 +24,7 @@ body:
     attributes:
       label: File and line
       description: A permalink or `path:line`.
-      placeholder: asca/gitconfig.py:120
+      placeholder: "e.g. asca/gitconfig.py:120"
     validations:
       required: true
   - type: dropdown
@@ -36,8 +36,6 @@ body:
         - "Risky: could leak data or run something, but not exploitable as far as I can tell"
         - "Code quality: unclear, fragile or untested"
         - "Question"
-    validations:
-      required: true
   - type: textarea
     id: suggestion
     attributes:

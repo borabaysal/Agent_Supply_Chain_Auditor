@@ -69,8 +69,14 @@ def test_issue_forms_are_valid():
             assert b["type"] in ("markdown", "input", "textarea", "dropdown", "checkboxes")
             if b["type"] != "markdown":
                 assert b["attributes"]["label"]
+            if b["type"] != "markdown":
+                assert "`" not in b["attributes"]["label"], b["id"]           # labels don't render Markdown
             if b["type"] == "dropdown":
                 assert b["attributes"]["options"]
+                # a required dropdown shows its first option as if chosen; optional ones start at "None"
+                assert not b.get("validations", {}).get("required"), b["id"]
+            ph = b.get("attributes", {}).get("placeholder")
+            assert ph is None or str(ph).startswith("e.g. "), b["id"]       # an example, not a preset answer
 
 
 def test_tester_form_warns_before_anything_is_pasted():
