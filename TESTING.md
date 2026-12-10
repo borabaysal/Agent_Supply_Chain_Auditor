@@ -86,8 +86,11 @@ uvx --from agent-supply-chain-auditor asca demo     # runs it once in a throwawa
 **Inside a container**, if you use Docker. The container can't see your files, so this shows only the demo:
 
 ```bash
-docker run --rm python:3.12-slim sh -c 'pip install -q agent-supply-chain-auditor && asca demo'
+docker run --rm python:3.12-slim sh -c 'pip install -q --root-user-action=ignore --disable-pip-version-check agent-supply-chain-auditor && asca demo'
 ```
+
+The demo reports FAIL on purpose: it plants problems and should find every one. The end of its output lists each
+planted problem with ✅ when asca found it.
 
 **Then your own machine:**
 
