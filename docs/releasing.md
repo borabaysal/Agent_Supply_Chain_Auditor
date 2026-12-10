@@ -22,8 +22,10 @@ token is stored anywhere: PyPI trusts this repository's workflow through OpenID 
 ## Each release
 
 1. Bump the version in **both** `pyproject.toml` and `asca/__init__.py` in a PR. A test fails if they differ.
-2. After it's merged, tag `main` and push the tag:
-   `git tag v0.11.0 && git push origin v0.11.0`.
+2. After it's merged, tag the merged `main` and push the tag:
+   `git checkout main && git pull && git tag v0.11.0 origin/main && git push origin v0.11.0`.
+   Tagging `origin/main` matters: a tag on a local `main` that wasn't pulled points at the previous release, and the
+   version check stops the workflow.
 3. The workflow then:
    - checks that the tag, `pyproject.toml` and `asca.__version__` agree (`scripts/release_check.py`);
    - builds the sdist and wheel once;
@@ -42,6 +44,9 @@ step, fix it, bump to the next version and tag again.
 
 - PyPI shows the attestations on each file's page ("Provenance").
 - GitHub build provenance: `gh attestation verify <file> --repo borabaysal/Agent_Supply_Chain_Auditor`.
+- PyPI attestation, without downloading anything first: `uvx pypi-attestations verify pypi --repository
+  https://github.com/borabaysal/Agent_Supply_Chain_Auditor pypi:agent_supply_chain_auditor-<version>-py3-none-any.whl`.
+- Bump the `V=` line in [TESTING.md](../TESTING.md) with the version (a test checks it).
 
 ## What stays the same
 

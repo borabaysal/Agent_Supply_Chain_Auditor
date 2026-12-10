@@ -1,0 +1,45 @@
+name: Code review
+description: Something in asca's code is wrong, risky or unclear. Security bugs go to private reporting instead.
+title: "Code review: "
+labels: ["code-review"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reading the code.
+
+        > [!CAUTION]
+        > **Security bug?** If asca can be made to run something it scans, write a secret into its output, or pass a config it couldn't read, report it privately with [Report a vulnerability](https://github.com/borabaysal/Agent_Supply_Chain_Auditor/security/advisories/new) instead ([SECURITY.md](https://github.com/borabaysal/Agent_Supply_Chain_Auditor/blob/main/SECURITY.md)). This issue is public.
+
+        Use synthetic secrets only in examples.
+  - type: textarea
+    id: concern
+    attributes:
+      label: Concern
+      description: What's wrong, and why it matters.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: File and line
+      description: A permalink or `path:line`.
+      placeholder: asca/gitconfig.py:120
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: How serious is it?
+      options:
+        - "Wrong result: a false alarm or a missed problem"
+        - "Risky: could leak data or run something, but not exploitable as far as I can tell"
+        - "Code quality: unclear, fragile or untested"
+        - "Question"
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested fix or reproducer
+      render: text

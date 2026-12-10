@@ -1,0 +1,89 @@
+name: Tester feedback
+description: You ran asca on your machine. Tell us what made sense and what didn't. Public, so share counts and rule IDs only.
+title: "Tester feedback: "
+labels: ["tester-feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing asca. **This issue is public.**
+
+        > [!WARNING]
+        > Do not paste paths, usernames, host names, repo or project names, report contents (`asca-report.md` / `.json`) or anything that looks like a key, even masked.
+
+        [TESTING.md](https://github.com/borabaysal/Agent_Supply_Chain_Auditor/blob/main/TESTING.md#4-tell-me-what-you-found) shows what's safe to share and a one-line command that lists severities and rule IDs only. Every field except the first two is optional.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - Windows (WSL)
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed it
+      options:
+        - uv tool install
+        - pipx
+        - pip
+        - git clone + python3 -m asca
+        - only ran it once (uvx / Docker)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: asca version
+      description: Output of `asca --version`.
+      placeholder: asca 0.x.y
+  - type: checkboxes
+    id: verified
+    attributes:
+      label: Did you check the package first?
+      options:
+        - label: I verified the package's attestation (pypi-attestations or gh attestation verify)
+        - label: I read some of the code
+        - label: I ran `asca demo` before scanning my machine
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`asca doctor` output"
+      description: It shows counts and agent names only, no paths or keys. Remove anything you'd rather not share.
+      render: text
+  - type: textarea
+    id: summary
+    attributes:
+      label: Scan summary lines
+      description: "The two lines at the top of the scan, e.g. `asca 0.x.y: FAIL (fail-on high)` and `critical=0  high=2 …`."
+      render: text
+  - type: textarea
+    id: findings
+    attributes:
+      label: Findings (severity and rule ID)
+      description: "One per line, e.g. `high pin.mcp-package`. Or the titles, with every name in backticks replaced by `<name>`."
+      render: text
+  - type: textarea
+    id: made-sense
+    attributes:
+      label: Did each finding make sense? What did you do about it?
+      description: "For example: fixed it; it's intentional, added a baseline; didn't understand the fix."
+  - type: textarea
+    id: wrong
+    attributes:
+      label: Anything it got wrong?
+      description: A false alarm, a problem you know about that it missed, a crash, a confusing message.
+  - type: input
+    id: minutes
+    attributes:
+      label: Minutes from install to the first useful finding
+      placeholder: "10"
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else

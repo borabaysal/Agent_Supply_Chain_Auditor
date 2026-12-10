@@ -1,0 +1,141 @@
+# Testing or reviewing asca
+
+Thanks for taking a look. This page is for two kinds of people:
+
+- **Testers**: run asca on your own machine and tell me what made sense and what didn't.
+- **Code reviewers**: read the code and tell me what's wrong with it.
+
+asca reads your agents' config files, chat history and API key locations. Be suspicious of any tool like that,
+including this one, and of anyone who asks you to run it. You don't have to trust me: every step below can be checked,
+and you can stop at any of them.
+
+Everything happens in public: this page, the code, the releases and the [feedback form](#4-tell-me-what-you-found).
+Nobody should ask you to send results by private message.
+
+## 1. What asca does and never does
+
+Read it first: the [Safety properties](README.md#safety-properties-of-the-auditor-itself) and the
+[security policy](SECURITY.md). In short:
+
+- **It only reads.** Config folders of the agents on your machine (Claude Code, Codex, Cursor, Hermes, Gemini CLI,
+  Antigravity and others), their saved chats, MCP server settings, IDE extensions, startup entries, and the `.git`
+  folders of repos you point it at with `--repos`. The [What it checks](README.md#what-it-checks) table lists everything.
+- **It never runs what it scans.** No `git`, no `npm`, no scanned program. `.git/config` is read as text.
+- **It never prints your secrets.** A leaked key is shown as its first 4 characters, its length and a short hash.
+- **It makes no network calls** unless you turn on an online option (they're listed under
+  [Requirements](README.md#requirements)).
+- **It writes one report**, `asca-report.md` and `asca-report.json` in the folder you run it from, readable only by you.
+  Nothing is uploaded anywhere.
+- **It has no dependencies.** It's Python standard library only. The package holds Python source and metadata, no
+  compiled code.
+
+## 2. Check the package before you run it
+
+Every release is built and uploaded by this repo's
+[release workflow](.github/workflows/release.yml) on GitHub Actions, not from anyone's laptop. Each file carries two
+signed statements of where it was built: a PyPI attestation and a GitHub build provenance. Checking either one proves
+the file came from that workflow in this repo. PyPI never lets a file be replaced under the same name, so the file you
+check is the file you install.
+
+Set the version you want to check (the latest is on [PyPI](https://pypi.org/project/agent-supply-chain-auditor/)):
+
+```bash
+V=0.11.0
+```
+
+**With uv** (the [README's install method](README.md#a-install-the-asca-command-no-git-no-system-python)):
+
+```bash
+uvx pypi-attestations verify pypi --repository https://github.com/borabaysal/Agent_Supply_Chain_Auditor \
+  pypi:agent_supply_chain_auditor-$V-py3-none-any.whl
+# OK: agent_supply_chain_auditor-…-py3-none-any.whl
+uv tool install --python 3.12 agent-supply-chain-auditor==$V
+```
+
+**With pip, checking the exact file you install:**
+
+```bash
+python3 -m pip download --no-deps -d asca-check agent-supply-chain-auditor==$V
+uvx pypi-attestations verify pypi --repository https://github.com/borabaysal/Agent_Supply_Chain_Auditor \
+  asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl
+gh attestation verify asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl \
+  --repo borabaysal/Agent_Supply_Chain_Auditor     # the same check with the GitHub CLI (needs `gh auth login`)
+pipx install asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl     # or: uv tool install <that file>
+```
+
+`pypi-attestations` is the Python Packaging Authority's verifier. If it can't find a signature from this repo, or the
+file was changed by even one byte, it prints "Verification failed" and you should stop.
+
+You installed an exact version, so `uv tool upgrade` won't move past it. To upgrade later, check the new version the
+same way and install it again.
+
+The wheel is a zip file of plain Python: `unzip -l asca-check/*.whl` lists it, and you can read any file in it.
+
+**Or read the code you run.** Clone the repo and run it with `python3 -m asca` instead
+([Install B](README.md#b-from-a-git-clone)). It needs git and Python 3.10+, nothing else.
+
+## 3. Try it without trusting it, then for real
+
+**Fake data first.** `asca demo` builds a fake home folder in a temp directory, plants fake problems in it, scans it
+and deletes it. Nothing real is read ([details](README.md#try-it-first-asca-demo)).
+
+```bash
+uvx --from agent-supply-chain-auditor asca demo     # runs it once in a throwaway environment, installs nothing
+```
+
+**Inside a container**, if you use Docker. The container can't see your files, so this shows only the demo:
+
+```bash
+docker run --rm python:3.12-slim sh -c 'pip install -q --root-user-action=ignore --disable-pip-version-check agent-supply-chain-auditor && asca demo'
+```
+
+The demo reports FAIL on purpose: it plants problems and should find every one. The end of its output lists each
+planted problem with ✅ when asca found it.
+
+**Then your own machine:**
+
+```bash
+asca doctor                    # what asca can see: agents, chat history, repos (no paths, names or keys)
+asca --repos ~/Projects        # the scan; point --repos at the folder that holds your repos
+```
+
+`--repos` scans every repo under that folder. Your whole home folder works, but takes longer.
+
+## 4. Tell me what you found
+
+Use the [tester feedback form](https://github.com/borabaysal/Agent_Supply_Chain_Auditor/issues/new?template=tester-feedback.yml).
+It's a public GitHub issue, so share only what's safe to make public:
+
+| Share | Don't share |
+|---|---|
+| The full `asca doctor` output (it has no paths, names or keys) | The report files (`asca-report.md`, `asca-report.json`) |
+| The two summary lines: `asca <version>: PASS/FAIL …` and `critical=… high=…` | Paths, usernames, host names, repo or project names |
+| Each finding's severity and rule ID (below), or its title with any `name` in backticks replaced by `<name>` | Anything that looks like a key, even with asca's masking |
+
+Finding titles can name your MCP servers, skills or repos. To list only severities and rule IDs, which are the same on
+every machine:
+
+```bash
+asca --repos ~/Projects --format json -o /tmp/asca-report > asca-findings.json
+python3 -c 'import json; [print(f["severity"], f["rule"]) for f in json.load(open("asca-findings.json"))["findings"]]'
+```
+
+`-o /tmp/asca-report` keeps the full report out of your current folder. Delete `asca-findings.json` afterwards.
+
+Would you rather not post at all? That's fine: tell me only whether it worked and how long it took.
+
+## Reviewing the code
+
+Read anything. The parts that matter most for safety:
+
+- [`asca/gitconfig.py`](asca/gitconfig.py): reads `.git/config` without running git.
+- [`asca/model.py`](asca/model.py): `redact()`, how secrets are masked before anything is printed.
+- [`asca/sessions.py`](asca/sessions.py): how chat history is searched.
+- [`tests/`](tests): for example, the tests that block process spawning and check that nothing ran.
+
+Report what you find with the
+[code review form](https://github.com/borabaysal/Agent_Supply_Chain_Auditor/issues/new?template=code-review.yml).
+**A security bug**, such as a way to make asca run something it scans, leak a secret into its output, or pass a
+config it couldn't read, should go through GitHub's private
+[Report a vulnerability](https://github.com/borabaysal/Agent_Supply_Chain_Auditor/security/advisories/new) instead
+([SECURITY.md](SECURITY.md)).

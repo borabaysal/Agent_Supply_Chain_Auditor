@@ -4,6 +4,9 @@ Find the API keys, unpinned MCP servers and risky settings your AI agents left o
 
 Try it on sample data first: `asca demo` (from a git clone: `python3 -m asca demo`). See [Install](#install).
 
+Want to test or review it? See [TESTING.md](TESTING.md): how to check the package before you run it, and how to send
+feedback in public.
+
 ```
 $ asca --repos ~/Projects --telegram fail --env-file ~/.hermes/.env
 asca 0.11.0: FAIL (fail-on high)
