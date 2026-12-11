@@ -16,6 +16,14 @@ advisories, and with ``--online-advisories`` against OSV and GitHub advisories f
 |---|---|---|
 | ``awslabs.document-loader-mcp-server`` (PyPI) | ``>= 1.0.10, < 1.0.21`` | CVE-2026-130901, AWS bulletin 2026-195-AWS |
 | ``mcp-server-git`` (PyPI) | ``< 2026.11.27`` | GHSA-6663-fm5v-gqm5 (no CVE): a repository's own .git/config runs programs through Git LFS |
+| ``mcp-server-git`` (PyPI) | ``< 2026.12.5`` | 20 advisories (servers v2.7.0), incl. GHSA-j4hr-p3xr-v32q: hooks defined in .git/config (Git 2.54+) |
+| ``mcp-server-fetch`` (PyPI) | ``< 2026.12.5`` | 4 advisories (memory exhaustion, hang, robots.txt BOM) |
+| ``@modelcontextprotocol/server-filesystem`` (npm) | ``< 2.4.2`` | 5 advisories, incl. 3 ``--read-only-dir`` bypasses |
+| ``@modelcontextprotocol/server-memory`` (npm) | ``< 2.2.3`` | 3 advisories (symlink races) |
+
+The npm servers used date versions (``2026.8.31``) before restarting at 1.0.0, and npm ranks those above 2.x: a
+pinned date release gets its own medium finding (``mcp.date-version-trap``), because no range matches it and no
+update offers the fix.
 
 For document-loader, AWS says setting ``DOCUMENT_BASE_DIR`` (to the document folder, never ``/``) mitigates
 it when you can't upgrade, so a set value lowers the finding to medium, and ``/`` is flagged on its own.
@@ -39,9 +47,48 @@ ADVISORIES: dict[tuple[str, str], list[dict]] = {
         "summary": "Git LFS runs programs named by the repository's own .git/config (lfs.extension.<name>.clean/"
                    "smudge, lfs.customtransfer.<name>.path with lfs.standaloneTransferAgent), so the read-only "
                    "git_status tool runs code in a hostile repository when Git LFS is installed; no CVE",
-        "url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5"}],
+        "url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5"},
+        {'ids': ['GHSA-j4hr-p3xr-v32q', 'GHSA-3r4g-w7c3-fqrx', 'GHSA-72h3-v69g-xwxj', 'GHSA-crwj-9h86-9238', 'GHSA-pjvq-3c9r-6h2q', 'GHSA-xg98-h8vw-5545'], 'ranges': ['< 2026.12.5'], 'fixed': '2026.12.5', 'severity': 'critical', 'summary': "20 advisories fixed in 2026.12.5 (servers v2.7.0, 5 Dec 2026), 5 critical and 10 high: hooks a repository defines in its .git/config (Git 2.54+) run on the read-only git_status (GHSA-j4hr-p3xr-v32q); the repo's gpg.program runs via git_merge/git_branch; submodule filter drivers, a hidden .git's filter and core.worktree filters run; a filter in an include file runs; several ways to write or read outside --repository", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories'}],
+    ("PyPI", "mcp-server-fetch"): [{'ids': ['GHSA-3xw7-4r9f-3qf8', 'GHSA-8hv3-6wmw-hg7m', 'GHSA-ggc4-rvqq-2xjh', 'GHSA-m4f6-xq5r-g74q'], 'ranges': ['< 2026.12.5'], 'fixed': '2026.12.5', 'severity': 'medium', 'summary': "a small page or robots.txt can exhaust the server's memory or hang it for minutes, and robots.txt is ignored when it starts with a UTF-8 BOM (fixed in 2026.12.5)", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories'}],
+    ("npm", "@modelcontextprotocol/server-filesystem"): [{'ids': ['GHSA-74fx-4rhc-wgcp', 'GHSA-wvx6-97c6-mr3g', 'GHSA-xchx-7969-4mm4', 'GHSA-v9mf-5f74-gfqh', 'GHSA-6ffx-f875-85xq'], 'ranges': ['< 2.4.2'], 'fixed': '2.4.2', 'severity': 'high', 'summary': '5 advisories fixed in 2.4.2 (5 Dec 2026): --read-only-dir can be bypassed on case-insensitive Linux mounts (high), through move_file with intermediate symlinks, and by create_directory with an NFC-twin symlink; a non-UTF-8 allowed directory resolves to a sibling symlink; symlink errors leak outside paths', 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories'}],
+    ("npm", "@modelcontextprotocol/server-memory"): [{'ids': ['GHSA-72p8-6x4x-6673', 'GHSA-48j5-hj63-c82c', 'GHSA-8qfg-5898-h84g'], 'ranges': ['< 2.2.3'], 'fixed': '2.2.3', 'severity': 'medium', 'summary': "symlink races: a planted symlink at the memory file leaks its target on save, saveGraph's temp path exposes protected files (fixed in 2.2.2), refreshLock touches any file the server user owns (fixed in 2.2.3)", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories'}],
 }
-REVIEWED_AT = "2026-12-01"
+REVIEWED_AT = "2026-12-11"
+
+# The official npm servers were published with date versions (2025.x, 2026.x) until 2026.8.31, then restarted at
+# 1.0.0 (11 Oct 2026). Semver ranks 2026.8.31 above 2.4.2, so no advisory range ("< 2.4.2") matches it, and `npm
+# update` or a caret range never offers the fixed 2.x line. package -> (last date release, first semver release, date)
+DATE_LINE = {
+    "@modelcontextprotocol/server-filesystem": ("2026.8.31", "1.0.0", "2026-10-11"),
+    "@modelcontextprotocol/server-memory": ("2026.8.31", "1.0.0", "2026-10-11"),
+}
+
+
+def date_line(ecosystem: str, package: str, version: str) -> tuple[str, str, str] | None:
+    """DATE_LINE row when *version* is one of the package's old date releases (major 2025 or later)."""
+    if ecosystem != "npm" or package.lower() not in DATE_LINE:
+        return None
+    m = re.match(r"^(\d+)\.", version)
+    return DATE_LINE[package.lower()] if m and int(m.group(1)) >= 2025 else None
+
+
+def date_line_finding(location: str, name: str, package: str, version: str, rule: str = "mcp.date-version-trap"):
+    from . import agentvers
+    row = date_line("npm", package, version)
+    if not row:
+        return None
+    fixed = max((r["fixed"] for r in ADVISORIES.get(("npm", package.lower()), []) if r.get("fixed")),
+                key=lambda v: agentvers.parse(v) or (), default="the latest 2.x")
+    return Finding(
+        rule=rule, category="mcp", severity=Severity.MEDIUM,
+        title=f"MCP server `{name}` runs {package} {version}, an old date-versioned release that updates skip",
+        location=location, subject=f"{name}:{package}@{version}",
+        detail=f"{package} used date versions until {row[0]}, then restarted at {row[1]} ({row[2]}). npm ranks "
+               f"{version} above every 2.x release, so `npm update`, `npx` cache refreshes and caret ranges never "
+               f"offer the fixed line, and advisory ranges such as \"< {fixed}\" don't match it either. Whether "
+               f"each later advisory applies to this old code isn't confirmed; it hasn't received any fix since "
+               f"{row[0]}.",
+        remediation=f"Pin the current release explicitly: `{package}@{fixed}`, then restart the agent.")
 _SEV = {"critical": Severity.CRITICAL, "high": Severity.HIGH, "medium": Severity.MEDIUM, "moderate": Severity.MEDIUM,
         "low": Severity.LOW}
 _FROZEN_FLAGS = {"--constraints", "-c", "--constraint", "--with-requirements", "--require-hashes", "--locked",
@@ -138,6 +185,10 @@ def audit(location: str, name: str, argv: list[str], env: dict | None = None) ->
             if any(agentvers.in_range(launch["version"], rng) for rng in r["ranges"])]
     if rows:
         out.append(_vuln_finding(location, name, launch, rows, env))
+    trap = date_line_finding(location, name, launch["package"], launch["version"]) \
+        if launch["ecosystem"] == "npm" else None
+    if trap:
+        out.append(trap)
     if not launch["frozen"]:
         how = ("a local install from the package's lockfile (`npm ci` in a dedicated folder) or a container image "
                "pinned by digest" if launch["ecosystem"] == "npm" else

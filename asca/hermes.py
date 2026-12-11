@@ -193,14 +193,54 @@ def audit_plugins(home: Path, stats: dict) -> list[Finding]:
 
 
 def audit_git_dir(git_dir: Path, worktree: Path) -> list[Finding]:
+    """The repo's .git/config, every file it includes, and each submodule's git dir under .git/modules (their
+    configs, includes and hooks). git reads all of them on a plain `git status`, so each key that names a program
+    counts the same wherever it sits. An included file outside the repo (`~/.gitconfig-work`) is graded like your
+    global config: you put it there."""
     out: list[Finding] = []
-    cfg = git_dir / "config"
-    if cfg.exists():
-        entries = gitconfig.parse(cfg.read_text(encoding="utf-8", errors="replace"), str(cfg))
-        out.extend(gitconfig.audit_entries(entries, scope="repo", repo=worktree))
-        out.extend(gitconfig.audit_remote_credentials(entries))
-        out.extend(gitconfig.audit_exfil_remotes(entries))
+    seen: set[str] = set()
+
+    def inside(p: Path) -> bool:
+        for root in (git_dir, worktree):
+            try:
+                p.resolve().relative_to(root.resolve())
+                return True
+            except (ValueError, OSError):
+                continue
+        return False
+
+    def chain(cfg: Path, scope: str, depth: int, acc: list) -> list:
+        """[(scope, entries)] for a config file and everything it includes, in git's reading order."""
+        try:
+            key = str(cfg.resolve())
+        except OSError:
+            return acc
+        if key in seen or depth > gitconfig.MAX_INCLUDE_DEPTH:
+            return acc
+        seen.add(key)
+        entries = gitconfig.read_config(cfg)
+        if entries is None:
+            return acc
+        acc.append((scope, entries))
+        for inc in gitconfig.include_targets(entries, cfg):
+            if inc.is_file():
+                chain(inc, "repo" if scope == "repo" and inside(inc) else "global", depth + 1, acc)
+        return acc
+
+    def audit_chain(cfg: Path) -> None:
+        files = chain(cfg, "repo", 0, [])
+        merged = [e for _scope, entries in files for e in entries]
+        for scope, entries in files:
+            out.extend(gitconfig.audit_entries(entries, scope=scope, repo=worktree, context=merged))
+            out.extend(gitconfig.audit_remote_credentials(entries))
+            out.extend(gitconfig.audit_exfil_remotes(entries))
+
+    if (git_dir / "config").exists():
+        audit_chain(git_dir / "config")
     out.extend(gitconfig.audit_hooks(git_dir))
+    for sub in gitconfig.submodule_git_dirs(git_dir):
+        audit_chain(sub / "config")
+        out.extend(gitconfig.audit_hooks(sub))
     return out
 
 

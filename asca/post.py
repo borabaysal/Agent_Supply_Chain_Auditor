@@ -179,7 +179,7 @@ INCIDENTS = [
              "https://corelight.com/blog/mcp-server-supply-chain-risk",
              "One MCP server pinned to a single release ran with 15 different dependency sets in five weeks.",
              "Are my 'pinned' MCP servers actually frozen?",
-             ("mcp.launcher-dep-drift",), _demo_mcp("npx", ["-y", "@modelcontextprotocol/server-filesystem@2025.8.21"])),
+             ("mcp.launcher-dep-drift",), _demo_mcp("npx", ["-y", "@modelcontextprotocol/server-filesystem@2.4.2"])),
     Incident("document-loader", "AWS document-loader MCP server path traversal", "2026", "AWS security bulletin",
              "https://aws.amazon.com/security/security-bulletins/2026-195-aws/",
              "AWS's document-loader MCP server skipped its base-directory restriction under common CI settings "

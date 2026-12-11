@@ -120,7 +120,7 @@
       "location": "/home/demo/work/take-home/.git/config:5",
       "subject": "lfs.extension.asca-demo.clean",
       "detail": "With Git LFS installed, git-lfs runs it for every LFS file whose stat data changed, so an agent's silent `git status` executes it (GitSpawn, LFS edition; GHSA-6663-fm5v-gqm5). Value: `echo asca-demo-never-runs %f` (scope: repo).",
-      "remediation": "Don't run git or an agent in this repo until it's gone: edit .git/config by hand and delete `lfs.extension.asca-demo.clean`. Upgrade mcp-server-git to 2026.11.27 or later; it empties these keys and turns LFS downloads off.",
+      "remediation": "Don't run git or an agent in this repo until it's gone: edit .git/config by hand and delete `lfs.extension.asca-demo.clean`. Upgrade mcp-server-git to 2026.12.5 or later; it empties these keys and turns LFS downloads off.",
       "suppressed": false,
       "suppress_reason": "",
       "fingerprint": "ca16c3c368c45d79"

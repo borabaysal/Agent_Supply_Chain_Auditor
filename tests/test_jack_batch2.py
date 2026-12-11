@@ -41,8 +41,12 @@ def test_lfs_key_makes_check_repo_say_do_not_open(tmp_path):
 
 def test_mcp_server_git_pinned_below_fix():
     hit = [f for f in mcpvers.audit("c", "git", ["uvx", "mcp-server-git==2026.11.18"]) if f.rule == "mcp.vulnerable-version"]
-    assert len(hit) == 1 and "GHSA-6663-fm5v-gqm5" in hit[0].subject and "2026.11.27" in hit[0].remediation
-    assert not [f for f in mcpvers.audit("c", "git", ["uvx", "mcp-server-git==2026.11.27"])
+    # 2026.11.27 fixed GHSA-6663 but 2026.12.5 fixed 20 more (servers v2.7.0), so the advice is the newest fix
+    assert len(hit) == 1 and "GHSA-6663-fm5v-gqm5" in hit[0].subject and "2026.12.5" in hit[0].remediation
+    mid = [f for f in mcpvers.audit("c", "git", ["uvx", "mcp-server-git==2026.11.27"])
+           if f.rule == "mcp.vulnerable-version"]
+    assert len(mid) == 1 and "GHSA-6663-fm5v-gqm5" not in mid[0].subject and "GHSA-j4hr-p3xr-v32q" in mid[0].subject
+    assert not [f for f in mcpvers.audit("c", "git", ["uvx", "mcp-server-git==2026.12.5"])
                 if f.rule == "mcp.vulnerable-version"]
 
 

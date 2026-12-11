@@ -17,6 +17,10 @@ asca reads the version from package metadata:
 | ``@modelcontextprotocol/sdk`` (npm) | ``< 1.32.0`` | CVE-2026-111769 / GHSA-6prh-2h8m-c8cw: HTTP transports and OAuth requests followed cross-origin redirects with custom headers and token-request bodies |
 | ``@modelcontextprotocol/client`` (npm) | ``>= 2.0.0, < 2.3.0`` | CVE-2026-111769 / GHSA-6prh-2h8m-c8cw |
 | ``mcp-server-git`` (PyPI) | ``< 2026.11.27`` | GHSA-6663-fm5v-gqm5 (no CVE): Git LFS runs programs named by a repository's .git/config |
+| ``mcp-server-git`` (PyPI) | ``< 2026.12.5`` | 20 advisories (servers v2.7.0), incl. GHSA-j4hr-p3xr-v32q |
+| ``mcp-server-fetch`` (PyPI) | ``< 2026.12.5`` | 4 advisories |
+| ``@modelcontextprotocol/server-filesystem`` (npm) | ``< 2.4.2`` | 5 advisories, incl. 3 ``--read-only-dir`` bypasses |
+| ``@modelcontextprotocol/server-memory`` (npm) | ``< 2.2.3`` | 3 advisories |
 
 One finding per installed copy. With ``--online-advisories`` OSV and the GitHub Advisory Database are asked about
 each installed version as well. The OAuth advisories need more than an upgrade, so their remediation says what
@@ -29,6 +33,7 @@ import os
 import re
 from pathlib import Path
 
+from . import mcpvers
 from .model import Finding, Severity
 
 _OAUTH_PY = ("Upgrade, then: pass `issuer=` to `ClientCredentialsOAuthProvider` / `PrivateKeyJWTOAuthProvider` (without "
@@ -80,13 +85,18 @@ TABLE: dict[tuple[str, str], list[dict]] = {
         "label": "mcp-server-git", "summary": "Git LFS runs programs named by a repository's own .git/config, so the "
                                               "read-only git_status tool runs code in a hostile repository; no CVE",
         "extra": "Docker images don't move with PyPI: rebuild `mcp/git` after upgrading.",
-        "url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5"}],
+        "url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5"},
+        {'ids': ['GHSA-j4hr-p3xr-v32q', 'GHSA-3r4g-w7c3-fqrx', 'GHSA-72h3-v69g-xwxj', 'GHSA-crwj-9h86-9238', 'GHSA-pjvq-3c9r-6h2q', 'GHSA-xg98-h8vw-5545'], 'ranges': ['< 2026.12.5'], 'fixed': {'': '2026.12.5'}, 'severity': 'critical', 'summary': "20 advisories fixed in 2026.12.5 (servers v2.7.0, 5 Dec 2026), 5 critical and 10 high: hooks a repository defines in its .git/config (Git 2.54+) run on the read-only git_status (GHSA-j4hr-p3xr-v32q); the repo's gpg.program runs via git_merge/git_branch; submodule filter drivers, a hidden .git's filter and core.worktree filters run; a filter in an include file runs; several ways to write or read outside --repository", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories', 'label': 'mcp-server-git', 'extra': "Docker images don't move with PyPI: rebuild `mcp/git` after upgrading."}],
+    ("PyPI", "mcp-server-fetch"): [{'ids': ['GHSA-3xw7-4r9f-3qf8', 'GHSA-8hv3-6wmw-hg7m', 'GHSA-ggc4-rvqq-2xjh', 'GHSA-m4f6-xq5r-g74q'], 'ranges': ['< 2026.12.5'], 'fixed': {'': '2026.12.5'}, 'severity': 'medium', 'summary': "a small page or robots.txt can exhaust the server's memory or hang it for minutes, and robots.txt is ignored when it starts with a UTF-8 BOM (fixed in 2026.12.5)", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories', 'label': 'mcp-server-fetch'}],
+    ("npm", "@modelcontextprotocol/server-filesystem"): [{'ids': ['GHSA-74fx-4rhc-wgcp', 'GHSA-wvx6-97c6-mr3g', 'GHSA-xchx-7969-4mm4', 'GHSA-v9mf-5f74-gfqh', 'GHSA-6ffx-f875-85xq'], 'ranges': ['< 2.4.2'], 'fixed': {'2': '2.4.2', '1': '2.4.2'}, 'severity': 'high', 'summary': '5 advisories fixed in 2.4.2 (5 Dec 2026): --read-only-dir can be bypassed on case-insensitive Linux mounts (high), through move_file with intermediate symlinks, and by create_directory with an NFC-twin symlink; a non-UTF-8 allowed directory resolves to a sibling symlink; symlink errors leak outside paths', 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories', 'label': 'MCP filesystem server'}],
+    ("npm", "@modelcontextprotocol/server-memory"): [{'ids': ['GHSA-72p8-6x4x-6673', 'GHSA-48j5-hj63-c82c', 'GHSA-8qfg-5898-h84g'], 'ranges': ['< 2.2.3'], 'fixed': {'2': '2.2.3', '1': '2.2.3'}, 'severity': 'medium', 'summary': "symlink races: a planted symlink at the memory file leaks its target on save, saveGraph's temp path exposes protected files (fixed in 2.2.2), refreshLock touches any file the server user owns (fixed in 2.2.3)", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories', 'label': 'MCP memory server'}],
 }
-REVIEWED_AT = "2026-12-01"
+REVIEWED_AT = "2026-12-11"
 GLOBAL_NPM = True                     # tests switch this off
 _SEV = {"critical": Severity.CRITICAL, "high": Severity.HIGH, "medium": Severity.MEDIUM, "low": Severity.LOW}
-NPM_PACKAGES = ("@modelcontextprotocol/sdk", "@modelcontextprotocol/client")
-PY_PACKAGES = ("mcp", "mcp-server-git")
+NPM_PACKAGES = ("@modelcontextprotocol/sdk", "@modelcontextprotocol/client",
+                "@modelcontextprotocol/server-filesystem", "@modelcontextprotocol/server-memory")
+PY_PACKAGES = ("mcp", "mcp-server-git", "mcp-server-fetch")
 SKIP = {".git", ".venv", "venv", "__pycache__", "dist", "build", ".next", "vendor"}
 MAX_REPO_DIRS = 20_000
 
@@ -204,6 +214,19 @@ def audit(home: Path, stats: dict, *, sites=(), npm_roots=(), repos=(), online: 
     found = installs(home, sites=sites, npm_roots=npm_roots, repos=repos)
     stats["mcp_sdk_installs"] = len(found)
     for eco, name, ver, path, label in found:
+        trap = mcpvers.date_line(eco, name, ver)
+        if trap:
+            fixed = _fixed_for(TABLE[(eco, name)][0], "2.0.0") if TABLE.get((eco, name)) else "the latest 2.x"
+            out.append(Finding(
+                rule="mcp.date-version-trap", category="mcp", severity=Severity.MEDIUM,
+                title=f"{name} {ver} installed in {label} is an old date-versioned release that updates skip",
+                location=str(path), subject=f"{eco}:{name}@{ver}",
+                detail=f"{name} used date versions until {trap[0]}, then restarted at {trap[1]} ({trap[2]}). npm ranks "
+                       f"{ver} above every 2.x release, so `npm update` and caret ranges never offer the fixed line, and "
+                       f"advisory ranges don't match it. Whether each later advisory applies to this old code isn't "
+                       f"confirmed; it hasn't received any fix since {trap[0]}. Read from {path}.",
+                remediation=f"Install the current release explicitly: `npm install -g {name}@{fixed}` (or in the "
+                            f"project that holds it)."))
         rows = [r for r in TABLE.get((eco, name), []) if any(agentvers.in_range(ver, rng) for rng in r["ranges"])]
         live = []
         if online:

@@ -183,6 +183,15 @@ SINK_RULES: list[tuple[str, str, Severity, str, str]] = [
      "lfs.standaloneTransferAgent makes Git LFS use a custom transfer program for every object",
      "Combined with lfs.customtransfer.<name>.path, every LFS download runs that program, no server needed "
      "(GHSA-6663-fm5v-gqm5)."),
+    # Git 2.54+ runs hooks defined in configuration: hook.<name>.command runs on each hook.<name>.event, in addition
+    # to hook scripts. core.hooksPath doesn't touch them (it only moves the hooks folder), so the usual
+    # "hooksPath = /dev/null" hardening misses them. GHSA-j4hr-p3xr-v32q: mcp-server-git <= 2026.11.27 ran one through
+    # post-index-change on the read-only git_status tool.
+    ("hook.*.command", "git.config-hook", Severity.CRITICAL,
+     "hook.<name>.command defines a hook git runs (Git 2.54+)",
+     "Git 2.54 and later run it on the hook event(s) it names, in addition to hook scripts, and core.hooksPath (even "
+     "pointed at /dev/null) doesn't stop it. `post-index-change` fires when `git status` refreshes the index and "
+     "`reference-transaction` on any ref update, so an agent's silent `git status` can run it (GHSA-j4hr-p3xr-v32q)."),
     ("alias.*", "git.alias-shell", Severity.LOW,
      "alias runs a shell command", "`!`-prefixed aliases execute a shell command when the alias is typed."),
 ]
@@ -225,15 +234,39 @@ def _is_safe_value(rule: str, key: str, value: str) -> bool:
         return v in ("/dev/null", "nul")
     if rule == "git.diff-external":
         return v == ""
-    if rule == "git.lfs-program":
+    if rule in ("git.lfs-program", "git.config-hook"):
         return v == ""
     return False
 
 
-def audit_entries(entries: list[Entry], *, scope: str, repo: Path | None = None) -> list[Finding]:
+def _hook_state(entries: list[Entry]) -> tuple[dict[str, list[str]], set[str], set[str]]:
+    """(events per hook name, hook names switched off, events switched off) from hook.* keys; last value wins."""
+    events: dict[str, list[str]] = {}
+    name_on: dict[str, bool] = {}
+    for e in entries:
+        k = e.key.split(".")
+        if len(k) < 3 or k[0] != "hook":
+            continue
+        name, var = ".".join(k[1:-1]), k[-1].lower()
+        if var == "event":
+            if e.value.strip():
+                events.setdefault(name, []).append(e.value.strip())
+            else:                                    # an empty value resets the list (git-config multi-values)
+                events[name] = []
+        elif var == "enabled":
+            name_on[name] = e.value.strip().lower() not in _FALSEY
+    off = {n for n, on in name_on.items() if not on}
+    # hook.<event>.enabled (Git 2.55) is keyed by the event name, so the same map tells which events are off
+    return events, off, off
+
+
+def audit_entries(entries: list[Entry], *, scope: str, repo: Path | None = None,
+                  context: list[Entry] | None = None) -> list[Finding]:
     """Apply sink rules. ``scope`` is 'repo' (attacker-influenced) or 'global'/'system'
     (developer-controlled: still reported, one severity step lower, except fsmonitor)."""
     out: list[Finding] = []
+    # git merges a config with the files it includes, so a hook's event can sit in another file of the chain
+    hook_events, hooks_off, events_off = _hook_state(context if context is not None else entries)
     for e in entries:
         for pattern, rule, sev, title, why in SINK_RULES:
             if not _match(pattern, e.key):
@@ -247,10 +280,24 @@ def audit_entries(entries: list[Entry], *, scope: str, repo: Path | None = None)
                 severity = Severity.MEDIUM      # custom LFS transfer agents (S3, folder stores) are set up globally on purpose
             if rule == "git.hookspath" and repo is not None:
                 severity = max(severity, Severity.HIGH) if _outside(repo, e.value) else severity
+            extra = ""
+            if rule == "git.config-hook":
+                name = ".".join(e.key.split(".")[1:-1])
+                evs = hook_events.get(name, [])
+                if scope != "repo":
+                    severity = Severity.MEDIUM   # your own hooks (linters, leak detectors) are set up globally on purpose
+                if name in hooks_off or (evs and all(ev in events_off for ev in evs)):
+                    severity, extra = Severity.LOW, " It's switched off here (`enabled = false`), so it doesn't run now."
+                elif evs:
+                    extra = f" Events: {', '.join('`' + ev + '`' for ev in evs[:6])}."
+                elif scope == "repo":
+                    severity = Severity.HIGH
+                    extra = (" No `event` is set for it in this repo's config files, so it doesn't run yet; an event "
+                             "added anywhere else (the global config, a later include) makes it run.")
             out.append(Finding(
                 rule=rule, category="repo-config", severity=severity, title=title,
                 location=f"{e.file}:{e.line}", subject=e.key,
-                detail=f"{why} Value: `{_short(e.value)}` (scope: {scope}).",
+                detail=f"{why} Value: `{_short(e.value)}` (scope: {scope}).{extra}",
                 remediation=_remedy(rule, e.key, scope),
             ))
             break
@@ -281,9 +328,67 @@ def _remedy(rule: str, key: str, scope: str) -> str:
                 f"--unset {key}` from a safe shell. Upgrade agents to patched versions.")
     if rule == "git.lfs-program" and scope == "repo":
         return (f"Don't run git or an agent in this repo until it's gone: edit .git/config by hand and delete "
-                f"`{key}`. Upgrade mcp-server-git to 2026.11.27 or later; it empties these keys and turns LFS "
+                f"`{key}`. Upgrade mcp-server-git to 2026.12.5 or later; it empties these keys and turns LFS "
                 f"downloads off.")
+    if rule == "git.config-hook":
+        name = ".".join(key.split(".")[1:-1])
+        if scope == "repo":
+            return (f"Don't run git or a git-based agent tool in this repo until it's gone: edit the config file by "
+                    f"hand and delete the `[hook \"{name}\"]` section (pointing core.hooksPath at /dev/null doesn't "
+                    f"stop it). Upgrade mcp-server-git to 2026.12.5 or later, which switches off hooks a repository "
+                    f"defines.")
+        return (f"If you didn't set this hook up yourself, remove it: `git config{flag} --remove-section "
+                f"hook.{name}`.")
     return f"Verify you set `{key}` yourself; otherwise remove it (`git config{flag} --unset {key}`)."
+
+
+MAX_INCLUDE_DEPTH = 10          # git's own limit
+MAX_CONFIG_BYTES = 1_000_000
+MAX_SUBMODULE_DIRS = 500
+
+
+def include_targets(entries: list[Entry], cfg: Path) -> list[Path]:
+    """Files named by include.path / includeIf.<cond>.path, resolved the way git does (``~/`` = home, relative =
+    relative to the including file). The condition isn't evaluated: a file that's included only sometimes still
+    gets read, so its keys are reported."""
+    out = []
+    for e in entries:
+        if e.key == "include.path" or (e.key.startswith("includeif.") and e.key.endswith(".path")):
+            v = e.value.strip()
+            if not v:
+                continue
+            p = Path(v).expanduser() if v.startswith("~") else Path(v)
+            out.append(p if p.is_absolute() else cfg.parent / p)
+    return out
+
+
+def submodule_git_dirs(git_dir: Path) -> list[Path]:
+    """Git dirs of submodules under .git/modules (nested ones too): a folder holding HEAD and config."""
+    out, n = [], 0
+    stack = [git_dir / "modules"]
+    while stack and n < MAX_SUBMODULE_DIRS:
+        d = stack.pop()
+        try:
+            kids = sorted(p for p in d.iterdir() if p.is_dir() and not p.is_symlink())
+        except OSError:
+            continue
+        for k in kids:
+            n += 1
+            if (k / "HEAD").is_file() and (k / "config").is_file():
+                out.append(k)
+                stack.append(k / "modules")
+            else:
+                stack.append(k)                 # submodule names may contain "/" (modules/a/b)
+    return out
+
+
+def read_config(path: Path) -> list[Entry] | None:
+    try:
+        if path.stat().st_size > MAX_CONFIG_BYTES:
+            return None
+        return parse(path.read_text(encoding="utf-8", errors="replace"), str(path))
+    except OSError:
+        return None
 
 
 # --------------------------------------------------------------------- hooks + creds
