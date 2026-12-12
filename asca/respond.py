@@ -42,6 +42,7 @@ STEPS: dict[str, str] = {
                        "and application restrictions to the new key."),
     "Stripe live key": "Stripe: roll the key at https://dashboard.stripe.com/apikeys and review recent API requests.",
     "Hugging Face token": "Hugging Face: invalidate and refresh it at https://huggingface.co/settings/tokens.",
+    "Terraform API token": ("HCP Terraform / Terraform Enterprise: revoke it under User settings → Tokens (HCP Terraform: https://app.terraform.io/app/settings/tokens; Terraform Enterprise: https://<your host>/app/settings/tokens, the page `terraform login` opens), then `terraform logout <host>` to delete the local copy. A user token acts with every permission your account has in each organization you belong to, so review the organization's audit trail for runs, state downloads and variable changes you didn't make."),
     "Private key": ("Private key: generate a new key pair, replace the public key everywhere this one is trusted "
                     "(servers' authorized_keys, GitHub deploy keys, signing), then delete the old one."),
     "Wallet private key": ("Wallet key: move the funds to a new wallet created on a clean device now; the old key can't "

@@ -36,6 +36,10 @@ PATTERNS: list[tuple[str, re.Pattern, Severity, str]] = [
     ("secret.google-api-key", re.compile(r"\b(AIza[0-9A-Za-z_-]{35})\b"), Severity.HIGH, "Google API key"),
     ("secret.stripe-live-key", re.compile(r"\b((?:sk|rk)_live_[0-9A-Za-z]{20,})"), Severity.HIGH, "Stripe live key"),
     ("secret.hf-token", re.compile(r"\b(hf_[A-Za-z0-9]{34,})\b"), Severity.HIGH, "Hugging Face token"),
+    # HCP Terraform / Terraform Enterprise user and team tokens: <14 alnum>.atlasv1.<60-70> (Terraform docs show the
+    # shape "xxxxxx.atlasv1.zzzz"; length from the gitleaks hashicorp-tf-api-token rule)
+    ("secret.terraform-token", re.compile(r"\b([A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_=-]{60,70})(?![A-Za-z0-9_=-])"),
+     Severity.HIGH, "Terraform API token"),
     ("secret.eth-private-key", re.compile(
         r"(?i)(?:private[_-]?key|priv[_-]?key|wallet[_-]?key)\s*[:=]\s*['\"]?(0x[a-f0-9]{64})\b"),
      Severity.CRITICAL, "Wallet private key"),
