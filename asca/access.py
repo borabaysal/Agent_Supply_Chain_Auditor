@@ -7,7 +7,8 @@ on one machine. A local agent runs as you, so it reaches two kinds of credential
   ``env`` block of its own settings, its own login and MCP OAuth token store, and the environment of scheduled jobs
   that start it;
 - **what any process running as you can read:** developer credential files (AWS profiles, ``gh``, git credentials,
-  ``.npmrc``, ``.pypirc``, ``.netrc``, pip, Docker, kubeconfig, gcloud, Azure, Hugging Face), credential-looking
+  ``.npmrc``, ``.pypirc``, ``.netrc``, pip, Docker, kubeconfig, gcloud, Azure, Hugging Face, Terraform),
+  credential-looking
   variables exported in your shell startup files and in this shell, and *other* agents' token stores. Any agent that
   can read files or run commands reaches all of it.
 
@@ -570,6 +571,11 @@ def _dev_files(home: Path, env: dict, now: datetime, short) -> list[Cred]:
         except (ValueError, configparser.Error):
             continue
         hosts = {m.group(2): m.group(3) for m in devcreds._URL_CRED.finditer(text)}
+        if kind == "terraform":
+            try:
+                hosts = {tok: f"terraform login ({h})" for h, tok in devcreds.terraform_tokens(text)}
+            except ValueError:
+                continue
         for label, value in pairs:
             lt, k2, exp = classify_value(value, now)
             if k2 == "secret value" or k2 == label:
@@ -585,7 +591,8 @@ _DEV_KIND = {"netrc password": (LONG, "netrc password (no expiry)"),
              "npm token": (UNKNOWN, "npm token (granular tokens expire, legacy ones don't)"),
              "git credentials": (UNKNOWN, "git credentials (password or token)"),
              "GitHub token": (UNKNOWN, "GitHub credentials in git-credentials"),
-             "PyPI token": (LONG, "PyPI password (no expiry)")}
+             "PyPI token": (LONG, "PyPI password (no expiry)"),
+             "Terraform API token": (UNKNOWN, "Terraform API token (expiry chosen when it was created; the file doesn't say)")}
 
 
 def _kube(home: Path, env: dict, short) -> list[Cred]:

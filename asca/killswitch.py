@@ -91,6 +91,10 @@ def revoke_step(c: dict) -> str:
         return f"The value comes from a variable ({note.split(' at ')[0][6:]}): revoke whatever it holds where it's set."
     if "(from a command)" in k:
         return "Revoke it in the secret manager or account the command reads from."
+    if k.startswith("Terraform API token") and name.startswith("terraform login ("):
+        host = name[len("terraform login ("):-1]
+        return respond.STEPS["Terraform API token"].replace("`terraform logout <host>`", f"`terraform logout {host}`") \
+            + f" Then check that {src} no longer lists {host}."
     for label, steps in respond.STEPS.items():
         if k.lower().startswith(label.lower().split(" key")[0].lower()) and label != "AWS access key id":
             return steps + f" Then remove it from {src}."

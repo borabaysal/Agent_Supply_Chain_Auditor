@@ -55,7 +55,7 @@ WINDOW, OVERLAP = 4000, 256        # long (unescaped) lines are scanned in overl
 # Substring tests run at memory speed; a combined regex was ~200x slower on real transcripts.
 TRIGGER_TOKENS = (
     "-----begin", "akia", "asia", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "sk-", "xox", ":aa",
-    "aiza", "_live_", "hf_", "priv", "wallet", "password", "absk", "bedrock-api-key-",
+    "aiza", "_live_", "hf_", "priv", "wallet", "password", "absk", "bedrock-api-key-", ".atlasv1.",
     # passwords typed into commands (secrets.CMD_PATTERNS); URL credentials are checked separately below
     "mysql_pwd", "rediscli_auth", "sshpass", "bearer", "mysql", "mariadb", "curl -u", "--user",
     *(a + sep + b for a, b in (("api", "key"), ("api", "secret"), ("secret", "key"), ("access", "token"),

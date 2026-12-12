@@ -7,7 +7,8 @@ and reports, per file:
 
 - ``devcred.plaintext`` (low): the file holds a usable credential in plain text, e.g. an npm ``_authToken``, a
   ``.pypirc``/``.netrc`` password, ``user:pass@`` in a pip index URL, Docker ``auths`` with no credential store,
-  a plaintext Azure token cache, a Hugging Face token file, ``.git-credentials`` entries. Values are never
+  a plaintext Azure token cache, a Hugging Face token file, ``.git-credentials`` entries, a Terraform API token
+  (``credentials.tfrc.json`` from `terraform login`, ``.terraformrc``). Values are never
   shown, only ``prefix… (len, sha256:tag)``. Low because these files are where those tools keep credentials by
   default; the point is knowing what's exposed and moving long-lived ones to a keychain or an env reference.
 - ``secret.file-permissions`` (medium/high): the file is readable by group or everyone (POSIX).
@@ -48,6 +49,9 @@ FIX = {
                     "`manager` on Windows, `libsecret` on Linux), re-authenticate, then delete the file.",
     "git credentials": "Switch git to a keychain helper (`osxkeychain`, `manager`, `libsecret`), "
                        "re-authenticate, then delete the file.",
+    "Terraform API token": ("Keep it out of files: `terraform logout <host>`, then give Terraform the token per session in "
+                "`TF_TOKEN_<host>` (e.g. `TF_TOKEN_app_terraform_io`) from your secret manager, or configure a "
+                "`credentials_helper`. Create the new token with the shortest expiry that works. " + "HCP Terraform / Terraform Enterprise: revoke it under User settings → Tokens (HCP Terraform: https://app.terraform.io/app/settings/tokens; Terraform Enterprise: the same page on your own host), then `terraform logout <host>` to delete the local copy. A user token acts with every permission your account has in each organization you belong to, so review the organization's audit trail for runs, state downloads and variable changes you didn't make."),
 }
 
 
@@ -76,6 +80,7 @@ def targets(home: Path, env: dict | None = None) -> list[tuple[str, Path]]:
                                            "service_principal_entries.json")]
     out += [("hf", p) for p in _first(env.get("HF_TOKEN_PATH"), hf_home / "token", home / ".huggingface" / "token")]
     out += [("gitcreds", p) for p in (home / ".git-credentials", xdg_cfg / "git" / "credentials")]
+    out += [("terraform", p) for p in terraform_files(home, env)]
     seen, uniq = set(), []
     for kind, p in out:
         k = os.path.normcase(os.path.normpath(str(p)))
@@ -83,6 +88,42 @@ def targets(home: Path, env: dict | None = None) -> list[tuple[str, Path]]:
             seen.add(k)
             uniq.append((kind, p))
     return uniq
+
+
+def terraform_files(home: Path, env: dict) -> list[Path]:
+    """Where Terraform reads CLI credentials (internal/command/cliconfig, v1.17): ``credentials.tfrc.json``, which
+    `terraform login` writes, and every ``*.tfrc``/``*.tfrc.json`` in the config dir (``~/.terraform.d``, Windows
+    ``%APPDATA%\\terraform.d``); the CLI config file (``~/.terraformrc``, Windows ``%APPDATA%\\terraform.rc``); and
+    ``TF_CLI_CONFIG_FILE``."""
+    dirs = [home / ".terraform.d"]
+    files = [home / ".terraformrc"]
+    if env.get("APPDATA"):
+        dirs.append(Path(env["APPDATA"]) / "terraform.d")
+        files.append(Path(env["APPDATA"]) / "terraform.rc")
+    if env.get("TF_CLI_CONFIG_FILE"):
+        files.append(Path(env["TF_CLI_CONFIG_FILE"]).expanduser())
+    out = []
+    for d in dirs:
+        try:
+            out += sorted(p for p in d.iterdir() if p.name.endswith((".tfrc", ".tfrc.json")) and p.is_file())
+        except OSError:
+            continue
+    return out + files
+
+
+_TF_HCL = re.compile(r'(?m)^\s*credentials\s+"([^"]+)"\s*\{[^}]*?\btoken\s*=\s*"([^"]+)"', re.S)
+
+
+def terraform_tokens(text: str) -> list[tuple[str, str]]:
+    """[(host, token)] from a Terraform CLI config: the JSON form `terraform login` writes
+    ({"credentials": {"<host>": {"token": "…"}}}) or HCL ``credentials "<host>" { token = "…" }``."""
+    s = text.lstrip()
+    if s.startswith("{"):
+        d = json.loads(s)
+        creds = d.get("credentials") if isinstance(d, dict) else None
+        return [(h, v["token"].strip()) for h, v in (creds.items() if isinstance(creds, dict) else [])
+                if isinstance(v, dict) and isinstance(v.get("token"), str) and _plain(v["token"])]
+    return [(h, t.strip()) for h, t in _TF_HCL.findall(text) if _plain(t)]
 
 
 def _plain(v: str) -> bool:
@@ -141,7 +182,7 @@ def _gitcreds(text: str) -> list[tuple[str, str]]:
     return out
 
 
-PARSERS = {"npmrc": _npmrc, "pypirc": _pypirc, "pipconf": lambda t: _urls(t, "package index password"),
+PARSERS = {"terraform": lambda t: [("Terraform API token", tok) for _h, tok in terraform_tokens(t)], "npmrc": _npmrc, "pypirc": _pypirc, "pipconf": lambda t: _urls(t, "package index password"),
            "netrc": _netrc, "docker": _docker, "gitcreds": _gitcreds}
 
 
@@ -177,13 +218,28 @@ def audit(home: Path, stats: dict, env: dict | None = None) -> list[Finding]:
         n = len(creds)
         shown = "Azure tokens (a JSON cache)" if kind == "azure" else \
             ", ".join(redact(v) for _, v in creds[:3]) + (f" and {n - 3} more" if n > 3 else "")
+        if kind == "terraform":
+            hosts = sorted({h for h, _t in terraform_tokens(text)})
+            hcp = [h for h in hosts if h.lower().rstrip("/") in ("app.terraform.io", "app.eu.terraform.io")
+                   or h.lower().startswith("app.terraform.io/")]
+            shown += (f" for {', '.join(hcp)} (HCP Terraform)" if hcp else "") + \
+                     (f"{' and' if hcp else ' for'} {len(hosts) - len(hcp)} other host(s) (Terraform Enterprise)"
+                      if len(hosts) > len(hcp) else "")
+            if hcp:
+                shown += (". HashiCorp reported unauthorized access within the HCP Terraform environment on 9 Dec 2026 "
+                          "(HCSEC-2026-64) and says it will notify customers if it finds an impact to them or their "
+                          "data; it hasn't said user tokens were exposed. A token in this file is also readable by every "
+                          "process and agent running as you")
         exposed.append(f"{what} ({label})")
         out.append(Finding(
             rule="devcred.plaintext", category="secrets", severity=Severity.LOW,
             title=f"{what} stored in plain text in {label}" + (f" ({n} entries)" if n > 1 else ""),
             location=str(path), subject=f"{kind}:{what}",
             detail=f"{shown}. Any process running as you can read it; the agent-framework PyPI stealer "
-                   f"collected exactly these files (Elastic, Nov 2026).",
+                   f"collected exactly these files (Elastic, Nov 2026)." if kind != "terraform" else
+                   f"{shown}. Terraform keeps it here in plain text (`terraform login` writes credentials.tfrc.json); any "
+                   f"process or agent running as you can read it and act with your HCP Terraform / Terraform Enterprise "
+                   f"permissions.",
             remediation=FIX.get(what, "Move it to a keychain or an environment reference.")))
     stats["dev_credential_files"] = len(exposed)
     if exposed:
