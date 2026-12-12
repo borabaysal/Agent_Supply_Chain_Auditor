@@ -135,7 +135,7 @@ def plant(home: Path, seed: int | None = None, fixed: bool = False) -> dict:
     Returns paths the demo needs later."""
     rng = random.Random(seed)
     sup = _app_support(home)
-    fs_pkg = "@modelcontextprotocol/server-filesystem" + ("@2025.8.21" if fixed else "")     # fix: pin a version
+    fs_pkg = "@modelcontextprotocol/server-filesystem" + ("@2.4.2" if fixed else "")     # fix: pin a version
     _w(sup / "Claude" / "claude_desktop_config.json", json.dumps({"mcpServers": {
         "files": {"command": "npx", "args": ["-y", fs_pkg, str(home / "work")]}}}, indent=2))
     browser = ["@playwright/mcp@0.0.41", "--isolated"] if fixed else ["@modelcontextprotocol/server-puppeteer@0.6.2"]

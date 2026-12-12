@@ -113,14 +113,14 @@
       "rule": "mcp.launcher-dep-drift",
       "category": "mcp",
       "severity": "info",
-      "title": "MCP server `files` is pinned to @modelcontextprotocol/server-filesystem 2025.8.21, but its dependencies aren't",
+      "title": "MCP server `files` is pinned to @modelcontextprotocol/server-filesystem 2.4.2, but its dependencies aren't",
       "location": "/home/demo/.config/Claude/claude_desktop_config.json#mcpServers.files",
-      "subject": "files:npm:@modelcontextprotocol/server-filesystem@2025.8.21",
+      "subject": "files:npm:@modelcontextprotocol/server-filesystem@2.4.2",
       "detail": "`npx` resolves the server's dependencies again from the registry whenever it rebuilds its cache, within whatever ranges the package allows. Corelight saw one MCP server pinned to one release run with 15 different dependency sets over 19 builds in five weeks. A malicious dependency release only has to be live during one rebuild.",
       "remediation": "Freeze it: run the server from a local install from the package's lockfile (`npm ci` in a dedicated folder) or a container image pinned by digest, and point the agent config at that. Someone then owns updates on purpose.",
       "suppressed": false,
       "suppress_reason": "",
-      "fingerprint": "10fd3577e5db622e"
+      "fingerprint": "586977dd33ba7870"
     },
     {
       "rule": "mcp.launcher-dep-drift",
