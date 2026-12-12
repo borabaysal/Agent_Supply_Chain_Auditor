@@ -31,36 +31,50 @@ Read it first: the [Safety properties](README.md#safety-properties-of-the-audito
 
 ## 2. Check the package before you run it
 
+**Optional.** This is for people who want to check the package signature before installing. Just want to try it?
+Skip to [section 3](#3-try-it-without-trusting-it-then-for-real).
+
 Every release is built and uploaded by this repo's
 [release workflow](.github/workflows/release.yml) on GitHub Actions, not from anyone's laptop. Each file carries two
 signed statements of where it was built: a PyPI attestation and a GitHub build provenance. Checking either one proves
 the file came from that workflow in this repo. PyPI never lets a file be replaced under the same name, so the file you
 check is the file you install.
 
-Set the version you want to check (the latest is on [PyPI](https://pypi.org/project/agent-supply-chain-auditor/)):
-
-```bash
-V=0.12.0
-```
+Each block below is meant to be pasted whole into a terminal (bash or zsh, including the macOS default). Its first
+line sets the version to check, `V=0.12.0`; to check another release, change that line (the versions are on
+[PyPI](https://pypi.org/project/agent-supply-chain-auditor/)). The commands are joined with `&&`, so nothing is
+installed if a check fails.
 
 **With uv** (the [README's install method](README.md#a-install-the-asca-command-no-git-no-system-python)):
 
 ```bash
+V=0.12.0
 uvx pypi-attestations verify pypi --repository https://github.com/borabaysal/Agent_Supply_Chain_Auditor \
-  pypi:agent_supply_chain_auditor-$V-py3-none-any.whl
-# OK: agent_supply_chain_auditor-…-py3-none-any.whl
+  pypi:agent_supply_chain_auditor-$V-py3-none-any.whl &&
 uv tool install --python 3.12 agent-supply-chain-auditor==$V
 ```
+
+A good check prints a line starting with `OK:` and the file name, then uv installs it.
 
 **With pip, checking the exact file you install:**
 
 ```bash
-python3 -m pip download --no-deps -d asca-check agent-supply-chain-auditor==$V
+V=0.12.0
+python3 -m pip download --no-deps -d asca-check agent-supply-chain-auditor==$V &&
 uvx pypi-attestations verify pypi --repository https://github.com/borabaysal/Agent_Supply_Chain_Auditor \
-  asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl
+  asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl &&
+pipx install asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl
+```
+
+To install that file with uv instead of pipx, replace the last line with
+`uv tool install asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl`.
+
+The same check with the GitHub CLI (needs `gh auth login`), on the file downloaded above:
+
+```bash
+V=0.12.0
 gh attestation verify asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl \
-  --repo borabaysal/Agent_Supply_Chain_Auditor     # the same check with the GitHub CLI (needs `gh auth login`)
-pipx install asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl     # or: uv tool install <that file>
+  --repo borabaysal/Agent_Supply_Chain_Auditor
 ```
 
 `pypi-attestations` is the Python Packaging Authority's verifier. If it can't find a signature from this repo, or the
@@ -80,8 +94,10 @@ The wheel is a zip file of plain Python: `unzip -l asca-check/*.whl` lists it, a
 and deletes it. Nothing real is read ([details](README.md#try-it-first-asca-demo)).
 
 ```bash
-uvx --from agent-supply-chain-auditor asca demo     # runs it once in a throwaway environment, installs nothing
+uvx --from agent-supply-chain-auditor asca demo
 ```
+
+`uvx` runs it once in a throwaway environment and installs nothing.
 
 **Inside a container**, if you use Docker. The container can't see your files, so this shows only the demo:
 
@@ -95,11 +111,13 @@ planted problem with ✅ when asca found it.
 **Then your own machine:**
 
 ```bash
-asca doctor                    # what asca can see: agents, chat history, repos (no paths, names or keys)
-asca --repos ~/Projects        # the scan; point --repos at the folder that holds your repos
+asca doctor
+asca --repos ~/Projects
 ```
 
-`--repos` scans every repo under that folder. Your whole home folder works, but takes longer.
+`asca doctor` shows what asca can see: agents, chat history and repos, without paths, names or keys. The second line
+is the scan: point `--repos` at the folder that holds your repos. It scans every repo under that folder; your whole home
+folder works, but takes longer.
 
 ## 4. Tell me what you found
 

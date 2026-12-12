@@ -90,6 +90,8 @@ for asca, and on a fresh Mac `python3` or `git` opens an Xcode prompt.
 | **Windows** (PowerShell) | `winget install --id=astral-sh.uv -e`, then open a new terminal window |
 | **Linux** | your distribution's `uv` package if it has one, or `pipx install uv` |
 
+There's no Homebrew formula for asca itself: Homebrew installs uv, and uv installs asca.
+
 No Homebrew, winget or package? uv's own installer also works, but read it before you run it:
 `curl -LsSf https://astral.sh/uv/install.sh | less`, then `curl -LsSf https://astral.sh/uv/install.sh | sh`
 (Windows: `powershell -c "irm https://astral.sh/uv/install.ps1 | more"`, then
@@ -99,10 +101,14 @@ No Homebrew, winget or package? uv's own installer also works, but read it befor
 
 ```bash
 uv tool install --python 3.12 agent-supply-chain-auditor
-asca demo                    # see a result in about 10 seconds, without scanning your machine
-asca doctor                  # what asca can see on your machine (agents, transcripts, repos)
-asca --repos ~/Projects      # then scan your own machine (read-only, no network); Windows: --repos $HOME\Projects
+asca demo
+asca doctor
+asca --repos ~/Projects
 ```
+
+`asca demo` shows a result in about 10 seconds without scanning your machine. `asca doctor` lists what asca can see
+on your machine (agents, transcripts, repos). The last line scans your own machine, read-only and without network; on
+Windows use `--repos $HOME\Projects`.
 
 - `--python 3.12` tells uv to use its own Python 3.12, and download it the first time if needed. asca itself has no
   dependencies; the package is asca's standard-library code and nothing else.
@@ -120,10 +126,12 @@ asca --repos ~/Projects      # then scan your own machine (read-only, no network
 
 ```bash
 git clone https://github.com/borabaysal/Agent_Supply_Chain_Auditor && cd Agent_Supply_Chain_Auditor
-python3 -m asca demo                   # see a result in about 10 seconds, without scanning your machine
-python3 -m asca doctor                 # what asca can see on your machine (agents, transcripts, repos)
-python3 -m asca                        # then scan your own machine (read-only, no network)
+python3 -m asca demo
+python3 -m asca doctor
+python3 -m asca
 ```
+
+The same three steps as above: the demo, what asca can see, then the scan of your own machine.
 
 Everywhere this README says `asca ...`, `python3 -m asca ...` from the clone does the same (and `asca-egress`,
 `asca-fleet`, `asca-skills`, `asca-inventory` are `python3 -m asca.egress`, `.fleet`, `.skillscan`, `.inventory`).

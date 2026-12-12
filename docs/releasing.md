@@ -46,7 +46,7 @@ step, fix it, bump to the next version and tag again.
 - GitHub build provenance: `gh attestation verify <file> --repo borabaysal/Agent_Supply_Chain_Auditor`.
 - PyPI attestation, without downloading anything first: `uvx pypi-attestations verify pypi --repository
   https://github.com/borabaysal/Agent_Supply_Chain_Auditor pypi:agent_supply_chain_auditor-<version>-py3-none-any.whl`.
-- Bump the `V=` line in [TESTING.md](../TESTING.md) with the version (a test checks it).
+- Bump the `V=` lines in [TESTING.md](../TESTING.md) with the version (each section 2 block sets it; a test checks them).
 
 ## What stays the same
 
