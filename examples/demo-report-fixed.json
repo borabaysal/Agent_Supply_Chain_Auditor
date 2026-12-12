@@ -62,6 +62,8 @@
     "user_hooks": 0,
     "permission_hooks": 0,
     "opencode_databases": 0,
+    "rogue_agent_dirs_listed": 0,
+    "rogue_agent_runtimes": 0,
     "skill_binaries": 0,
     "ide_app_files": 0,
     "python_sites": 1,

@@ -43,7 +43,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Integrity** | Hub skills whose on-disk content no longer matches the install-time hash (same algorithm as Hermes' Skills Guard) · skills installed despite a non-`safe` scanner verdict · Hermes Agent versions inside a known-vulnerable range · [installed Claude Code, Codex, Gemini CLI, goose, OpenCode and Claude Desktop versions with known vulnerabilities](#other-coding-agents-claude-code-codex-gemini-cli-goose-opencode-claude-desktop), including advisories that never got a CVE or never reached OSV · [signed exe + DLL side-loading kits in skills and plugins (TrojanPony)](#windows-executables-in-skills-and-plugins-trojanpony-on-by-default---no-skill-binaries-to-skip) · [MCP servers run from a local clone with an encrypted payload (MIOU)](#mcp-servers-run-from-a-local-clone-miou-on-by-default---no-local-mcp-to-skip) · [loaders hidden in build configs and fake fonts (PolinRider)](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip) |
 | **Agent takeover** | Hermes `SOUL.md` and memories rewritten to take orders, collect keys or hide activity (Carbonato) · gateway open to anyone (`GATEWAY_ALLOW_ALL_USERS`, `*` allow lists) · Docker API reachable over TCP without client certificates · [details](#agent-takeover-workspace-and-response-checks-part-of-asca) · [macOS Full Disk Access / Accessibility for terminals, IDEs and agent apps](#full-disk-access-for-terminals-ides-and-agents-macos) |
 | **Self-hosted AI stack** | [LiteLLM, Ollama, Open WebUI, Langflow, RAGFlow, Dify, One API and other gateways next to your agents](#self-hosted-ai-gateways-and-apps-on-by-default---no-ai-stack-to-skip): LiteLLM's example master key or none at all · Open WebUI without login or with open sign-up · `OLLAMA_HOST` on all interfaces · compose ports published on all interfaces · Langflow CVE-2025-3248 and RAGFlow CVE-2026-28797 (the ARTEX playbook) |
-| **Developer machine** | [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
+| **Developer machine** | [Coding agents installed and run by malware](#coding-agents-run-by-malware-hostrogue-agent-runtime-on-by-default---no-rogue-agents-to-skip): OpenCode outside its install folders with an allow-all config and a prompt beside it, Microsoft's ClickFix "PDFViewer" hashes and extension ID, `OPENCODE_CONFIG` set in the registry or startup files · [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
 | **Browser** | [Chromium extensions that can drive your tabs and talk to a local program, and native-messaging hosts](#browser-extensions-and-native-messaging-hosts-on-by-default---no-browser-extensions-to-skip) (Meta Muse) |
 | **Workspace** | Symlinks that lead out of a repo or the agent home, high when they point at credentials (CVE-2026-103916) · Docker Sandboxes credential approvals that can send a key elsewhere (CVE-2026-136998) · MCP servers that are archived and will never be patched (MCPhantom) |
 | **Identity & access** | [`asca access`](#what-can-each-agent-reach-asca-access): which credentials each agent uses or can read (long-lived, short-lived or unknown, with expiry; names only) · [`asca kill-switch`](#cutting-an-agent-off-a-plan-asca-kill-switch): a plan-only runbook to cut one agent off (revoke, contain, verify) · [filesystem, shell, database and browser MCP servers loaded in every session](#powerful-mcp-servers-loaded-in-every-session-mcpbroad-scope) · [owners and review dates for agents and MCP servers](#who-owns-each-agent-and-mcp-server---owners-asca-owners) (optional file) |
@@ -581,6 +581,24 @@ OpenCode's own settings get two more checks (`--no-opencode` to skip):
 | `agent.opencode-webfetch-allow-all`: a saved "Always allow" web-fetch approval for **every** URL in OpenCode's database (`~/.local/share/opencode/opencode*.db`, table `permission`, opened read-only). Before 2.4.2 one click saved `webfetch: *`; 2.4.2 made new approvals per site but kept the old ones | medium |
 | `agent.opencode-allow-all`: v1 config `"permission": "allow"` (every tool runs without asking) | medium |
 | `agent.opencode-webfetch-config-allow`: config lets web fetch reach any URL (v1 `permission.webfetch: allow`, or v2's last matching `permissions` rule) | low |
+
+### Coding agents run by malware (`host.rogue-agent-runtime`; on by default, `--no-rogue-agents` to skip)
+
+Microsoft's [ClickFix "PDFViewer" campaign](https://www.microsoft.com/en-us/security/blog/2026/12/08/clickfix-campaign-targets-crypto-users-with-ai-coding-agent/) (8 Dec 2026) doesn't bring its own stealer. It downloads a real OpenCode release to `%LOCALAPPDATA%\PDFViewer\opencode`, writes an `opencode.json` with every permission set to `allow` and a `prompt.md` under `%LOCALAPPDATA%\PDFViewer\ai`, points `OPENCODE_CONFIG` at that config and runs it headless every hour from a scheduled task, `PDFViewerMaintenance`. An EDR sees `opencode.exe`; asca looks at the folder and the config.
+
+asca lists (names only) the folders one and two levels below `%LOCALAPPDATA%`, `%APPDATA%`, `~/.local/share` and `~/Library/Application Support`. It looks for an OpenCode binary (`opencode`, `opencode.exe`) or an `opencode-ai` npm package, and beside it `opencode.json(c)` (parsed) and `prompt.md` (never read). Package-manager folders (`npm`, `pnpm`, `scoop`, `Programs` …) and OpenCode's own data folder are skipped.
+
+| Finding | Severity |
+|---|---|
+| OpenCode in a folder Microsoft named (`%LOCALAPPDATA%\PDFViewer`), or beside a file matching its hashes | 🟥 critical |
+| OpenCode with an allow-all config and a `prompt.md` beside it | 🟧 high |
+| OpenCode with an allow-all config beside it | 🟨 medium |
+| OpenCode outside its usual install folders, nothing else | 🟦 low |
+| `host.known-malware`: a file in those folders matching Microsoft's 5 SHA-256s (installer `i.ps1`, `prompt-default.json`, the extension's `manifest.json`, `background.js`, `content/inject-runner.js`) | 🟥 critical |
+| `host.known-malware`: the extension ID `kklpcoclpjjfiboodbmcpogicnanoopp` ("PDF Viewer", loaded unpacked) in a Chromium profile's `Preferences`/`Secure Preferences` | 🟥 critical |
+| `agent.opencode-allow-all`: `OPENCODE_CONFIG` set in `HKCU\Environment` or a shell/PowerShell startup file points at an allow-all config (every OpenCode session you start uses it) | 🟧 high |
+
+Allow-all means v1 `"permission": "allow"`, `{"*": "allow"}`, or both `bash` and `edit` on `allow`, or v2 whose last `permissions` rule for every action is `allow`. The `OPENCODE_CONFIG` file gets the same checks as your user config. Microsoft observed OpenCode only, so Claude Code and Codex aren't looked for outside their install folders (Claude's desktop app itself lives under `%LOCALAPPDATA%`, so a name match would be noise). The scheduled task isn't read: task files under `C:\Windows\System32\Tasks` need admin rights. Microsoft notes its hashes "may change as the campaign updates its components"; the folder and config checks don't depend on them.
 
 **Freshness:** if the newest review date (built-in table or your file's `"reviewed_at"`) is older than 30 days, asca adds a LOW `advisories.stale` finding. Bump `reviewed_at` whenever you check for new advisories. A weekly scheduled search that updates it is a good pattern: search NVD, vendor advisories and security news for new IDs, ask a human to confirm candidates, and only then add them to the file.
 
@@ -1284,7 +1302,8 @@ asca matches the structure, not those names or hashes. It reads these autostart 
 
 **Known malware files (`host.known-malware`, 🟥 critical).** The program or script each Windows `Run`/`RunOnce`
 value and Startup item starts (including `.lnk` targets), and the `.exe`/`.bat`/`.cmd`/`.ps1` files directly in your
-temp folder, are hashed (SHA-256, up to 64 MB each) and matched against published indicators. Today that's the 7 files
+temp folder, are hashed (SHA-256, up to 64 MB each) and matched against published indicators: the installer of
+Microsoft's [ClickFix "PDFViewer" campaign](#coding-agents-run-by-malware-hostrogue-agent-runtime-on-by-default---no-rogue-agents-to-skip), saved as `%TEMP%\i.ps1`, and the 7 files
 Rubrik Zero Labs lists for the [WHTNS RAT](https://zerolabs.rubrik.com/blog/ai-agents-under-control-whtns-rat-abuse-codex-and-antigravity)
 (4 Dec 2026), which drives Codex and Antigravity on the infected machine, reads their saved chats and streams new
 Antigravity transcript lines to its operator. Its dropper is saved in the temp folder under a random name. Rubrik
@@ -1346,7 +1365,8 @@ asca reads the Chromium profiles (Chrome, Chrome Beta/Canary, Chromium, Edge, Br
 | `browser.nm-host`: one per host: the program it starts, script or binary, and which allowed extensions are installed | info |
 
 Nothing is run; host programs are only opened to tell a script from a binary. Not covered: Windows hosts
-(registered in the registry), Firefox, and extensions loaded unpacked in developer mode. `asca inventory`
+(registered in the registry), Firefox, and extensions loaded unpacked in developer mode (except the
+[ClickFix "PDF Viewer" ID](#coding-agents-run-by-malware-hostrogue-agent-runtime-on-by-default---no-rogue-agents-to-skip), looked for in each profile's preferences). `asca inventory`
 records each extension (hashed like IDE extensions), each host (manifest + program bytes; a change is
 `inventory.bridge-changed`, medium) and desktop agent apps (Claude Desktop, ChatGPT, Codex, Meta Muse) with
 their version and signing Team ID read from the app's code signature, so an app re-signed by another
