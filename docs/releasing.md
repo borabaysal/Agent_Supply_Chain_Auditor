@@ -23,7 +23,7 @@ token is stored anywhere: PyPI trusts this repository's workflow through OpenID 
 
 1. Bump the version in **both** `pyproject.toml` and `asca/__init__.py` in a PR. A test fails if they differ.
 2. After it's merged, tag the merged `main` and push the tag:
-   `git checkout main && git pull && git tag v0.11.0 origin/main && git push origin v0.11.0`.
+   `git checkout main && git pull && git tag v0.12.0 origin/main && git push origin v0.12.0`.
    Tagging `origin/main` matters: a tag on a local `main` that wasn't pulled points at the previous release, and the
    version check stops the workflow.
 3. The workflow then:
