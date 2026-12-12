@@ -1,4 +1,5 @@
 """GitHub releases: every tag gets one, made by the release workflow from docs/releases/<tag>.md."""
+import os
 import re
 import subprocess
 import sys
@@ -51,9 +52,13 @@ def test_missing_or_misheaded_notes_stop_the_release(tmp_path, monkeypatch, caps
 
 
 def test_release_notes_cli():
+    """Writes UTF-8 even where redirected output defaults to cp1252 (Windows): the notes contain arrows."""
+    env = dict(os.environ, PYTHONIOENCODING="cp1252")
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "release_notes.py"), f"v{asca.__version__}"],
-                       capture_output=True, text=True, timeout=30)
-    assert r.returncode == 0 and not r.stdout.startswith("#") and len(r.stdout) > 100
+                       capture_output=True, timeout=30, env=env)
+    out = r.stdout.decode("utf-8")
+    assert r.returncode == 0, r.stderr
+    assert out == release_notes.body(f"v{asca.__version__}") and not out.startswith("#") and len(out) > 100
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "release_notes.py"), "v0.0.0"],
                        capture_output=True, text=True, timeout=30)
     assert r.returncode == 1 and "no release notes" in r.stderr

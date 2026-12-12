@@ -34,7 +34,10 @@ def main(argv: list[str]) -> int:
     if len(argv) != 1:
         sys.exit(__doc__)
     try:
-        sys.stdout.write(body(argv[0]))
+        text = body(argv[0])
+        # always UTF-8: redirected output on Windows defaults to cp1252, which can't encode the notes' arrows
+        sys.stdout.flush()
+        sys.stdout.buffer.write(text.encode("utf-8"))
     except ValueError as e:
         print(f"release_notes: {e}", file=sys.stderr)
         return 1
