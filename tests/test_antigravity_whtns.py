@@ -94,7 +94,8 @@ def test_cli_agent_folder_alone_is_detected(tmp_path):
 
 # ------------------------------------------------------------------ WHTNS hashes
 def test_known_hashes_are_rubriks_seven():
-    assert len(hostmalware.KNOWN) == 7 and {v[0] for v in hostmalware.KNOWN.values()} == {"WHTNS"}
+    whtns = {h for h, v in hostmalware.KNOWN.items() if v[0] == "WHTNS"}     # other families are bundled too
+    assert len(whtns) == 7 and all(hostmalware.KNOWN[h][2] == hostmalware.RUBRIK for h in whtns)
     assert sum(1 for v in hostmalware.KNOWN.values() if v[1] == "WHTNS RAT") == 4
     assert all(len(h) == 64 and int(h, 16) >= 0 for h in hostmalware.KNOWN)
 

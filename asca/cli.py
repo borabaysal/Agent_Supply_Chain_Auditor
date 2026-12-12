@@ -97,6 +97,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip Claude Code PermissionRequest hooks and plugins that rewrite permission rules")
     p.add_argument("--no-opencode", action="store_true",
                    help="skip OpenCode saved web-fetch approvals and allow-all permission config")
+    p.add_argument("--no-rogue-agents", action="store_true",
+                   help="skip coding agents installed outside their usual folders with an allow-all config (ClickFix "
+                        "PDFViewer), its published hashes and extension ID, and OPENCODE_CONFIG set in the registry or "
+                        "startup files")
     p.add_argument("--no-browser-extensions", action="store_true",
                    help="skip Chromium extensions that can drive tabs and talk to local programs (debugger + "
                         "nativeMessaging) and native-messaging host manifests")
@@ -428,6 +432,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         findings += permhooks.audit(Path.home(), stats, env=env_or_none)
     if not args.no_opencode:
         findings += opencode.audit(Path.home(), stats, env=env_or_none)
+    if not args.no_rogue_agents:              # Microsoft ClickFix: malware installs OpenCode and runs it allow-all
+        from . import rogueagent
+        findings += rogueagent.audit(Path.home(), stats, env=env_or_none, registry="" if args.home_only else None)
     if not args.no_skill_binaries:            # TrojanPony: signed exe + malicious DLL in a skill folder
         findings += skillbin.audit(Path.home(), home, stats)
     if not args.no_build_configs:             # PolinRider's second stage writes into the editor itself
