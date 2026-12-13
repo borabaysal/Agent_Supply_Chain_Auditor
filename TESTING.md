@@ -69,6 +69,10 @@ pipx install asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl
 To install that file with uv instead of pipx, replace the last line with
 `uv tool install asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl`.
 
+Already installed asca with uv, for example with the block above? Then pipx warns `File exists … Not modifying` for
+each command and the uv copy stays the one that runs. That's harmless; `pipx uninstall agent-supply-chain-auditor`
+removes the extra copy, and `rm -r asca-check` the downloaded file.
+
 The same check with the GitHub CLI (needs `gh auth login`), on the file downloaded above:
 
 ```bash

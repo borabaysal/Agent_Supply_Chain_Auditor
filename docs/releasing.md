@@ -21,7 +21,8 @@ token is stored anywhere: PyPI trusts this repository's workflow through OpenID 
 
 ## Each release
 
-1. Bump the version in **both** `pyproject.toml` and `asca/__init__.py` in a PR. A test fails if they differ.
+1. Bump the version in **both** `pyproject.toml` and `asca/__init__.py` in a PR. A test fails if they differ. Add
+   `docs/releases/<tag>.md`, starting with `# asca <tag>`: the version check stops the workflow without it.
 2. After it's merged, tag the merged `main` and push the tag:
    `git checkout main && git pull && git tag v0.12.0 origin/main && git push origin v0.12.0`.
    Tagging `origin/main` matters: a tag on a local `main` that wasn't pulled points at the previous release, and the
@@ -35,7 +36,10 @@ token is stored anywhere: PyPI trusts this repository's workflow through OpenID 
    - publishes to **TestPyPI**;
    - installs from TestPyPI on Linux, macOS and Windows and runs `asca --version`, `asca demo` and `asca doctor`;
    - waits for your approval on the `pypi` environment, then publishes the **same files** to PyPI. The publish
-     action adds PyPI attestations (PEP 740).
+     action adds PyPI attestations (PEP 740);
+   - creates the GitHub release `asca <tag>` with `docs/releases/<tag>.md` (without its heading) as the text and the
+     same files attached (`scripts/release_notes.py`). It's marked **Latest** only when the tag is the highest
+     version. This job alone gets `contents: write`.
 
 A version number can't be reused on PyPI, even after you delete it there. If something fails after the TestPyPI
 step, fix it, bump to the next version and tag again.

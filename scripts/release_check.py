@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Release guard: the pushed tag, pyproject.toml's version and asca.__version__ must be the same.
+"""Release guard: the pushed tag, pyproject.toml's version and asca.__version__ must be the same, and
+docs/releases/<tag>.md must exist (it becomes the GitHub release).
 
     python scripts/release_check.py v0.12.0
 """
@@ -27,6 +28,13 @@ def main(argv: list[str]) -> int:
     py, init = versions()
     if tag != f"v{py}" or py != init:
         print(f"release_check: tag {tag!r}, pyproject {py!r}, asca.__version__ {init!r} must match (tag = v + version)")
+        return 1
+    sys.path.insert(0, str(REPO / "scripts"))
+    import release_notes
+    try:
+        release_notes.body(tag)
+    except ValueError as e:
+        print(f"release_check: {e}")
         return 1
     print(f"release_check: {tag} OK")
     return 0

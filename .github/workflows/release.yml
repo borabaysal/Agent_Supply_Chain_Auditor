@@ -1,5 +1,6 @@
 # Publish to PyPI as `agent-supply-chain-auditor` when a version tag is pushed (v0.6.0 ...).
-# Order: build once -> TestPyPI -> install from TestPyPI on Linux/macOS/Windows and smoke-test -> PyPI.
+# Order: build once -> TestPyPI -> install from TestPyPI on Linux/macOS/Windows and smoke-test -> PyPI ->
+# GitHub release (notes from docs/releases/<tag>.md, the same files attached).
 # Trusted publishing (OIDC): no API token is stored anywhere. Each publish job runs in a GitHub environment
 # (`testpypi`, `pypi`) that Bora configures, with himself as required reviewer for `pypi`. PyPI attestations
 # (PEP 740) are made by the publish action; GitHub build provenance is attached to the same files.
@@ -111,3 +112,34 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+
+  github-release:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # create this tag's GitHub release; nothing else in the workflow can write to the repo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0     # every tag, to tell whether this one is the newest
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: GitHub release with the notes and the files published to PyPI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 scripts/release_notes.py "$TAG" > notes.md
+          # only the highest version is "Latest", so a fix release for an older line doesn't take the badge
+          newest="$(git tag -l 'v*' --sort=-v:refname | head -1)"
+          latest=false
+          if [ "$newest" = "$TAG" ]; then latest=true; fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --verify-tag --title "asca $TAG" --notes-file notes.md --latest="$latest"
+          fi
