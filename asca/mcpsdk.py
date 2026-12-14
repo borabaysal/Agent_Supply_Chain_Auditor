@@ -21,6 +21,7 @@ asca reads the version from package metadata:
 | ``mcp-server-fetch`` (PyPI) | ``< 2026.12.5`` | 4 advisories |
 | ``@modelcontextprotocol/server-filesystem`` (npm) | ``< 2.4.2`` | 5 advisories, incl. 3 ``--read-only-dir`` bypasses |
 | ``@modelcontextprotocol/server-memory`` (npm) | ``< 2.2.3`` | 3 advisories |
+| ``@circleci/mcp-server-circleci`` (npm) | ``< 0.19.2`` | 5 advisories, CVE-2026-95854 to -95858 |
 
 One finding per installed copy. With ``--online-advisories`` OSV and the GitHub Advisory Database are asked about
 each installed version as well. The OAuth advisories need more than an upgrade, so their remediation says what
@@ -90,12 +91,30 @@ TABLE: dict[tuple[str, str], list[dict]] = {
     ("PyPI", "mcp-server-fetch"): [{'ids': ['GHSA-3xw7-4r9f-3qf8', 'GHSA-8hv3-6wmw-hg7m', 'GHSA-ggc4-rvqq-2xjh', 'GHSA-m4f6-xq5r-g74q'], 'ranges': ['< 2026.12.5'], 'fixed': {'': '2026.12.5'}, 'severity': 'medium', 'summary': "a small page or robots.txt can exhaust the server's memory or hang it for minutes, and robots.txt is ignored when it starts with a UTF-8 BOM (fixed in 2026.12.5)", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories', 'label': 'mcp-server-fetch'}],
     ("npm", "@modelcontextprotocol/server-filesystem"): [{'ids': ['GHSA-74fx-4rhc-wgcp', 'GHSA-wvx6-97c6-mr3g', 'GHSA-xchx-7969-4mm4', 'GHSA-v9mf-5f74-gfqh', 'GHSA-6ffx-f875-85xq'], 'ranges': ['< 2.4.2'], 'fixed': {'2': '2.4.2', '1': '2.4.2'}, 'severity': 'high', 'summary': '5 advisories fixed in 2.4.2 (5 Dec 2026): --read-only-dir can be bypassed on case-insensitive Linux mounts (high), through move_file with intermediate symlinks, and by create_directory with an NFC-twin symlink; a non-UTF-8 allowed directory resolves to a sibling symlink; symlink errors leak outside paths', 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories', 'label': 'MCP filesystem server'}],
     ("npm", "@modelcontextprotocol/server-memory"): [{'ids': ['GHSA-72p8-6x4x-6673', 'GHSA-48j5-hj63-c82c', 'GHSA-8qfg-5898-h84g'], 'ranges': ['< 2.2.3'], 'fixed': {'2': '2.2.3', '1': '2.2.3'}, 'severity': 'medium', 'summary': "symlink races: a planted symlink at the memory file leaks its target on save, saveGraph's temp path exposes protected files (fixed in 2.2.2), refreshLock touches any file the server user owns (fixed in 2.2.3)", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories', 'label': 'MCP memory server'}],
+    ("npm", "@circleci/mcp-server-circleci"): [
+        {"ids": ["CVE-2026-95856", "GHSA-m9x7-h9px-p447"], "ranges": ["< 0.16.1"], "fixed": {"0": "0.16.1"}, "severity": "critical",
+         "label": "CircleCI MCP server", "summary": "command injection through run_evaluation_tests (promptFiles fileName) runs shell in your CircleCI job with the server's token; in the shared-token remote mode no authentication is needed",
+         "url": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-m9x7-h9px-p447", "extra": mcpvers.DEPRECATED_CIRCLECI},
+        {"ids": ["CVE-2026-95855", "GHSA-jwj7-74jh-p5c4"], "ranges": ["< 0.17.0"], "fixed": {"0": "0.17.0"}, "severity": "high",
+         "label": "CircleCI MCP server", "summary": "DNS rebinding: a web page reaches the local HTTP server and runs its tools with the server-held token",
+         "url": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-jwj7-74jh-p5c4", "extra": mcpvers.DEPRECATED_CIRCLECI},
+        {"ids": ["CVE-2026-95854", "GHSA-8xjg-jpfh-5257"], "ranges": ["< 0.17.0"], "fixed": {"0": "0.18.0"}, "severity": "medium",
+         "label": "CircleCI MCP server", "summary": "run_pipeline, rerun_workflow and run_rollback_pipeline carry no destructiveHint, so clients may run them without asking",
+         "url": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-8xjg-jpfh-5257", "extra": mcpvers.DEPRECATED_CIRCLECI},
+        {"ids": ["CVE-2026-95857", "GHSA-4pxc-9x5p-39fc"], "ranges": ["< 0.19.1"], "fixed": {"0": "0.19.1"}, "severity": "high",
+         "label": "CircleCI MCP server", "summary": "path traversal: outputDir and csvFilePath let a caller, or a prompt injection, write and read files anywhere the server's user can",
+         "url": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-4pxc-9x5p-39fc", "extra": mcpvers.DEPRECATED_CIRCLECI},
+        {"ids": ["CVE-2026-95858", "GHSA-xv5j-cwgj-22r4"], "ranges": [">= 0.16.1, <= 0.19.1"], "fixed": {"0": "0.19.2"}, "severity": "critical",
+         "label": "CircleCI MCP server", "summary": "shared-token remote mode (REQUIRE_REQUEST_TOKEN=false) on the default 0.0.0.0 bind serves any non-browser client without a credential, who can run_pipeline with arbitrary config; only that deployment mode is exposed",
+         "url": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-xv5j-cwgj-22r4", "extra": mcpvers.DEPRECATED_CIRCLECI}],
 }
-REVIEWED_AT = "2026-12-11"
+REVIEWED_AT = "2026-12-13"
 GLOBAL_NPM = True                     # tests switch this off
 _SEV = {"critical": Severity.CRITICAL, "high": Severity.HIGH, "medium": Severity.MEDIUM, "low": Severity.LOW}
 NPM_PACKAGES = ("@modelcontextprotocol/sdk", "@modelcontextprotocol/client",
-                "@modelcontextprotocol/server-filesystem", "@modelcontextprotocol/server-memory")
+                "@modelcontextprotocol/server-filesystem", "@modelcontextprotocol/server-memory",
+                "@circleci/mcp-server-circleci")
+SCOPES = sorted({p.split("/")[0] for p in NPM_PACKAGES})
 PY_PACKAGES = ("mcp", "mcp-server-git", "mcp-server-fetch")
 SKIP = {".git", ".venv", "venv", "__pycache__", "dist", "build", ".next", "vendor"}
 MAX_REPO_DIRS = 20_000
@@ -144,7 +163,7 @@ def _npm_pkg(nm: Path) -> list[tuple[str, str, Path]]:
 
 
 def node_modules_in(root: Path) -> list[Path]:
-    """Every node_modules folder under a repo root that holds an @modelcontextprotocol package (one nested level)."""
+    """Every node_modules folder under a repo root that holds a package scope we look for (one nested level)."""
     out, n = [], 0
     for dirpath, dirnames, _files in os.walk(root):
         n += 1
@@ -152,7 +171,7 @@ def node_modules_in(root: Path) -> list[Path]:
             break
         d = Path(dirpath)
         if d.name == "node_modules":
-            if (d / "@modelcontextprotocol").is_dir():
+            if any((d / s).is_dir() for s in SCOPES):
                 out.append(d)
             # one level of nesting: node_modules/<pkg>/node_modules
             dirnames[:] = [x for x in dirnames if not x.startswith(".")]
@@ -160,7 +179,7 @@ def node_modules_in(root: Path) -> list[Path]:
             for x in dirnames:
                 for cand in ((d / x / "node_modules"),) + tuple(
                         (d / x / y / "node_modules") for y in (_safe_list(d / x) if x.startswith("@") else [])):
-                    if (cand / "@modelcontextprotocol").is_dir():
+                    if any((cand / s).is_dir() for s in SCOPES):
                         nested.append(cand)
             out += nested
             dirnames[:] = []
@@ -246,7 +265,8 @@ def audit(home: Path, stats: dict, *, sites=(), npm_roots=(), repos=(), online: 
         sev = max([_SEV.get(r["severity"], Severity.MEDIUM) for r in rows] + [a.severity for a in live])
         label_name = rows[0]["label"] if rows else name
         ids = sorted({i for r in rows for i in r["ids"]} | {a.primary for a in live})
-        fixes = sorted({_fixed_for(r, ver) for r in rows} | {a.fixed for a in live if a.fixed},
+        fixes = sorted({_fixed_for(r, ver) for r in rows + TABLE.get((eco, name), []) if rows}
+                       | {a.fixed for a in live if a.fixed},
                        key=lambda v: agentvers.parse(v.split(",")[0].strip()) or ())
         extra = " ".join(dict.fromkeys(r["extra"] for r in rows if r.get("extra")))
         n = len(rows) + len(live)
