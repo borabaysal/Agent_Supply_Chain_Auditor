@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print the GitHub release body for a tag: docs/releases/<tag>.md without its "# asca <tag>" heading.
 
-    python scripts/release_notes.py v0.12.0 > notes.md
+    python scripts/release_notes.py v0.13.0 > notes.md
 
 The release workflow uses it to create the GitHub release after the PyPI upload; the title is "asca <tag>".
 """

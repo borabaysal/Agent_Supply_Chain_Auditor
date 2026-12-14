@@ -49,14 +49,14 @@ said `null`), so a pushed tag alone publishes nothing. Someone holding the owner
 it. For more than that, read the code (below), or compare the wheel with the tagged source.
 
 Each block below is meant to be pasted whole into a terminal (bash or zsh, including the macOS default). Its first
-line sets the version to check, `V=0.12.0`; to check another release, change that line (the versions are on
+line sets the version to check, `V=0.13.0`; to check another release, change that line (the versions are on
 [PyPI](https://pypi.org/project/agent-supply-chain-auditor/)). The commands are joined with `&&`, so nothing is
 installed if a check fails.
 
 **With uv** (the [README's install method](README.md#a-install-the-asca-command-no-git-no-system-python)):
 
 ```bash
-V=0.12.0
+V=0.13.0
 uvx pypi-attestations verify pypi --repository https://github.com/borabaysal/Agent_Supply_Chain_Auditor \
   pypi:agent_supply_chain_auditor-$V-py3-none-any.whl &&
 uv tool install --python 3.12 agent-supply-chain-auditor==$V
@@ -67,7 +67,7 @@ A good check prints a line starting with `OK:` and the file name, then uv instal
 **With pip, checking the exact file you install:**
 
 ```bash
-V=0.12.0
+V=0.13.0
 python3 -m pip download --no-deps -d asca-check agent-supply-chain-auditor==$V &&
 uvx pypi-attestations verify pypi --repository https://github.com/borabaysal/Agent_Supply_Chain_Auditor \
   asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl &&
@@ -84,7 +84,7 @@ removes the extra copy, and `rm -r asca-check` the downloaded file.
 The same check with the GitHub CLI (needs `gh auth login`), on the file downloaded above:
 
 ```bash
-V=0.12.0
+V=0.13.0
 gh attestation verify asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl \
   --repo borabaysal/Agent_Supply_Chain_Auditor
 ```
