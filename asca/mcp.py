@@ -123,6 +123,8 @@ def audit_server(location: str, name: str, spec: dict) -> list[Finding]:
         out.extend(_audit_command(location, name, argv))
         from . import mcpvers                    # pinned != frozen, pinned != safe
         out.extend(mcpvers.audit(location, name, argv, spec.get("env") if isinstance(spec.get("env"), dict) else {}))
+        from . import knownmal                   # releases that are the attack (zotero-mcp-server 0.18.1/0.18.2)
+        out.extend(knownmal.launch_findings(location, name, argv))
     url = spec.get("url") or spec.get("serverUrl") or spec.get("httpUrl")
     if isinstance(url, str) and url:
         out.extend(_audit_url(location, name, url))

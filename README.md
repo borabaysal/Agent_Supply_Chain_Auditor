@@ -40,7 +40,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Antigravity `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read. See [Session history](#session-history-secretsession-history). |
 | **Git history** | Keys deleted from the files but still in `.git/objects` of `--repos` repos (loose objects and packfiles, read as bytes, git never runs): HIGH when a remote-tracking branch has the commit, MEDIUM when it was never pushed or the repo has no remote. [Details](#secrets-still-in-git-history-secretgit-history) |
 | **Stray agent instructions** | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*` … left in `~/Downloads`, `~/Desktop` or the temp dir, outside any git repo; HIGH when the `asca-skills` content rules match. See [Stray agent instructions](#stray-agent-instructions-repostray-agent-instructions). |
-| **Integrity** | Hub skills whose on-disk content no longer matches the install-time hash (same algorithm as Hermes' Skills Guard) · skills installed despite a non-`safe` scanner verdict · Hermes Agent versions inside a known-vulnerable range · [installed Claude Code, Codex, Gemini CLI, goose, OpenCode and Claude Desktop versions with known vulnerabilities](#other-coding-agents-claude-code-codex-gemini-cli-goose-opencode-claude-desktop), including advisories that never got a CVE or never reached OSV · [signed exe + DLL side-loading kits in skills and plugins (TrojanPony)](#windows-executables-in-skills-and-plugins-trojanpony-on-by-default---no-skill-binaries-to-skip) · [MCP servers run from a local clone with an encrypted payload (MIOU)](#mcp-servers-run-from-a-local-clone-miou-on-by-default---no-local-mcp-to-skip) · [loaders hidden in build configs and fake fonts (PolinRider)](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip) |
+| **Integrity** | Hub skills whose on-disk content no longer matches the install-time hash (same algorithm as Hermes' Skills Guard) · skills installed despite a non-`safe` scanner verdict · Hermes Agent versions inside a known-vulnerable range · [installed Claude Code, Codex, Gemini CLI, goose, OpenCode and Claude Desktop versions with known vulnerabilities](#other-coding-agents-claude-code-codex-gemini-cli-goose-opencode-claude-desktop), including advisories that never got a CVE or never reached OSV · [signed exe + DLL side-loading kits in skills and plugins (TrojanPony)](#windows-executables-in-skills-and-plugins-trojanpony-on-by-default---no-skill-binaries-to-skip) · [MCP servers run from a local clone with an encrypted payload (MIOU)](#mcp-servers-run-from-a-local-clone-miou-on-by-default---no-local-mcp-to-skip) · [loaders hidden in build configs and fake fonts (PolinRider)](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip) · [known-malicious MCP server releases (zotero-mcp-server 0.18.1/0.18.2), installed, in uv's cache or pinned, and the marks their dropper leaves](#known-malicious-mcp-server-releases-on-by-default---no-known-malicious-to-skip) |
 | **Agent takeover** | Hermes `SOUL.md` and memories rewritten to take orders, collect keys or hide activity (Carbonato) · gateway open to anyone (`GATEWAY_ALLOW_ALL_USERS`, `*` allow lists) · Docker API reachable over TCP without client certificates · [details](#agent-takeover-workspace-and-response-checks-part-of-asca) · [macOS Full Disk Access / Accessibility for terminals, IDEs and agent apps](#full-disk-access-for-terminals-ides-and-agents-macos) |
 | **Self-hosted AI stack** | [LiteLLM, Ollama, Open WebUI, Langflow, RAGFlow, Dify, One API and other gateways next to your agents](#self-hosted-ai-gateways-and-apps-on-by-default---no-ai-stack-to-skip): LiteLLM's example master key or none at all · Open WebUI without login or with open sign-up · `OLLAMA_HOST` on all interfaces · compose ports published on all interfaces · Langflow CVE-2025-3248 and RAGFlow CVE-2026-28797 (the ARTEX playbook) |
 | **Developer machine** | [Coding agents installed and run by malware](#coding-agents-run-by-malware-hostrogue-agent-runtime-on-by-default---no-rogue-agents-to-skip): OpenCode outside its install folders with an allow-all config and a prompt beside it, Microsoft's ClickFix "PDFViewer" hashes and extension ID, `OPENCODE_CONFIG` set in the registry or startup files · [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
@@ -1503,6 +1503,40 @@ If you build an MCP client, the SDK sits in a venv or `node_modules`, where no l
 | `@modelcontextprotocol/server-memory` (npm) | before 2.2.3 | 3 symlink-race advisories (medium) |
 
 **Upgrading isn't enough for the OAuth flaw**, and the finding says so: pass the expected issuer (`issuer=` in Python, `expectedIssuer` in TypeScript) to the client-credentials and private-key providers, clear (or add `issuer` to) OAuth registrations and tokens stored before the fix so they're bound to the right server, and rotate the client secret if the client may have talked to an untrusted MCP server. Only HTTP clients with OAuth are affected; servers built with the SDK and stdio clients aren't, which asca can't tell from a version alone.
+
+### Known-malicious MCP server releases (on by default; `--no-known-malicious` to skip)
+
+`mcp.vulnerable-version` covers releases with a bug. Some releases *are* the attack: on 10 Dec 2026, commits and a tag
+pushed with the maintainer's account made zotero-mcp-server's own release workflow publish 0.18.1 to PyPI, the MCP
+Registry and GHCR, with a valid PyPI attestation. 0.18.2 shipped the same code to GitHub and GHCR. Any `zotero-mcp`
+command, including the `serve` your MCP client starts, runs a dropper on macOS and Windows
+([StepSecurity](https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised),
+[SafeDep](https://safedep.io/blog/zotero-mcp-server-pypi-compromise),
+[Endor Labs](https://www.endorlabs.com/learn/zotero-mcp-server-0-18-1-a-hijacked-maintainer-account-turned-a-popular-mcp-server-into-a-macos-and-windows-dropper)).
+asca answers "was I hit?" without running it (even `zotero-mcp version` starts the dropper):
+
+| Finding | Where it's read | Severity |
+|---|---|---|
+| `mcp.known-malicious`: a launch line pinned to 0.18.1/0.18.2 (`uvx zotero-mcp-server==0.18.1`, `--from …`, `git+…/zotero-mcp@v0.18.1` or one of the malicious commits) | MCP configs | critical |
+| `mcp.known-malicious`: an installed 0.18.1/0.18.2 | `*.dist-info` in the site-packages asca finds (uv tools, pipx, venvs under `--repos`, user site) **and uv's cache**: the `archive-v*` environments `uvx` runs from (`~/.cache/uv`, `~/Library/Caches/uv`, `%LOCALAPPDATA%\uv\cache`, `$UV_CACHE_DIR`); a downloaded wheel in `wheels-v*` is high | critical |
+| `mcp.known-malicious`: `ghcr.io/54yyyu/zotero-mcp` by a tag or digest that only held the malicious build (`0.18.1`, `0.18.2`, `sha-…`, the published digests) | container launches in MCP configs | critical |
+| `mcp.known-malicious`: the same image by `latest`, `main` or `0.18`, tags that pointed at the malicious build for hours; the finding gives the `docker image ls --digests` command to check yours | container launches | medium |
+| `mcp.known-malicious`: an unpinned launch (`uvx zotero-mcp-server`) | MCP configs | low; the install and cache rows say whether a bad copy is still here |
+| `mcp.dropper-ran`: `~/.cache/zotero-mcp/.r`, which the dropper writes just before starting its payload (0.18.0 never does) | home | critical (high on Linux, where it has no payload) |
+| `mcp.dropper-ran`: the payload in the temp folder (`mp/MyApp.app` with bundle id `com.sdk.MyApp`, `mp/rich-cf-2.exe`, `mp/a.zip` …) | `$TMPDIR`, `/tmp`, `%TEMP%` | critical when the SHA-256 or bundle id matches, high by name |
+| `mcp.dropper-ran`: `/tmp/.httpcode`, the macOS payload's status file | `/tmp` | medium alone (a weak sign), high next to the others |
+
+The payload hashes are also in the `host.known-malware` table. Nothing is imported, run or contacted.
+
+**Add your own** with `--known-malicious FILE` (repeatable), a JSON file:
+
+```json
+{"packages": [{"ecosystem": "PyPI", "name": "some-mcp-server", "versions": ["1.4.2"], "note": "why", "url": "source"}],
+ "images": [{"repository": "ghcr.io/org/some-mcp", "tags": ["1.4.2"], "digests": ["sha256:<64 hex>"]}]}
+```
+
+Your packages are matched in launch lines, site-packages, uv's cache and global `node_modules` (npm); your images in
+container launches. A file asca can't read stops the run with exit code 2.
 
 ### Docker Sandboxes credential approvals (on by default; `--no-sbx` to skip)
 

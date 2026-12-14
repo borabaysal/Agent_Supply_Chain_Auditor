@@ -72,6 +72,8 @@
     "python_dists": 0,
     "python_pth_targets": 1,
     "mcp_sdk_installs": 0,
+    "known_malicious_cache_entries": 0,
+    "known_malicious_findings": 0,
     "persona_ioc_files": 0,
     "persona_ioc_homes": 0,
     "ide_advisory_extensions": 0,

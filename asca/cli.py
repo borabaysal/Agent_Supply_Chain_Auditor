@@ -28,6 +28,11 @@ def _default_home() -> Path | None:
     return None
 
 
+def mcpsdk_global_npm() -> bool:
+    from . import mcpsdk
+    return mcpsdk.GLOBAL_NPM
+
+
 def _default_install() -> Path | None:
     for cand in (os.environ.get("HERMES_INSTALL_DIR"), "/opt/hermes", str(Path.home() / ".hermes" / "hermes-agent")):
         if cand and (Path(cand) / "hermes_cli").is_dir():
@@ -108,6 +113,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip checking whether the Docker API is exposed over TCP without client certificates")
     p.add_argument("--no-persona", action="store_true",
                    help="skip checking Hermes SOUL.md / memories and gateway access settings for tampering")
+    p.add_argument("--no-known-malicious", action="store_true",
+                   help="skip known-malicious MCP server releases (zotero-mcp-server 0.18.1/0.18.2) in launch lines, "
+                        "installs and uv's cache, and the marks their droppers leave")
+    p.add_argument("--known-malicious", type=Path, action="append", default=[], metavar="FILE",
+                   help="extra known-malicious packages/images (JSON with \"packages\" and/or \"images\"); "
+                        "repeatable")
     p.add_argument("--known-archived", type=Path, metavar="FILE",
                    help="extra MCP server packages to treat as archived/unmaintained (one per line)")
     p.add_argument("--no-ci-agents", action="store_true",
@@ -289,6 +300,13 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         except OSError as exc:
             print(f"asca: cannot read --known-archived: {exc}", file=sys.stderr)
             return 2
+    from . import knownmal
+    knownmal.ENABLED = not args.no_known_malicious
+    try:
+        knownmal.EXTRA[:] = [e for f in args.known_malicious for e in knownmal.load_file(f)]
+    except (OSError, ValueError) as exc:
+        print(f"asca: cannot read --known-malicious: {exc}", file=sys.stderr)
+        return 2
 
     home = None if args.no_hermes else (args.hermes_home or _default_home())
     if args.home_only and not args.hermes_home:   # $HERMES_HOME may point outside home: only ~/.hermes counts
@@ -457,6 +475,15 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         roots = agentvers._npm_roots(Path.home(), {} if args.home_only else dict(os.environ)) if mcpsdk.GLOBAL_NPM else []
         findings += mcpsdk.audit(Path.home(), stats, sites=msites, npm_roots=roots, repos=repos,
                                  online=args.online_advisories)
+
+    if not args.no_known_malicious:           # zotero-mcp-server 0.18.1/0.18.2: installs, uv's cache, dropper marks
+        ksites = sites if sites is not None else pystartup.discover(
+            Path.home(), hermes_install=args.hermes_install or (None if args.home_only else _default_install()),
+            repo_roots=list(args.repos), extra=list(args.python_site), system=not args.home_only)
+        kroots = agentvers._npm_roots(Path.home(), {} if args.home_only else dict(os.environ)) \
+            if mcpsdk_global_npm() else []
+        findings += knownmal.audit(Path.home(), stats, env=env_or_none, sites=ksites, npm_roots=kroots,
+                                   root=None if args.home_only else Path("/"))
 
     if not args.no_persona_iocs:              # SOCRadar: jailbroken Hermes personas (French, so English rules miss them)
         from . import personaioc
