@@ -2,7 +2,7 @@
 """Release guard: the pushed tag, pyproject.toml's version and asca.__version__ must be the same, and
 docs/releases/<tag>.md must exist (it becomes the GitHub release).
 
-    python scripts/release_check.py v0.12.0
+    python scripts/release_check.py v0.13.0
 """
 from __future__ import annotations
 
