@@ -40,6 +40,14 @@ signed statements of where it was built: a PyPI attestation and a GitHub build p
 the file came from that workflow in this repo. PyPI never lets a file be replaced under the same name, so the file you
 check is the file you install.
 
+**What it doesn't prove:** that the code is safe. An attestation proves where a file was built, not what's in it. In
+December 2026 an attacker pushed code with a maintainer's account and zotero-mcp-server's own workflow published it
+with a valid attestation ([StepSecurity](https://www.stepsecurity.io/blog/zotero-mcp-server-pypi-compromised)). The
+same would pass this check here. What this repo adds: the PyPI upload waits in a protected `pypi` environment until
+the owner approves it ([releasing](docs/releasing.md)), and the attestation names that environment (zotero-mcp's
+said `null`), so a pushed tag alone publishes nothing. Someone holding the owner's GitHub account could still approve
+it. For more than that, read the code (below), or compare the wheel with the tagged source.
+
 Each block below is meant to be pasted whole into a terminal (bash or zsh, including the macOS default). Its first
 line sets the version to check, `V=0.12.0`; to check another release, change that line (the versions are on
 [PyPI](https://pypi.org/project/agent-supply-chain-auditor/)). The commands are joined with `&&`, so nothing is

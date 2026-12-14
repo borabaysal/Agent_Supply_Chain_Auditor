@@ -55,6 +55,25 @@ def _no_real_home_files(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_known_malicious(monkeypatch, tmp_path_factory):
+    """The known-malicious check reads uv's cache, TMPDIR/TEMP and /tmp. Tests see none of the host's unless they
+    pass their own env/root; the CLI's module switches are restored after each test."""
+    from asca import knownmal
+    real = knownmal.audit
+    empty = tmp_path_factory.mktemp("no-host-root")
+
+    def isolated(home, stats, *, env=None, root=None, sites=(), npm_roots=(), platform=None):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, stats, env={} if env is None else env, root=empty if root is None else root,
+                    sites=sites, npm_roots=npm_roots, platform=platform)
+
+    monkeypatch.setattr(knownmal, "audit", isolated)
+    monkeypatch.setattr(knownmal, "ENABLED", True)
+    monkeypatch.setattr(knownmal, "EXTRA", [])
+
+
+@pytest.fixture(autouse=True)
 def _no_host_model_cache(monkeypatch):
     """The model check reads HF_HOME/HF_HUB_CACHE/OLLAMA_MODELS and /usr/share/ollama. Tests see none of the
     host's unless they pass their own env/root."""
