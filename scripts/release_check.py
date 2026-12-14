@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Release guard: the pushed tag, pyproject.toml's version and asca.__version__ must be the same, and
-docs/releases/<tag>.md must exist (it becomes the GitHub release).
+docs/releases/<tag>.md must exist (it becomes the GitHub release) and, from v0.13.0 on, say how to upgrade a pinned
+install (TESTING.md's checked install pins the version, so `uv tool upgrade` alone prints "Nothing to upgrade").
 
     python scripts/release_check.py v0.13.0
 """
@@ -33,6 +34,7 @@ def main(argv: list[str]) -> int:
     import release_notes
     try:
         release_notes.body(tag)
+        release_notes.check_upgrade_lines(tag)
     except ValueError as e:
         print(f"release_check: {e}")
         return 1
