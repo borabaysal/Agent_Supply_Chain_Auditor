@@ -64,6 +64,11 @@ uv tool install --python 3.12 agent-supply-chain-auditor==$V
 
 A good check prints a line starting with `OK:` and the file name, then uv installs it.
 
+This installs an exact version, and uv remembers the pin: a later `uv tool upgrade agent-supply-chain-auditor`
+prints "Nothing to upgrade" and keeps this version. To move to a new release, run the block again with the new
+version on its `V=` line (each release's notes say which). Or, if you'd rather not check each release, remove the pin
+once with `uv tool install --python 3.12 agent-supply-chain-auditor@latest`; after that `uv tool upgrade` works.
+
 **With pip, checking the exact file you install:**
 
 ```bash
@@ -92,8 +97,8 @@ gh attestation verify asca-check/agent_supply_chain_auditor-$V-py3-none-any.whl 
 `pypi-attestations` is the Python Packaging Authority's verifier. If it can't find a signature from this repo, or the
 file was changed by even one byte, it prints "Verification failed" and you should stop.
 
-You installed an exact version, so `uv tool upgrade` won't move past it. To upgrade later, check the new version the
-same way and install it again.
+Either way you installed an exact version, so upgrade commands won't move past it (pipx installed a file, so
+`pipx upgrade` has nothing newer to look at). To upgrade, check the new version the same way and install it again.
 
 The wheel is a zip file of plain Python: `unzip -l asca-check/*.whl` lists it, and you can read any file in it.
 

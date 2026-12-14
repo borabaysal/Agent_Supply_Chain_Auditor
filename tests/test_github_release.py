@@ -51,6 +51,33 @@ def test_missing_or_misheaded_notes_stop_the_release(tmp_path, monkeypatch, caps
     assert "no text" in capsys.readouterr().out
 
 
+def test_notes_tell_pinned_installs_how_to_upgrade(tmp_path, monkeypatch, capsys):
+    """TESTING.md's checked install pins the version; `uv tool upgrade` alone then says "Nothing to upgrade"."""
+    release_notes.check_upgrade_lines(f"v{asca.__version__}")          # the current notes pass
+    release_notes.check_upgrade_lines("v0.12.0")                        # older notes are left as they were
+    monkeypatch.setattr(release_notes, "REPO", tmp_path)
+    (tmp_path / "docs" / "releases").mkdir(parents=True)
+    (tmp_path / "docs" / "releases" / "v9.9.9.md").write_text(
+        "# asca v9.9.9\n\n```bash\nuv tool upgrade agent-supply-chain-auditor\n```\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="pinned install; missing: `V=9.9.9`"):
+        release_notes.check_upgrade_lines("v9.9.9")
+    monkeypatch.setattr(release_check, "versions", lambda: ("9.9.9", "9.9.9"))
+    assert release_check.main(["v9.9.9"]) == 1
+    assert "pinned install" in capsys.readouterr().out
+    (tmp_path / "docs" / "releases" / "v9.9.9.md").write_text(
+        "# asca v9.9.9\n\n`Nothing to upgrade`? Re-run with `V=9.9.9`, or `agent-supply-chain-auditor@latest`.\n",
+        encoding="utf-8")
+    assert release_check.main(["v9.9.9"]) == 0
+
+
+def test_testing_md_says_the_checked_install_pins():
+    """Said right after the uv block, where people run it, with both ways forward."""
+    t = (ROOT / "TESTING.md").read_text(encoding="utf-8")
+    after_uv = t.split("A good check prints a line starting with `OK:`", 1)[1].split("**With pip", 1)[0]
+    for w in ("Nothing to upgrade", "`V=`", "agent-supply-chain-auditor@latest"):
+        assert w in after_uv, w
+
+
 def test_release_notes_cli():
     """Writes UTF-8 even where redirected output defaults to cp1252 (Windows): the notes contain arrows."""
     env = dict(os.environ, PYTHONIOENCODING="cp1252")

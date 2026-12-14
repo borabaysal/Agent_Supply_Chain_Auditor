@@ -30,6 +30,26 @@ def body(tag: str) -> str:
     return text + "\n"
 
 
+PINNED_FROM = (0, 13, 0)              # notes before this predate the pinned-install text
+
+
+def check_upgrade_lines(tag: str) -> None:
+    """The notes must tell a pinned install how to move to this release: re-run the checked install with
+    `V=<version>`, or drop the pin with `@latest`. Raises ValueError otherwise."""
+    version = tag[1:] if tag.startswith("v") else tag
+    try:
+        parts = tuple(int(x) for x in version.split(".")[:3])
+    except ValueError:
+        return
+    if parts < PINNED_FROM:
+        return
+    text = body(tag)
+    missing = [w for w in (f"V={version}", "agent-supply-chain-auditor@latest", "Nothing to upgrade") if w not in text]
+    if missing:
+        raise ValueError(f"docs/releases/{tag}.md must say how to upgrade a pinned install; missing: "
+                         + ", ".join(f"`{w}`" for w in missing))
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 1:
         sys.exit(__doc__)
