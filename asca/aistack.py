@@ -65,6 +65,7 @@ PRODUCTS = [
     # ARTEX (BaaRai/ARTEX): compose builds `artex:local` from the checkout; 0.7.1 adds ghcr.io images. The
     # runner/worker/egress-proxy images (`artex-runner` …) are its sandbox, not the panel.
     (re.compile(r"(?:^|/)baarai/artex(?=[:@]|$)|^artex(?=[:@]|$)"), "ARTEX"),
+    (re.compile(r"(?:^|/)circleci/mcp-server-circleci(?=[:@]|$)"), "CircleCI MCP"),
 ]
 CAIRN = "https://aws.amazon.com/blogs/security/chinese-nexus-actors-cairn-ai-agents-found-a-zero-day-on-their-own/"
 MONAI_RELEASES = "https://github.com/Project-MONAI/MONAILabel/releases"
@@ -82,6 +83,7 @@ _PRODUCT_FIX = {
     "MONAI Label": "Set `MONAI_LABEL_AUTH_ENABLE=True` with a Keycloak realm, and run it as an unprivileged user "
                    "that can write only to the datastore.",
     "ARTEX": "Keep `ARTEX_BIND_ADDR=127.0.0.1` (the default) and reach the panel over SSH or Tailscale.",
+    "CircleCI MCP": "Keep `REQUIRE_REQUEST_TOKEN=true` (the default) so every request carries a CircleCI token.",
 }
 ENDOR_ARTEX = "https://www.endorlabs.com/learn/aartex-ai-pentest-agent-prompt-injection-rce-ghsa-9fqx-7xv3-gj58"
 ARTEX_ADVISORIES = "https://github.com/BaaRai/ARTEX/security/advisories"
@@ -117,9 +119,14 @@ VULNS = [  # (product, source, package or image substring, range, ids, summary, 
     ("ARTEX", "image", "baarai/artex", "< 0.7.1", "GHSA-9fqx-7xv3-gj58",
      "a target website can prompt-inject the agent into running commands on the machine it runs on (CVSS 9.6 "
      "native, 8.2 in Docker), plus about 30 more advisories fixed in the same release", "0.7.1"),
+    ("CircleCI MCP", "image", "circleci/mcp-server-circleci", "< 0.19.2",
+     "CVE-2026-95854..95858 (GHSA-m9x7-h9px-p447, GHSA-xv5j-cwgj-22r4 and 3 more)",
+     "five advisories: command injection in run_evaluation_tests, DNS rebinding, file writes through outputDir, "
+     "and shared-token remote mode serving unauthenticated network clients", "0.19.2"),
 ]
 _VULN_SOURCE = {"MONAI Label": f"Amazon's Cairn report, {CAIRN}; releases: {MONAI_RELEASES}",
-                "ARTEX": f"Endor Labs, {ENDOR_ARTEX}; all advisories: {ARTEX_ADVISORIES}"}
+                "ARTEX": f"Endor Labs, {ENDOR_ARTEX}; all advisories: {ARTEX_ADVISORIES}",
+                "CircleCI MCP": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories"}
 _ARTEX_MODULE = re.compile(r"^module\s+github\.com/autumn-27/artex\s*$", re.M | re.I)
 _CHANGELOG_RELEASE = re.compile(r"^##\s*\[v?(\d+\.\d+\.\d+)\]", re.M)
 
@@ -296,6 +303,7 @@ class _Ctx:
         self.out: list[Finding] = []
         self.keys: set = set()
         self.exposed: dict[Path, set[str]] = {}       # dir -> products published on all interfaces
+        self.products: dict[Path, set[str]] = {}      # dir -> products its compose files run
 
     def add(self, f: Finding):
         k = (f.rule, f.location, f.subject)
@@ -341,6 +349,13 @@ def _env_checks(ctx: _Ctx, env: dict, where: str, d: Path, service_product: str 
                       "containers reach it." if contained else
                       "" if pub else " Run outside Docker, `monailabel start_server` listens on 0.0.0.0 by default."),
             remediation=_PRODUCT_FIX["MONAI Label"] + " Keep the port on 127.0.0.1 or a VPN address."))
+    if service_product is None and "REQUIRE_REQUEST_TOKEN" in env and (
+            "CircleCI MCP" in ctx.products.get(d, set()) or any(k.startswith("CIRCLECI_") for k in env)):
+        from . import circlecimcp                  # a .env the CircleCI MCP container reads
+        cf = circlecimcp.finding(where, "circleci", env, version=None,
+                                 exposure="published" if "CircleCI MCP" in exposed else "contained")
+        if cf:
+            ctx.add(cf)
     role = str(env.get("DEFAULT_USER_ROLE", "")).strip().lower()
     webui = service_product == "Open WebUI" or any(k.startswith("WEBUI_") for k in env)
     if webui and role in ("user", "admin") and not _false(env.get("ENABLE_SIGNUP", "True")) \
@@ -412,6 +427,7 @@ def _compose(ctx: _Ctx, p: Path, doc, env: dict) -> list[tuple[str, dict, str | 
     found = {n: product_of(interpolate(s.get("image", ""), env), s.get("command") or s.get("entrypoint") or "")
              for n, s in services.items() if isinstance(s, dict)}
     stack = {x for x in found.values() if x}
+    ctx.products.setdefault(p.parent, set()).update(stack)
     envs = []
     for name, svc in services.items():
         if not isinstance(svc, dict):
@@ -456,6 +472,11 @@ def _compose(ctx: _Ctx, p: Path, doc, env: dict) -> list[tuple[str, dict, str | 
             pubs.append("host network")
         for port in svc.get("ports") or []:
             pubs += [shown for sc, shown in port_scopes(port, env) if sc == "all"]
+        if prod == "CircleCI MCP":
+            from . import circlecimcp
+            cf = circlecimcp.finding(where, name, senv, version=ver, exposure="published" if pubs else "contained")
+            if cf:
+                ctx.add(cf)
         if not pubs:
             continue
         ctx.exposed.setdefault(p.parent, set()).add(prod)

@@ -20,6 +20,7 @@ advisories, and with ``--online-advisories`` against OSV and GitHub advisories f
 | ``mcp-server-fetch`` (PyPI) | ``< 2026.12.5`` | 4 advisories (memory exhaustion, hang, robots.txt BOM) |
 | ``@modelcontextprotocol/server-filesystem`` (npm) | ``< 2.4.2`` | 5 advisories, incl. 3 ``--read-only-dir`` bypasses |
 | ``@modelcontextprotocol/server-memory`` (npm) | ``< 2.2.3`` | 3 advisories (symlink races) |
+| ``@circleci/mcp-server-circleci`` (npm) | ``< 0.19.2`` | 5 advisories, CVE-2026-95854 to -95858 (command injection, DNS rebinding, file write, unauthenticated shared-token mode) |
 
 The npm servers used date versions (``2026.8.31``) before restarting at 1.0.0, and npm ranks those above 2.x: a
 pinned date release gets its own medium finding (``mcp.date-version-trap``), because no range matches it and no
@@ -34,6 +35,8 @@ import re
 import urllib.error
 
 from .model import Finding, Severity
+
+DEPRECATED_CIRCLECI = "CircleCI has deprecated this package (its README says the repository will be archived) and recommends its hosted MCP server or the CircleCI CLI MCP: https://circleci.com/docs/guides/toolkit/circleci-mcp-overview/"
 
 ADVISORIES: dict[tuple[str, str], list[dict]] = {
     ("PyPI", "awslabs-document-loader-mcp-server"): [{
@@ -52,8 +55,24 @@ ADVISORIES: dict[tuple[str, str], list[dict]] = {
     ("PyPI", "mcp-server-fetch"): [{'ids': ['GHSA-3xw7-4r9f-3qf8', 'GHSA-8hv3-6wmw-hg7m', 'GHSA-ggc4-rvqq-2xjh', 'GHSA-m4f6-xq5r-g74q'], 'ranges': ['< 2026.12.5'], 'fixed': '2026.12.5', 'severity': 'medium', 'summary': "a small page or robots.txt can exhaust the server's memory or hang it for minutes, and robots.txt is ignored when it starts with a UTF-8 BOM (fixed in 2026.12.5)", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories'}],
     ("npm", "@modelcontextprotocol/server-filesystem"): [{'ids': ['GHSA-74fx-4rhc-wgcp', 'GHSA-wvx6-97c6-mr3g', 'GHSA-xchx-7969-4mm4', 'GHSA-v9mf-5f74-gfqh', 'GHSA-6ffx-f875-85xq'], 'ranges': ['< 2.4.2'], 'fixed': '2.4.2', 'severity': 'high', 'summary': '5 advisories fixed in 2.4.2 (5 Dec 2026): --read-only-dir can be bypassed on case-insensitive Linux mounts (high), through move_file with intermediate symlinks, and by create_directory with an NFC-twin symlink; a non-UTF-8 allowed directory resolves to a sibling symlink; symlink errors leak outside paths', 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories'}],
     ("npm", "@modelcontextprotocol/server-memory"): [{'ids': ['GHSA-72p8-6x4x-6673', 'GHSA-48j5-hj63-c82c', 'GHSA-8qfg-5898-h84g'], 'ranges': ['< 2.2.3'], 'fixed': '2.2.3', 'severity': 'medium', 'summary': "symlink races: a planted symlink at the memory file leaks its target on save, saveGraph's temp path exposes protected files (fixed in 2.2.2), refreshLock touches any file the server user owns (fixed in 2.2.3)", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories'}],
+    ("npm", "@circleci/mcp-server-circleci"): [
+        {"ids": ["CVE-2026-95856", "GHSA-m9x7-h9px-p447"], "ranges": ["< 0.16.1"], "fixed": "0.16.1", "severity": "critical",
+         "summary": "command injection through run_evaluation_tests (promptFiles fileName) runs shell in your CircleCI job with the server's token; in the shared-token remote mode no authentication is needed",
+         "url": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-m9x7-h9px-p447", "extra": DEPRECATED_CIRCLECI},
+        {"ids": ["CVE-2026-95855", "GHSA-jwj7-74jh-p5c4"], "ranges": ["< 0.17.0"], "fixed": "0.17.0", "severity": "high",
+         "summary": "DNS rebinding: a web page reaches the local HTTP server and runs its tools with the server-held token",
+         "url": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-jwj7-74jh-p5c4", "extra": DEPRECATED_CIRCLECI},
+        {"ids": ["CVE-2026-95854", "GHSA-8xjg-jpfh-5257"], "ranges": ["< 0.17.0"], "fixed": "0.18.0", "severity": "medium",
+         "summary": "run_pipeline, rerun_workflow and run_rollback_pipeline carry no destructiveHint, so clients may run them without asking",
+         "url": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-8xjg-jpfh-5257", "extra": DEPRECATED_CIRCLECI},
+        {"ids": ["CVE-2026-95857", "GHSA-4pxc-9x5p-39fc"], "ranges": ["< 0.19.1"], "fixed": "0.19.1", "severity": "high",
+         "summary": "path traversal: outputDir and csvFilePath let a caller, or a prompt injection, write and read files anywhere the server's user can",
+         "url": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-4pxc-9x5p-39fc", "extra": DEPRECATED_CIRCLECI},
+        {"ids": ["CVE-2026-95858", "GHSA-xv5j-cwgj-22r4"], "ranges": [">= 0.16.1, <= 0.19.1"], "fixed": "0.19.2", "severity": "critical",
+         "summary": "shared-token remote mode (REQUIRE_REQUEST_TOKEN=false) on the default 0.0.0.0 bind serves any non-browser client without a credential, who can run_pipeline with arbitrary config; only that deployment mode is exposed",
+         "url": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-xv5j-cwgj-22r4", "extra": DEPRECATED_CIRCLECI}],
 }
-REVIEWED_AT = "2026-12-11"
+REVIEWED_AT = "2026-12-13"
 
 # The official npm servers were published with date versions (2025.x, 2026.x) until 2026.8.31, then restarted at
 # 1.0.0 (11 Oct 2026). Semver ranks 2026.8.31 above 2.4.2, so no advisory range ("< 2.4.2") matches it, and `npm
@@ -153,7 +172,11 @@ def _vuln_finding(location, name, launch, rows, env) -> Finding:
                                           "upgrade.")
         else:
             note = " DOCUMENT_BASE_DIR isn't set here, so the restriction depends on the vulnerable default."
-    fixed = sorted({r["fixed"] for r in rows if r.get("fixed")}, key=lambda v: agentvers.parse(v) or ())
+    # the newest fix of every bundled advisory for the package, so the pin doesn't land on a release that an
+    # advisory starting later (e.g. CircleCI's 0.16.1..0.19.1) still covers
+    every = rows + ADVISORIES.get((launch["ecosystem"], norm(launch["ecosystem"], pkg)), [])
+    fixed = sorted({r["fixed"] for r in every if r.get("fixed")}, key=lambda v: agentvers.parse(v) or ())
+    extra = " ".join(dict.fromkeys(r["extra"] for r in rows if r.get("extra")))
     return Finding(
         rule="mcp.vulnerable-version", category="mcp", severity=sev,
         title=f"MCP server `{name}` runs {pkg} {ver}, which has {len(rows)} known "
@@ -162,7 +185,8 @@ def _vuln_finding(location, name, launch, rows, env) -> Finding:
         detail="; ".join(f"{'/'.join(r['ids'])}: {r['summary']}" + (f" ({r['url']})" if r.get("url") else "")
                          for r in rows)[:900] + "." + note + " Pinning kept this version in place.",
         remediation=f"Pin a fixed release: `{pkg}{'==' if launch['ecosystem'] == 'PyPI' else '@'}"
-                    f"{fixed[-1] if fixed else '<fixed-version>'}`, then restart the agent.")
+                    f"{fixed[-1] if fixed else '<fixed-version>'}`, then restart the agent."
+                    + (" " + extra if extra else ""))
 
 
 def audit(location: str, name: str, argv: list[str], env: dict | None = None) -> list[Finding]:
@@ -178,6 +202,8 @@ def audit(location: str, name: str, argv: list[str], env: dict | None = None) ->
             detail="Setting it to `/` removes the base-directory restriction, so the agent (and any prompt "
                    "injection) can load any file the user can read (AWS bulletin 2026-195-AWS).",
             remediation="Set DOCUMENT_BASE_DIR to the folder that holds your documents."))
+    from . import circlecimcp                # REQUIRE_REQUEST_TOKEN=false undoes CircleCI's auth fix
+    out.extend(circlecimcp.audit_launch(location, name, argv, env))
     if not launch:
         return out
     LAUNCHES.append((location, name, launch["ecosystem"], launch["package"], launch["version"]))
