@@ -21,6 +21,7 @@ advisories, and with ``--online-advisories`` against OSV and GitHub advisories f
 | ``@modelcontextprotocol/server-filesystem`` (npm) | ``< 2.4.2`` | 5 advisories, incl. 3 ``--read-only-dir`` bypasses |
 | ``@modelcontextprotocol/server-memory`` (npm) | ``< 2.2.3`` | 3 advisories (symlink races) |
 | ``@circleci/mcp-server-circleci`` (npm) | ``< 0.19.2`` | 5 advisories, CVE-2026-95854 to -95858 (command injection, DNS rebinding, file write, unauthenticated shared-token mode) |
+| ``mcp-shell-server`` (PyPI) | ``< 1.1.14`` | 15 advisories, incl. CVE-2026-85735 / GHSA-56qh-7rgp-wfgr: an allowed ``git`` runs any command (critical when ``ALLOW_COMMANDS``/``ALLOW_PATTERNS`` allow git) |
 
 The npm servers used date versions (``2026.8.31``) before restarting at 1.0.0, and npm ranks those above 2.x: a
 pinned date release gets its own medium finding (``mcp.date-version-trap``), because no range matches it and no
@@ -28,6 +29,10 @@ update offers the fix.
 
 For document-loader, AWS says setting ``DOCUMENT_BASE_DIR`` (to the document folder, never ``/``) mitigates
 it when you can't upgrade, so a set value lowers the finding to medium, and ``/`` is flagged on its own.
+
+For mcp-shell-server, a vulnerable version whose config allows ``git`` is raised to critical when one of the matching
+advisories is a git bypass, and ``git`` on the allowlist is reported on any version (``mcp.shell-allows-git``,
+``asca/mcpshell.py``).
 """
 from __future__ import annotations
 
@@ -71,8 +76,54 @@ ADVISORIES: dict[tuple[str, str], list[dict]] = {
         {"ids": ["CVE-2026-95858", "GHSA-xv5j-cwgj-22r4"], "ranges": [">= 0.16.1, <= 0.19.1"], "fixed": "0.19.2", "severity": "critical",
          "summary": "shared-token remote mode (REQUIRE_REQUEST_TOKEN=false) on the default 0.0.0.0 bind serves any non-browser client without a credential, who can run_pipeline with arbitrary config; only that deployment mode is exposed",
          "url": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-xv5j-cwgj-22r4", "extra": DEPRECATED_CIRCLECI}],
+    ("PyPI", "mcp-shell-server"): [
+        {"ids": ["GHSA-jm26-853c-62h9"], "ranges": ["<= 1.0.3"], "fixed": "1.0.4", "severity": "high", "git": True,
+         "summary": "an allowed git runs any command through a git alias (`git -c alias.x=!cmd x`)",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-jm26-853c-62h9"},
+        {"ids": ["CVE-2026-85735", "GHSA-56qh-7rgp-wfgr", "GHSA-7f33-9mwg-h5hj"], "ranges": ["<= 1.1.1"], "fixed": "1.1.2", "severity": "high", "git": True,
+         "summary": "an allowed git runs any command through `git -c` keys the filter missed (core.fsmonitor, diff.external, core.editor, credential.helper)",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-56qh-7rgp-wfgr"},
+        {"ids": ["GHSA-88qq-fvcm-92qq"], "ranges": ["<= 1.1.2"], "fixed": "1.1.3", "severity": "high", "git": False,
+         "summary": "an allowed sed (`e` command) or find (`-fprintf`) runs commands or writes any file",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-88qq-fvcm-92qq"},
+        {"ids": ["GHSA-gvwf-5g64-3vvw"], "ranges": ["<= 1.1.2"], "fixed": "1.1.3", "severity": "high", "git": False,
+         "summary": "an allowed awk runs commands from a script file",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-gvwf-5g64-3vvw"},
+        {"ids": ["GHSA-557w-q6m7-9qjf"], "ranges": ["<= 1.1.5"], "fixed": "1.1.6", "severity": "high", "git": True,
+         "summary": "the git policy checked 3 config keys and only on `-c`: other executing keys and persistent `git config` writes run commands",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-557w-q6m7-9qjf"},
+        {"ids": ["GHSA-pp9g-g8q6-vrhj"], "ranges": ["<= 1.1.5"], "fixed": "1.1.6", "severity": "high", "git": False,
+         "summary": "the list of exec-capable commands was incomplete, so allowed wrappers run any command",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-pp9g-g8q6-vrhj"},
+        {"ids": ["GHSA-4jf8-v4wq-h68r"], "ranges": ["<= 1.1.5"], "fixed": "1.1.6", "severity": "high", "git": False,
+         "summary": "argument policies keyed on exact names, so gawk/gtar/gfind bypass them",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-4jf8-v4wq-h68r"},
+        {"ids": ["GHSA-5rc2-j254-g375"], "ranges": ["<= 1.1.6"], "fixed": "1.1.7", "severity": "medium", "git": False,
+         "summary": "basename-equivalent interpreters (mawk, nawk) bypass the hardening",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-5rc2-j254-g375"},
+        {"ids": ["GHSA-7wg7-jj87-qp4c"], "ranges": ["<= 1.1.7"], "fixed": "1.1.8", "severity": "medium", "git": False,
+         "summary": "a literal `|` in an argument is read as a pipeline operator",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-7wg7-jj87-qp4c"},
+        {"ids": ["GHSA-74g6-ch7r-v7jr"], "ranges": ["<= 1.1.8"], "fixed": "1.1.9", "severity": "high", "git": False,
+         "summary": "sort options run programs and write outside the working directory",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-74g6-ch7r-v7jr"},
+        {"ids": ["GHSA-8wm7-jvxq-2r3m"], "ranges": ["<= 1.1.10"], "fixed": "1.1.11", "severity": "high", "git": False,
+         "summary": "gawk program-source options run commands",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-8wm7-jvxq-2r3m"},
+        {"ids": ["GHSA-7v25-vcp6-4hcr"], "ranges": ["<= 1.1.11"], "fixed": "1.1.12", "severity": "high", "git": True,
+         "summary": "git global options get around the persistent-config policy and run commands",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-7v25-vcp6-4hcr"},
+        {"ids": ["GHSA-3g42-7xr6-4x77"], "ranges": [">= 1.0.4, <= 1.1.13"], "fixed": "1.1.14", "severity": "high", "git": False,
+         "summary": "tar execution options pass through alternate spellings",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-3g42-7xr6-4x77"},
+        {"ids": ["GHSA-g5pp-52qm-8mp8"], "ranges": [">= 1.0.4, <= 1.1.13"], "fixed": "1.1.14", "severity": "high", "git": True,
+         "summary": "executable names and git helper-selection options were missing from the rejection rules",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-g5pp-52qm-8mp8"},
+        {"ids": ["GHSA-x97g-5v53-g5cq"], "ranges": [">= 1.0.4, <= 1.1.13"], "fixed": "1.1.14", "severity": "high", "git": False,
+         "summary": "the safe child PATH was ignored when the process was created",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-x97g-5v53-g5cq"}],
 }
-REVIEWED_AT = "2026-12-13"
+REVIEWED_AT = "2026-12-14"
 
 # The official npm servers were published with date versions (2025.x, 2026.x) until 2026.8.31, then restarted at
 # 1.0.0 (11 Oct 2026). Semver ranks 2026.8.31 above 2.4.2, so no advisory range ("< 2.4.2") matches it, and `npm
@@ -172,6 +223,11 @@ def _vuln_finding(location, name, launch, rows, env) -> Finding:
                                           "upgrade.")
         else:
             note = " DOCUMENT_BASE_DIR isn't set here, so the restriction depends on the vulnerable default."
+    if norm("PyPI", pkg) == "mcp-shell-server" and launch["ecosystem"] == "PyPI":
+        from . import mcpshell
+        esc = mcpshell.escalation(rows, env)
+        if esc:
+            sev, note = esc
     # the newest fix of every bundled advisory for the package, so the pin doesn't land on a release that an
     # advisory starting later (e.g. CircleCI's 0.16.1..0.19.1) still covers
     every = rows + ADVISORIES.get((launch["ecosystem"], norm(launch["ecosystem"], pkg)), [])
@@ -204,6 +260,8 @@ def audit(location: str, name: str, argv: list[str], env: dict | None = None) ->
             remediation="Set DOCUMENT_BASE_DIR to the folder that holds your documents."))
     from . import circlecimcp                # REQUIRE_REQUEST_TOKEN=false undoes CircleCI's auth fix
     out.extend(circlecimcp.audit_launch(location, name, argv, env))
+    from . import mcpshell                   # git on a shell server's allowlist runs what git's config names
+    out.extend(mcpshell.audit_launch(location, name, argv, env, launch["version"] if launch else None))
     if not launch:
         return out
     LAUNCHES.append((location, name, launch["ecosystem"], launch["package"], launch["version"]))

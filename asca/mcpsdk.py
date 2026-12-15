@@ -22,6 +22,7 @@ asca reads the version from package metadata:
 | ``@modelcontextprotocol/server-filesystem`` (npm) | ``< 2.4.2`` | 5 advisories, incl. 3 ``--read-only-dir`` bypasses |
 | ``@modelcontextprotocol/server-memory`` (npm) | ``< 2.2.3`` | 3 advisories |
 | ``@circleci/mcp-server-circleci`` (npm) | ``< 0.19.2`` | 5 advisories, CVE-2026-95854 to -95858 |
+| ``mcp-shell-server`` (PyPI) | ``< 1.1.14`` | 15 advisories, incl. CVE-2026-85735 (allowed ``git`` runs any command) |
 
 One finding per installed copy. With ``--online-advisories`` OSV and the GitHub Advisory Database are asked about
 each installed version as well. The OAuth advisories need more than an upgrade, so their remediation says what
@@ -107,15 +108,61 @@ TABLE: dict[tuple[str, str], list[dict]] = {
         {"ids": ["CVE-2026-95858", "GHSA-xv5j-cwgj-22r4"], "ranges": [">= 0.16.1, <= 0.19.1"], "fixed": {"0": "0.19.2"}, "severity": "critical",
          "label": "CircleCI MCP server", "summary": "shared-token remote mode (REQUIRE_REQUEST_TOKEN=false) on the default 0.0.0.0 bind serves any non-browser client without a credential, who can run_pipeline with arbitrary config; only that deployment mode is exposed",
          "url": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories/GHSA-xv5j-cwgj-22r4", "extra": mcpvers.DEPRECATED_CIRCLECI}],
+    ("PyPI", "mcp-shell-server"): [
+        {"ids": ["GHSA-jm26-853c-62h9"], "ranges": ["<= 1.0.3"], "fixed": {"": "1.0.4"}, "severity": "high", "git": True, "label": "mcp-shell-server",
+         "summary": "an allowed git runs any command through a git alias (`git -c alias.x=!cmd x`)",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-jm26-853c-62h9"},
+        {"ids": ["CVE-2026-85735", "GHSA-56qh-7rgp-wfgr", "GHSA-7f33-9mwg-h5hj"], "ranges": ["<= 1.1.1"], "fixed": {"": "1.1.2"}, "severity": "high", "git": True, "label": "mcp-shell-server",
+         "summary": "an allowed git runs any command through `git -c` keys the filter missed (core.fsmonitor, diff.external, core.editor, credential.helper)",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-56qh-7rgp-wfgr"},
+        {"ids": ["GHSA-88qq-fvcm-92qq"], "ranges": ["<= 1.1.2"], "fixed": {"": "1.1.3"}, "severity": "high", "git": False, "label": "mcp-shell-server",
+         "summary": "an allowed sed (`e` command) or find (`-fprintf`) runs commands or writes any file",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-88qq-fvcm-92qq"},
+        {"ids": ["GHSA-gvwf-5g64-3vvw"], "ranges": ["<= 1.1.2"], "fixed": {"": "1.1.3"}, "severity": "high", "git": False, "label": "mcp-shell-server",
+         "summary": "an allowed awk runs commands from a script file",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-gvwf-5g64-3vvw"},
+        {"ids": ["GHSA-557w-q6m7-9qjf"], "ranges": ["<= 1.1.5"], "fixed": {"": "1.1.6"}, "severity": "high", "git": True, "label": "mcp-shell-server",
+         "summary": "the git policy checked 3 config keys and only on `-c`: other executing keys and persistent `git config` writes run commands",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-557w-q6m7-9qjf"},
+        {"ids": ["GHSA-pp9g-g8q6-vrhj"], "ranges": ["<= 1.1.5"], "fixed": {"": "1.1.6"}, "severity": "high", "git": False, "label": "mcp-shell-server",
+         "summary": "the list of exec-capable commands was incomplete, so allowed wrappers run any command",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-pp9g-g8q6-vrhj"},
+        {"ids": ["GHSA-4jf8-v4wq-h68r"], "ranges": ["<= 1.1.5"], "fixed": {"": "1.1.6"}, "severity": "high", "git": False, "label": "mcp-shell-server",
+         "summary": "argument policies keyed on exact names, so gawk/gtar/gfind bypass them",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-4jf8-v4wq-h68r"},
+        {"ids": ["GHSA-5rc2-j254-g375"], "ranges": ["<= 1.1.6"], "fixed": {"": "1.1.7"}, "severity": "medium", "git": False, "label": "mcp-shell-server",
+         "summary": "basename-equivalent interpreters (mawk, nawk) bypass the hardening",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-5rc2-j254-g375"},
+        {"ids": ["GHSA-7wg7-jj87-qp4c"], "ranges": ["<= 1.1.7"], "fixed": {"": "1.1.8"}, "severity": "medium", "git": False, "label": "mcp-shell-server",
+         "summary": "a literal `|` in an argument is read as a pipeline operator",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-7wg7-jj87-qp4c"},
+        {"ids": ["GHSA-74g6-ch7r-v7jr"], "ranges": ["<= 1.1.8"], "fixed": {"": "1.1.9"}, "severity": "high", "git": False, "label": "mcp-shell-server",
+         "summary": "sort options run programs and write outside the working directory",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-74g6-ch7r-v7jr"},
+        {"ids": ["GHSA-8wm7-jvxq-2r3m"], "ranges": ["<= 1.1.10"], "fixed": {"": "1.1.11"}, "severity": "high", "git": False, "label": "mcp-shell-server",
+         "summary": "gawk program-source options run commands",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-8wm7-jvxq-2r3m"},
+        {"ids": ["GHSA-7v25-vcp6-4hcr"], "ranges": ["<= 1.1.11"], "fixed": {"": "1.1.12"}, "severity": "high", "git": True, "label": "mcp-shell-server",
+         "summary": "git global options get around the persistent-config policy and run commands",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-7v25-vcp6-4hcr"},
+        {"ids": ["GHSA-3g42-7xr6-4x77"], "ranges": [">= 1.0.4, <= 1.1.13"], "fixed": {"": "1.1.14"}, "severity": "high", "git": False, "label": "mcp-shell-server",
+         "summary": "tar execution options pass through alternate spellings",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-3g42-7xr6-4x77"},
+        {"ids": ["GHSA-g5pp-52qm-8mp8"], "ranges": [">= 1.0.4, <= 1.1.13"], "fixed": {"": "1.1.14"}, "severity": "high", "git": True, "label": "mcp-shell-server",
+         "summary": "executable names and git helper-selection options were missing from the rejection rules",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-g5pp-52qm-8mp8"},
+        {"ids": ["GHSA-x97g-5v53-g5cq"], "ranges": [">= 1.0.4, <= 1.1.13"], "fixed": {"": "1.1.14"}, "severity": "high", "git": False, "label": "mcp-shell-server",
+         "summary": "the safe child PATH was ignored when the process was created",
+         "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-x97g-5v53-g5cq"}],
 }
-REVIEWED_AT = "2026-12-13"
+REVIEWED_AT = "2026-12-14"
 GLOBAL_NPM = True                     # tests switch this off
 _SEV = {"critical": Severity.CRITICAL, "high": Severity.HIGH, "medium": Severity.MEDIUM, "low": Severity.LOW}
 NPM_PACKAGES = ("@modelcontextprotocol/sdk", "@modelcontextprotocol/client",
                 "@modelcontextprotocol/server-filesystem", "@modelcontextprotocol/server-memory",
                 "@circleci/mcp-server-circleci")
 SCOPES = sorted({p.split("/")[0] for p in NPM_PACKAGES})
-PY_PACKAGES = ("mcp", "mcp-server-git", "mcp-server-fetch")
+PY_PACKAGES = ("mcp", "mcp-server-git", "mcp-server-fetch", "mcp-shell-server")
 SKIP = {".git", ".venv", "venv", "__pycache__", "dist", "build", ".next", "vendor"}
 MAX_REPO_DIRS = 20_000
 
