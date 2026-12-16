@@ -26,9 +26,9 @@ def _run(tmp_path, env=None, registry=None, windows=False):
 def test_any_exe_in_the_fake_folder_is_critical(tmp_path):
     fs, stats = _run(tmp_path, env=_pd(tmp_path, "RuntimeBroker.exe", "dwm.exe", "notes.txt"))
     assert [(f.severity, f.location.rsplit("Microsoft", 1)[-1][1:]) for f in fs] == \
-        [(Severity.CRITICAL, "RuntimeBroker.exe"), (Severity.CRITICAL, "dwm.exe")]
+        [(Severity.CRITICAL, "dwm.exe"), (Severity.CRITICAL, "RuntimeBroker.exe")]
     assert stats["mops_files_hashed"] == 2
-    assert "kill-switch" in fs[0].remediation and ".claude, .codex and .gemini" in fs[0].remediation
+    assert "kill-switch" in fs[1].remediation and ".claude, .codex and .gemini" in fs[0].remediation
 
 
 def test_published_hash_says_so(tmp_path, monkeypatch):

@@ -116,7 +116,8 @@ def audit(home: Path, stats: dict, *, env: dict | None = None, registry: dict | 
     if pd:
         folder = Path(pd) / "Windows" / "Microsoft"
         try:
-            exes = sorted(p for p in folder.iterdir() if p.suffix.lower() == ".exe" and p.is_file())[:MAX_EXE]
+            exes = sorted((p for p in folder.iterdir() if p.suffix.lower() == ".exe" and p.is_file()),
+                          key=lambda p: (p.name.lower(), p.name))[:MAX_EXE]     # same order on every OS
         except OSError:
             exes = []
         for p in exes:
