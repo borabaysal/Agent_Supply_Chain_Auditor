@@ -43,7 +43,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Integrity** | Hub skills whose on-disk content no longer matches the install-time hash (same algorithm as Hermes' Skills Guard) · skills installed despite a non-`safe` scanner verdict · Hermes Agent versions inside a known-vulnerable range · [installed Claude Code, Codex, Gemini CLI, goose, OpenCode and Claude Desktop versions with known vulnerabilities](#other-coding-agents-claude-code-codex-gemini-cli-goose-opencode-claude-desktop), including advisories that never got a CVE or never reached OSV · [signed exe + DLL side-loading kits in skills and plugins (TrojanPony)](#windows-executables-in-skills-and-plugins-trojanpony-on-by-default---no-skill-binaries-to-skip) · [MCP servers run from a local clone with an encrypted payload (MIOU)](#mcp-servers-run-from-a-local-clone-miou-on-by-default---no-local-mcp-to-skip) · [loaders hidden in build configs and fake fonts (PolinRider)](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip) · [known-malicious MCP server releases (zotero-mcp-server 0.18.1/0.18.2), installed, in uv's cache or pinned, and the marks their dropper leaves](#known-malicious-mcp-server-releases-on-by-default---no-known-malicious-to-skip) |
 | **Agent takeover** | Hermes `SOUL.md` and memories rewritten to take orders, collect keys or hide activity (Carbonato) · gateway open to anyone (`GATEWAY_ALLOW_ALL_USERS`, `*` allow lists) · Docker API reachable over TCP without client certificates · [details](#agent-takeover-workspace-and-response-checks-part-of-asca) · [macOS Full Disk Access / Accessibility for terminals, IDEs and agent apps](#full-disk-access-for-terminals-ides-and-agents-macos) |
 | **Self-hosted AI stack** | [LiteLLM, Ollama, Open WebUI, Langflow, RAGFlow, Dify, One API and other gateways next to your agents](#self-hosted-ai-gateways-and-apps-on-by-default---no-ai-stack-to-skip): LiteLLM's example master key or none at all · Open WebUI without login or with open sign-up · `OLLAMA_HOST` on all interfaces · compose ports published on all interfaces · Langflow CVE-2025-3248 and RAGFlow CVE-2026-28797 (the ARTEX playbook) |
-| **Developer machine** | [Coding agents installed and run by malware](#coding-agents-run-by-malware-hostrogue-agent-runtime-on-by-default---no-rogue-agents-to-skip): OpenCode outside its install folders with an allow-all config and a prompt beside it, Microsoft's ClickFix "PDFViewer" hashes and extension ID, `OPENCODE_CONFIG` set in the registry or startup files · [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [CircleCI's MCP server with request authentication switched off](#circlecis-mcp-server-without-request-authentication-mcpcircleci-shared-token) · [shell MCP servers whose allowlist includes git](#shell-mcp-servers-that-allow-git-mcpshell-allows-git) · [the Mops bot on Windows and whether your agent logins count as stolen](#was-my-claude-login-stolen-the-mops-bot-on-windows-hostmops-bot-on-by-default---no-mops-to-skip) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
+| **Developer machine** | [Coding agents installed and run by malware](#coding-agents-run-by-malware-hostrogue-agent-runtime-on-by-default---no-rogue-agents-to-skip): OpenCode outside its install folders with an allow-all config and a prompt beside it, Microsoft's ClickFix "PDFViewer" hashes and extension ID, `OPENCODE_CONFIG` set in the registry or startup files · [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [CircleCI's MCP server with request authentication switched off](#circlecis-mcp-server-without-request-authentication-mcpcircleci-shared-token) · [shell MCP servers whose allowlist includes git](#shell-mcp-servers-that-allow-git-mcpshell-allows-git) · [the Mops bot on Windows and whether your agent logins count as stolen](#was-my-claude-login-stolen-the-mops-bot-on-windows-hostmops-bot-on-by-default---no-mops-to-skip) · [Vite dev servers on the network on a vulnerable Vite, and the exploit kits' SSH key and sudoers file](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip) (CVE-2026-140097, KEV) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
 | **Browser** | [Chromium extensions that can drive your tabs and talk to a local program, and native-messaging hosts](#browser-extensions-and-native-messaging-hosts-on-by-default---no-browser-extensions-to-skip) (Meta Muse) |
 | **Workspace** | Symlinks that lead out of a repo or the agent home, high when they point at credentials (CVE-2026-103916) · Docker Sandboxes credential approvals that can send a key elsewhere (CVE-2026-136998) · MCP servers that are archived and will never be patched (MCPhantom) |
 | **Identity & access** | [`asca access`](#what-can-each-agent-reach-asca-access): which credentials each agent uses or can read (long-lived, short-lived or unknown, with expiry; names only) · [`asca kill-switch`](#cutting-an-agent-off-a-plan-asca-kill-switch): a plan-only runbook to cut one agent off (revoke, contain, verify) · [filesystem, shell, database and browser MCP servers loaded in every session](#powerful-mcp-servers-loaded-in-every-session-mcpbroad-scope) · [owners and review dates for agents and MCP servers](#who-owns-each-agent-and-mcp-server---owners-asca-owners) (optional file) |
@@ -1807,6 +1807,50 @@ Where the owners show up:
 - **Intune:** `AscaOwnersMissing` and `AscaReviewsOverdue` (0 when the audit runs without an owners file);
   `asca export intune --rules --require-owners` adds rules that require both to be 0.
 
+## Vite dev servers on the network (CVE-2026-140097; on by default, `--no-vite` to skip)
+
+[CVE-2026-140097](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7) (critical, in CISA's KEV
+catalog since 11 Dec 2026): one HTTP request to a Vite dev server listening on the network runs code inside it. Only
+servers exposed with `--host` or `server.host` are affected, and coding agents often start them that way inside
+containers. Kits seen in the wild read Claude Code, Codex, Gemini/Antigravity and Hermes logins first, then add an SSH
+key and a sudoers file ([Lupovis, 13 Dec](https://www.lupovis.io/blog/vite-sw-rpc-backdoor-claude-codex-antigravity),
+[14 Dec](https://www.lupovis.io/blog/vite-cve-2026-140097-backdoor-two-weeks-before-cve)). Fixed in vite 8.3.7, 8.2.6
+(8.2.5 never reached npm), 8.1.7, 7.3.8 and 6.4.6 (no fix for 4.x and 5.x) and vite-plus 1.5.1.
+
+**`repo.vite-exposed-vulnerable`**, in every `--repos` repo and in `asca check-repo`, per folder with a
+`package.json` (3 levels deep, dependency folders skipped):
+
+- **version:** `node_modules/vite` or `node_modules/vite-plus` (vite-plus's `vite` alias is recognised by its
+  `name`), else `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`, in the folder or the repo root;
+- **exposure:** an npm script running `vite`/`vite dev`/`vite serve` with `--host` (bare or a non-loopback value),
+  `server.host` set to `true`, `'0.0.0.0'`, `'::'` or a LAN address in `vite.config.*` (`preview.host` and `hmr.host`
+  don't count; a value from a variable is "unknown"), a compose service publishing port 5173 on all interfaces, or
+  `appPort` 5173 in `.devcontainer/devcontainer.json` (`forwardPorts` stays on localhost).
+
+| Version | Exposure | Severity |
+|---|---|---|
+| vulnerable | exposed | critical |
+| vulnerable | from a variable | high |
+| vulnerable | not exposed | medium |
+| not readable | exposed | medium |
+| fixed | exposed | low |
+
+The fix says patching doesn't undo a compromise: if the server was reachable while vulnerable, rotate the logins and
+SSH keys on that machine, then look for the marks below.
+
+**`host.vite-kit`** (Linux/macOS, read-only, nothing run): the _sw_rpc kit's operator key in `~/.ssh/authorized_keys`,
+`/root/.ssh` or `/home/*/.ssh` (matched by the key itself; its comment is your own `user@host`) is critical;
+`/etc/sudoers.d/99-<user>` holding exactly `<user> ALL=(ALL) NOPASSWD:ALL` is medium (an admin may have made it;
+high next to the key; a file asca can't read isn't reported); `/dev/shm/.kworker` and
+`/usr/local/lib/.libsystemd/systemd-helper` are high, LILITH's `/tmp/.ls1a` medium, the crews' short-lived `/tmp`
+scripts low. `--home-only` checks your own `authorized_keys` only.
+
+**Tested** on 181 public project folders found by searching GitHub for `vite --host` and `host:` in Vite configs: 0
+crashes; 143 exposed (each checked against the matching script or config line), 9 "unknown" (hosts from variables or
+helper functions), 29 not exposed, including loopback values, commented-out lines and `hmr.host`. **Limits:** it reads
+config text, so a host built in code it can't follow is "unknown"; it doesn't see a server started by hand, and it
+can't tell whether a firewall blocks the port.
+
 ## Check a repo before you open it (`asca check-repo`)
 
 Fake recruiters have sent developers, crypto and fintech especially, "take-home tests" that run code the moment the repo is opened in an IDE or `npm install` runs. `asca check-repo` runs asca's repo checks on one folder, offline, and prints one verdict before you open it:
@@ -1829,7 +1873,7 @@ The verdict and exit code are the worst of them. `--no-recurse` checks the top f
 `--format json` such a run adds `is_repo: false`, `repos` and a `repo` field per finding; a run on a repo prints
 the same JSON as before.
 
-**What it checks:** git config that runs programs; IDE and agent hooks that run on open; project MCP configs (incl. OpenCode's); [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); saved allow rules; agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
+**What it checks:** git config that runs programs; IDE and agent hooks that run on open; project MCP configs (incl. OpenCode's); [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); saved allow rules; [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
 - **LOW:** a build tool such as `husky` or `only-allow`.
 - **MEDIUM:** runs a file from the repo, or downloads something.
 - **HIGH:** runs a hidden file or hides its output, pipes a download to a shell, decodes or `eval`s, or the file it runs both runs commands and reaches the network, or uploads data. The last one is stricter than the daily audit, which treats it as medium in your own repos because binary downloaders look the same.

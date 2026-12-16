@@ -55,6 +55,22 @@ def _no_real_home_files(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_vite_kit(monkeypatch, tmp_path_factory):
+    """host.vite-kit reads /root, /home, /etc/sudoers.d, /tmp and /dev/shm: tests see an empty root and no real home
+    unless they pass their own."""
+    from asca import devserver
+    real = devserver.audit_host
+    empty = tmp_path_factory.mktemp("no-host-root-vite")
+
+    def isolated(home, *, root=pathlib.Path("/"), user=None):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, root=empty if root == pathlib.Path("/") else root, user=user)
+
+    monkeypatch.setattr(devserver, "audit_host", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_mops(monkeypatch):
     """host.mops-bot reads %ProgramData%, HKCU and System32\\Tasks: tests see none of the machine's unless they pass
     their own env/registry."""
