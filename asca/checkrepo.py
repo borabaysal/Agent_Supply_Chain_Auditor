@@ -118,6 +118,8 @@ def check(root: Path, stats: dict | None = None) -> list[Finding]:
     findings += skillbin.audit_repo_tree(root, stats)
     from . import devserver                   # CVE-2026-140097: vulnerable Vite + dev server on the network
     findings += devserver.audit_repo(root)
+    from . import mcpapproval                 # repo files that pre-approve MCP tools for whoever opens it
+    findings += mcpapproval.audit_repo(root)
     uniq: dict[str, Finding] = {}
     for f in findings:
         uniq.setdefault(f.fingerprint, f)
