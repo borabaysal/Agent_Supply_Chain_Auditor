@@ -185,7 +185,7 @@ def test_operator_key_is_critical_and_raises_the_rest(tmp_path):
     (root / "tmp").mkdir()
     (root / "tmp" / ".d.sh").write_text("x", encoding="utf-8")
     fs = devserver.audit_host(home, root=root, user="dev")
-    got = sorted((f.severity.name, f.location.replace(str(root), "")) for f in fs)
+    got = sorted((f.severity.name, f.location.replace(str(root), "").replace("\\", "/")) for f in fs)
     assert got == [("CRITICAL", "/home/dev/.ssh/authorized_keys:2"), ("HIGH", "/etc/sudoers.d/99-dev"),
                    ("HIGH", "/tmp/.d.sh")]
     assert "your own account (dev)" in [f for f in fs if "sudoers" in f.location][0].detail
@@ -202,7 +202,7 @@ def test_marks_alone(tmp_path):
     (root / "tmp").mkdir()
     (root / "tmp" / ".ls1a").write_text("x", encoding="utf-8")
     fs = devserver.audit_host(home, root=root, user="dev")
-    got = sorted((f.severity.name, f.location.replace(str(root), "")) for f in fs)
+    got = sorted((f.severity.name, f.location.replace(str(root), "").replace("\\", "/")) for f in fs)
     assert got == [("HIGH", "/dev/shm/.kworker"), ("MEDIUM", "/etc/sudoers.d/99-dev"), ("MEDIUM", "/tmp/.ls1a")]
 
 

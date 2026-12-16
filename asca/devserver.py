@@ -393,7 +393,7 @@ def _ssh_files(home: Path, root: Path | None) -> list[Path]:
 
 
 def audit_host(home: Path, *, root: Path | None = Path("/"), user: str | None = None) -> list[Finding]:
-    """root=None (``--home-only``, Windows): home only."""
+    """root=None (``--home-only``, Windows: the CLI passes None there): home only. Tests pass a temp root on any OS."""
     out: list[Finding] = []
     key_found = False
     for p in _ssh_files(home, root):
@@ -419,7 +419,7 @@ def audit_host(home: Path, *, root: Path | None = Path("/"), user: str | None = 
                              "key and AI-tool login on this machine as stolen: rotate them (`asca kill-switch` lists "
                              "them), replace the public keys wherever they were trusted, then check "
                              "/etc/sudoers.d/ for a 99-<user> file you didn't create.")))
-    if root is not None and os.name != "nt":
+    if root is not None:
         who = user or os.environ.get("USER") or os.environ.get("LOGNAME") or ""
         try:
             with os.scandir(root / "etc" / "sudoers.d") as it:
@@ -445,7 +445,7 @@ def audit_host(home: Path, *, root: Path | None = Path("/"), user: str | None = 
                             + (" The kit's SSH key is also present, so it's the kit's." if key_found else "")),
                     remediation=("If you didn't create it, delete it (as root), take the user out of the docker group "
                                  "if it doesn't need it, and follow the authorized_keys steps.")))
-    if root is not None and os.name != "nt":
+    if root is not None:
         for rel, sev, what in FILES:
             p = root / rel
             try:

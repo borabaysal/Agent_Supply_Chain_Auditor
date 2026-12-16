@@ -493,7 +493,7 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
 
     if not args.no_vite:                      # the Vite kits' SSH key, sudoers file and dropped files (Lupovis)
         from . import devserver
-        findings += devserver.audit_host(Path.home(), root=None if args.home_only else Path("/"))
+        findings += devserver.audit_host(Path.home(), root=None if args.home_only or os.name == "nt" else Path("/"))
 
     if not args.no_persona_iocs:              # SOCRadar: jailbroken Hermes personas (French, so English rules miss them)
         from . import personaioc
