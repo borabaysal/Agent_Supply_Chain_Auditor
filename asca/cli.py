@@ -102,6 +102,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip Claude Code PermissionRequest hooks and plugins that rewrite permission rules")
     p.add_argument("--no-opencode", action="store_true",
                    help="skip OpenCode saved web-fetch approvals and allow-all permission config")
+    p.add_argument("--no-mops", action="store_true",
+                   help="skip the Mops bot's install folder, registry values and scheduled tasks (Windows), whose "
+                        "stealer copies the .claude, .codex and .gemini folders")
     p.add_argument("--no-rogue-agents", action="store_true",
                    help="skip coding agents installed outside their usual folders with an allow-all config (ClickFix "
                         "PDFViewer), its published hashes and extension ID, and OPENCODE_CONFIG set in the registry or "
@@ -461,6 +464,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         findings += rogueagent.audit(Path.home(), stats, env=env_or_none, registry="" if args.home_only else None)
     if not args.no_skill_binaries:            # TrojanPony: signed exe + malicious DLL in a skill folder
         findings += skillbin.audit(Path.home(), home, stats)
+    if not args.no_mops:                      # Mops bot (Socket, AIR, Huntress): ProgramData, WinRAR\Libs, EventSystem
+        from . import mops
+        findings += mops.audit(Path.home(), stats, env=env_or_none,
+                               registry={} if args.home_only else None,
+                               windows=False if args.home_only else None)
     if not args.no_build_configs:             # PolinRider's second stage writes into the editor itself
         findings += buildconfig.audit_ide(Path.home(), stats, env_or_none, system=not args.home_only)
 

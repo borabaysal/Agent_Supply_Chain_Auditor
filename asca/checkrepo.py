@@ -25,7 +25,11 @@ What runs (all static; nothing in the repo is executed, git is never run):
   exe + gup.xml + libcurl.dll layout (asca.skillbin); workflow steps that send secrets to a chat, paste site or
   raw IP (asca.wfsecrets)
 
-A folder without ``.git`` (a zip) is treated as if every file were committed.
+A folder without ``.git`` (a zip) is treated as if every file were committed. When PATH isn't a repo, the folders
+below it are searched for repos (4 levels, no symlinks, dependency folders skipped) and each one found is checked as
+a repo too, so pointing at Downloads or at the folder a take-home zip unpacked into doesn't give a false green;
+``--no-recurse`` checks the top folder only. Without a repo anywhere the clean verdict says the git checks didn't
+apply instead of showing ✅.
 Exit codes: 0 no finding at or above ``--fail-on`` (default medium), 1 there are, 2 usage error.
 """
 from __future__ import annotations
@@ -49,6 +53,8 @@ INSTRUCTION_DIRS = [".cursor/rules", ".windsurf/rules", ".clinerules", ".claude/
                     ".claude/agents", ".agents", ".codex", ".gemini/commands"]
 SKIP = {"node_modules", ".git", ".venv", "venv", "__pycache__", "dist", "build", ".next"}
 MAX_FILES = 400
+NEST_DEPTH = 4
+NEST_DIRS = 5000          # folders visited while looking for nested repos
 
 
 def _instruction_files(root: Path) -> list[Path]:
@@ -118,8 +124,84 @@ def check(root: Path, stats: dict | None = None) -> list[Finding]:
     return sorted(uniq.values(), key=lambda f: (-int(f.severity), f.rule, f.location))
 
 
-def verdict(findings: list[Finding], fail_on: Severity) -> tuple[bool, str]:
-    """ok = nothing at or above fail_on. The message has three levels whatever fail_on is."""
+def nested_repos(root: Path, *, depth: int = NEST_DEPTH, budget: int = NEST_DIRS) -> tuple[list[Path], bool]:
+    """Repos (folders holding a `.git` dir or gitdir file) below a folder that isn't one: ([repo paths], budget hit).
+    Never follows symlinks, doesn't look inside a repo it found (its submodules are the repo check's business) and
+    skips dependency folders. Unreadable folders are skipped."""
+    found: list[Path] = []
+    seen = 0
+    level = [root]
+    for _ in range(depth):
+        nxt = []
+        for d in level:
+            try:
+                with os.scandir(d) as it:
+                    entries = sorted((e for e in it if e.is_dir(follow_symlinks=False)), key=lambda e: e.name)
+            except OSError:
+                continue
+            for e in entries:
+                if e.name in SKIP:
+                    continue
+                seen += 1
+                if seen > budget:
+                    return found, True
+                p = Path(e.path)
+                if discover.resolve_git_dir(p) is not None or fsutil.is_dir(p / ".git"):
+                    found.append(p)
+                else:
+                    nxt.append(p)
+        level = nxt
+    return found, False
+
+
+def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None) -> tuple[list[Finding], dict]:
+    """check() on PATH and, when PATH isn't a repo, on every repo below it. Returns (findings, info) with
+    info = {"is_repo", "repos": [relative paths], "truncated", "repo_of": {fingerprint: relative repo}}."""
+    findings = check(root, stats)
+    info = {"is_repo": discover.resolve_git_dir(root) is not None, "repos": [], "truncated": False, "repo_of": {},
+            "recursed": recurse}
+    if info["is_repo"] or not recurse:
+        return findings, info
+    repos, info["truncated"] = nested_repos(root)
+    seen = {(f.rule, f.location) for f in findings}
+    for repo in repos:
+        rel = repo.relative_to(root).as_posix()
+        info["repos"].append(rel)
+        for f in check(repo, stats):
+            key = (f.rule, f.location)
+            if key in seen:                     # the top-level pass already read this file
+                info["repo_of"].setdefault(f.fingerprint, rel)
+                continue
+            seen.add(key)
+            info["repo_of"][f.fingerprint] = rel
+            findings.append(f)
+    for f in findings:                          # findings from the top pass that sit inside a nested repo
+        if f.fingerprint not in info["repo_of"]:
+            for rel in info["repos"]:
+                base = str(root / rel)
+                if f.location == base or f.location.startswith(base + os.sep):
+                    info["repo_of"][f.fingerprint] = rel
+                    break
+    findings.sort(key=lambda f: (-int(f.severity), f.rule, f.location))
+    return findings, info
+
+
+def header(root: Path, info: dict) -> str | None:
+    """The line under the verdict that says what was checked, when PATH isn't a repo."""
+    if info["is_repo"]:
+        return None
+    if not info.get("recursed", True):
+        return f"{root} isn't a git repo; checked its own files only (--no-recurse), as if every file were committed"
+    if not info["repos"]:
+        return f"{root} isn't a git repo and has no repo inside: checked its files as if every file were committed"
+    names = ", ".join(info["repos"][:5]) + (f" and {len(info['repos']) - 5} more" if len(info["repos"]) > 5 else "")
+    more = " (stopped after 5000 folders; point check-repo at a narrower folder)" if info["truncated"] else ""
+    return (f"{root} isn't a git repo; found {len(info['repos'])} repo(s) inside and checked each: {names}{more}")
+
+
+def verdict(findings: list[Finding], fail_on: Severity, info: dict | None = None) -> tuple[bool, str]:
+    """ok = nothing at or above fail_on. The message has three levels whatever fail_on is. A clean result on a
+    folder with no repo anywhere isn't a ✅: the git checks (config, hooks, what's committed) had nothing to read."""
     ok = not any(f.severity >= fail_on for f in findings)
     high = [f for f in findings if f.severity >= Severity.HIGH]
     medium = [f for f in findings if f.severity == Severity.MEDIUM]
@@ -127,8 +209,11 @@ def verdict(findings: list[Finding], fail_on: Severity) -> tuple[bool, str]:
         return ok, f"⛔ Don't open this repo in an IDE or coding agent yet: {len(high)} high-risk finding(s)"
     if medium:
         return ok, f"⚠️ Check {len(medium)} item(s) below before you open it or run npm install"
-    return ok, "✅ No red flags found by asca's static checks" + (
-        f" ({len(findings)} low-risk note(s))" if findings else "")
+    notes = f" ({len(findings)} low-risk note(s))" if findings else ""
+    if info is not None and not info["is_repo"] and not info["repos"]:
+        return ok, ("ℹ️ No red flags in these files, but this folder isn't a git repo, so there was no git "
+                    "config, hooks or history to check" + notes)
+    return ok, "✅ No red flags found by asca's static checks" + notes
 
 
 def run(argv: list[str]) -> int:
@@ -142,6 +227,8 @@ def run(argv: list[str]) -> int:
     p.add_argument("--telegram-chat")
     p.add_argument("--env-file", type=Path)
     p.add_argument("--host-label", default=socket.gethostname())
+    p.add_argument("--no-recurse", action="store_true",
+                   help="when PATH isn't a repo, check its files only, not the repos inside it")
     args = p.parse_args(argv)
     root = args.path.expanduser()
     if not root.is_dir():
@@ -152,19 +239,31 @@ def run(argv: list[str]) -> int:
     except ValueError as exc:
         print(f"asca check-repo: {exc}", file=sys.stderr)
         return 2
-    findings = check(root.resolve())
-    ok, line = verdict(findings, fail_on)
+    findings, info = check_tree(root.resolve(), recurse=not args.no_recurse)
+    ok, line = verdict(findings, fail_on, info)
+    head = header(root, info)
     fmt = "json" if args.json else args.format
     if fmt == "sarif":
         from . import sarif
         print(json.dumps(sarif.to_sarif(findings, root=root.resolve(), command="asca check-repo"), indent=1))
     elif fmt == "json":
-        print(json.dumps({"tool": "asca check-repo", "version": __version__, "path": str(root), "ok": ok,
-                          "verdict": line, "findings": [f.to_dict() for f in findings]}, indent=1))
+        out = {"tool": "asca check-repo", "version": __version__, "path": str(root), "ok": ok, "verdict": line,
+               "findings": [f.to_dict() for f in findings]}
+        if not info["is_repo"]:                 # keys added only for non-repo folders: repo output is unchanged
+            out["is_repo"] = False
+            out["repos"] = info["repos"]
+            out["truncated"] = info["truncated"]
+            for d, f in zip(out["findings"], findings):
+                d["repo"] = info["repo_of"].get(f.fingerprint, "")
+        print(json.dumps(out, indent=1))
     else:
         print(line)
+        if head:
+            print(head)
         for f in findings[:30]:
-            print(f"  [{f.severity.name}] {f.title}\n      {f.location}")
+            where = info["repo_of"].get(f.fingerprint)
+            print(f"  [{f.severity.name}] {f.title}" + (f"  (repo {where})" if where else "")
+                  + f"\n      {f.location}")
             if f.remediation:
                 print(fsutil.wrap_field("fix", f.remediation))
         if len(findings) > 30:
@@ -175,6 +274,7 @@ def run(argv: list[str]) -> int:
             print("asca check-repo: telegram: missing bot token or chat id", file=sys.stderr)
             return 2
         text = (f"<b>{escape(line)}</b>\n<code>{escape(str(root))}</code> on {escape(args.host_label)}\n"
+                + (f"{escape(head)}\n" if head else "")
                 + "\n".join(f"• [{f.severity.name}] {escape(f.title)}" for f in findings[:8]))
         sent, desc = report.send_telegram(text[:4000], token=token, chat_id=chat)
         if not sent:

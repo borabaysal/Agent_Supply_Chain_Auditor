@@ -312,8 +312,14 @@ def test_check_repo_clean_and_json(tmp_path, capsys):
     (tmp_path / "package.json").write_text(json.dumps({"scripts": {"prepare": "husky", "build": "tsc"}}))
     rc = cli.run(["check-repo", str(tmp_path), "--json"])
     data = json.loads(capsys.readouterr().out)
-    assert rc == 0 and data["ok"] and data["verdict"].startswith("✅")
+    # no .git anywhere (an unpacked zip): clean, but not a plain ✅, since no git config or hooks were read
+    assert rc == 0 and data["ok"] and data["verdict"].startswith("ℹ️ No red flags in these files")
     assert [f["severity"] for f in data["findings"]] == ["low"]
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".git" / "config").write_text("[core]\n\tbare = false\n")
+    rc = cli.run(["check-repo", str(tmp_path), "--json"])
+    data = json.loads(capsys.readouterr().out)
+    assert rc == 0 and data["ok"] and data["verdict"].startswith("✅")
 
 
 @pytest.mark.parametrize("cmd,sev", [("node -e 'process.exit(0)'", Severity.LOW),
