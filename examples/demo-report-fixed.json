@@ -65,6 +65,7 @@
     "rogue_agent_dirs_listed": 0,
     "rogue_agent_runtimes": 0,
     "skill_binaries": 0,
+    "mops_files_hashed": 0,
     "ide_app_files": 0,
     "python_sites": 1,
     "python_dists": 0,
