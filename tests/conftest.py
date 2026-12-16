@@ -55,6 +55,20 @@ def _no_real_home_files(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_mops(monkeypatch):
+    """host.mops-bot reads %ProgramData%, HKCU and System32\\Tasks: tests see none of the machine's unless they pass
+    their own env/registry."""
+    from asca import mops
+    real = mops.audit
+
+    def isolated(home, stats, *, env=None, registry=None, windows=None):
+        return real(home, stats, env={} if env is None else env, registry={} if registry is None else registry,
+                    windows=False if windows is None else windows)
+
+    monkeypatch.setattr(mops, "audit", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_known_malicious(monkeypatch, tmp_path_factory):
     """The known-malicious check reads uv's cache, TMPDIR/TEMP and /tmp. Tests see none of the host's unless they
     pass their own env/root; the CLI's module switches are restored after each test."""
