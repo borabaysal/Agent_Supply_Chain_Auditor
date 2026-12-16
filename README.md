@@ -1794,6 +1794,15 @@ python3 -m asca check-repo ~/Downloads/take-home-test --telegram always --env-fi
 - ⛔ **Don't open it yet:** a high finding, for example a folder-open task that runs `curl … | sh`, an install script whose file runs commands and talks to the network, wfx's hidden `.ci-*.sh` hook or a workflow step that dumps every secret, a link to `~/.ssh`, or an archived Puppeteer MCP server.
 - ⚠️ **Check these first:** medium findings, such as a committed IDE hook, or an install script that runs a repo file you should read first.
 - ✅ **No red flags:** low notes only, such as `prepare: husky`.
+- ℹ️ **No red flags in these files, but no repo:** the folder holds no git repo at all (an unpacked zip), so there
+  was no git config, hooks or history to check.
+
+**Pointed at a folder that holds repos** (Downloads, or the folder a take-home zip unpacked into)? When PATH isn't
+a repo, asca looks for repos below it (4 levels, no symlinks, `node_modules` and other dependency folders
+skipped), checks each one as a repo, says which it found under the verdict, and marks each finding with its repo.
+The verdict and exit code are the worst of them. `--no-recurse` checks the top folder's files only. With
+`--format json` such a run adds `is_repo: false`, `repos` and a `repo` field per finding; a run on a repo prints
+the same JSON as before.
 
 **What it checks:** git config that runs programs; IDE and agent hooks that run on open; project MCP configs (incl. OpenCode's); [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); saved allow rules; agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
 - **LOW:** a build tool such as `husky` or `only-allow`.
