@@ -20,6 +20,7 @@ What runs (all static; nothing in the repo is executed, git is never run):
 - PolinRider: code after ``;`` + 200 spaces in build configs, node running "font" files, npm scripts that all
   start with ``node <file> &&``, env-decode + eval (asca.buildconfig)
 - ``.env`` files with secrets that are committed or not git-ignored (asca.envguard)
+- a Vite dev server set to listen on the network on a Vite with CVE-2026-140097 (asca.devserver)
 - TrojanPony's Windows kit committed to the repo: AIR's malware hashes, the renamed signed GUP.exe, or the
   exe + gup.xml + libcurl.dll layout (asca.skillbin); workflow steps that send secrets to a chat, paste site or
   raw IP (asca.wfsecrets)
@@ -109,6 +110,8 @@ def check(root: Path, stats: dict | None = None) -> list[Finding]:
     findings += envguard.audit_repo(root, git_dir, assume_committed=archive)
     findings += buildconfig.audit_repo(root, git_dir)
     findings += skillbin.audit_repo_tree(root, stats)
+    from . import devserver                   # CVE-2026-140097: vulnerable Vite + dev server on the network
+    findings += devserver.audit_repo(root)
     uniq: dict[str, Finding] = {}
     for f in findings:
         uniq.setdefault(f.fingerprint, f)

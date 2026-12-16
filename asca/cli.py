@@ -113,6 +113,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip checking whether the Docker API is exposed over TCP without client certificates")
     p.add_argument("--no-persona", action="store_true",
                    help="skip checking Hermes SOUL.md / memories and gateway access settings for tampering")
+    p.add_argument("--no-vite", action="store_true",
+                   help="skip Vite dev servers exposed to the network on a vulnerable Vite in --repos "
+                        "(CVE-2026-140097) and the marks its exploit kits leave on this machine")
     p.add_argument("--no-known-malicious", action="store_true",
                    help="skip known-malicious MCP server releases (zotero-mcp-server 0.18.1/0.18.2) in launch lines, "
                         "installs and uv's cache, and the marks their droppers leave")
@@ -390,6 +393,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             findings += envguard.audit_repo(r, discover.resolve_git_dir(r))
         if not args.no_build_configs:
             findings += buildconfig.audit_repo(r, discover.resolve_git_dir(r))
+        if not args.no_vite:            # CVE-2026-140097 (KEV): vulnerable Vite + dev server on the network
+            from . import devserver
+            findings += devserver.audit_repo(r)
         if not args.no_skill_binaries:  # TrojanPony's kit committed to hijacked repos (AIR, 17 Nov 2026)
             findings += skillbin.audit_repo_tree(r, stats)
         if not args.no_install_hooks:   # only risky hooks here: your own repos' husky hooks are expected
@@ -484,6 +490,10 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             if mcpsdk_global_npm() else []
         findings += knownmal.audit(Path.home(), stats, env=env_or_none, sites=ksites, npm_roots=kroots,
                                    root=None if args.home_only else Path("/"))
+
+    if not args.no_vite:                      # the Vite kits' SSH key, sudoers file and dropped files (Lupovis)
+        from . import devserver
+        findings += devserver.audit_host(Path.home(), root=None if args.home_only else Path("/"))
 
     if not args.no_persona_iocs:              # SOCRadar: jailbroken Hermes personas (French, so English rules miss them)
         from . import personaioc

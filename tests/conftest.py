@@ -55,6 +55,22 @@ def _no_real_home_files(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_vite_kit(monkeypatch, tmp_path_factory):
+    """host.vite-kit reads /root, /home, /etc/sudoers.d, /tmp and /dev/shm: tests see an empty root and no real home
+    unless they pass their own."""
+    from asca import devserver
+    real = devserver.audit_host
+    empty = tmp_path_factory.mktemp("no-host-root-vite")
+
+    def isolated(home, *, root=pathlib.Path("/"), user=None):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, root=empty if root == pathlib.Path("/") else root, user=user)
+
+    monkeypatch.setattr(devserver, "audit_host", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_known_malicious(monkeypatch, tmp_path_factory):
     """The known-malicious check reads uv's cache, TMPDIR/TEMP and /tmp. Tests see none of the host's unless they
     pass their own env/root; the CLI's module switches are restored after each test."""
