@@ -108,6 +108,10 @@ def build_parser() -> argparse.ArgumentParser:
                         "that pre-approve MCP tools")
     p.add_argument("--no-opencode", action="store_true",
                    help="skip OpenCode saved web-fetch approvals and allow-all permission config")
+    p.add_argument("--no-guard-hooks", action="store_true",
+                   help="skip checking whether agent guard hooks (Snyk Agent Guard, Numbat, SideGuard, Sage) load: "
+                        "Claude Code managed-source precedence, disableAllHooks, allowManagedHooksOnly, and Cursor "
+                        "hooks without failClosed")
     p.add_argument("--no-mops", action="store_true",
                    help="skip the Mops bot's install folder, registry values and scheduled tasks (Windows), whose "
                         "stealer copies the .claude, .codex and .gemini folders")
@@ -480,6 +484,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
 
     if not args.no_user_hooks:
         findings += userhooks.audit(Path.home(), stats, env=env_or_none)
+    if not args.no_guard_hooks:               # is the guard hook on? managed-source precedence, failClosed
+        from . import guardhook
+        findings += guardhook.audit(Path.home(), stats, env=env_or_none,
+                                    root=None if args.home_only else Path("/"),
+                                    registry={} if args.home_only or os.name != "nt" else None)
     if not args.no_permission_hooks:          # arXiv 2611.32195: a permission answer can delete deny rules
         findings += permhooks.audit(Path.home(), stats, env=env_or_none)
     if not args.no_opencode:
