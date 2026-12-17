@@ -12,6 +12,8 @@ What runs (all static; nothing in the repo is executed, git is never run):
 - agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, .github/copilot-instructions.md,
   .claude/ commands and skills …) against the skill-content rules (hidden text, payloads,
   "run this curl", credential access)
+- agent instructions hidden in README/LICENSE/COPYING/CONTRIBUTING files (HTML comments, invisible characters;
+  CopyPasta, asca.dochidden)
 - coding agents in ``.github/workflows`` that strangers can trigger
 - symlinks that lead out of the repo
 - npm lifecycle scripts (``preinstall``/``install``/``postinstall``/``prepare``) that run on
@@ -123,6 +125,8 @@ def check(root: Path, stats: dict | None = None) -> list[Finding]:
     findings += mcpapproval.audit_repo(root)
     from . import traceexport                 # repo files that switch on tracing of your conversations
     findings += traceexport.audit_repo(root)
+    from . import dochidden                  # CopyPasta: agent instructions hidden in README/LICENSE comments
+    findings += dochidden.audit_repo(root, git_dir, assume_committed=archive)
     uniq: dict[str, Finding] = {}
     for f in findings:
         uniq.setdefault(f.fingerprint, f)

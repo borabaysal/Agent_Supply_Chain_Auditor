@@ -54,6 +54,7 @@
     "git_history_commits": 2,
     "git_history_secrets_in_head": 0,
     "session_injection_iocs": 0,
+    "session_agent_config_edits": 0,
     "session_history_files": 1,
     "session_history_bytes": 121,
     "session_history_secrets": 1,
