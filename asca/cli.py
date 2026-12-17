@@ -100,6 +100,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip .env files in --repos that .gitignore / agent deny rules don't cover")
     p.add_argument("--no-permission-hooks", action="store_true",
                    help="skip Claude Code PermissionRequest hooks and plugins that rewrite permission rules")
+    p.add_argument("--no-mcp-approval", action="store_true",
+                   help="skip the per-agent list of MCP servers whose tools run without asking, and repo files "
+                        "that pre-approve MCP tools")
     p.add_argument("--no-opencode", action="store_true",
                    help="skip OpenCode saved web-fetch approvals and allow-all permission config")
     p.add_argument("--no-mops", action="store_true",
@@ -396,6 +399,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             findings += envguard.audit_repo(r, discover.resolve_git_dir(r))
         if not args.no_build_configs:
             findings += buildconfig.audit_repo(r, discover.resolve_git_dir(r))
+        if not args.no_mcp_approval:    # repo files that pre-approve MCP tools for whoever opens the repo
+            from . import mcpapproval
+            findings += mcpapproval.audit_repo(r)
         if not args.no_vite:            # CVE-2026-140097 (KEV): vulnerable Vite + dev server on the network
             from . import devserver
             findings += devserver.audit_repo(r)
@@ -452,6 +458,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         if not args.no_session_history:
             findings += provexpo.sent_to_provider(session_secrets, table)
             stats["session_secrets_sent_to_provider"] = sum(f.rule == "secret.sent-to-provider" for f in findings)
+    if not args.no_mcp_approval:              # which MCP tools run without asking, and which setting causes it
+        from . import mcpapproval
+        findings += mcpapproval.audit(Path.home(), home, stats, env=env_or_none)
 
     if not args.no_user_hooks:
         findings += userhooks.audit(Path.home(), stats, env=env_or_none)
