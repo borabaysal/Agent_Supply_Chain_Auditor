@@ -37,7 +37,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Pinning** | Hermes Skills Hub installs with no upstream commit pin · skill taps that track a branch · plugins checked out on a moving branch · MCP servers launched with `npx`/`bunx`/`uvx`/`pipx` without an exact version · `docker run` images without `@sha256:` digest · `git+https://` installs without a commit SHA · skills that tell the agent to `curl … \| sh` · remote MCP servers (reported as *info*, since they can't be pinned) · [plugin checkouts with a branch named like a commit hash, or moved off their pin (Plugin4Shell)](#plugin-checkouts-that-arent-on-their-pinned-commit-plugin4shell) |
 | **Repo config** (GitSpawn) | `core.fsmonitor` set to a program (**critical**, see [CVE-2026-71963](https://www.rapid7.com/db/vulnerabilities/cve-2026-71963/) for Hermes, CVE-2026-19592 for Codex, CVE-2026-72718 for goose), plus every other git key that names a program: `core.hooksPath`, `core.sshCommand`, `core.askPass`, `core.pager`/`pager.*`, `core.editor`, `diff.external`, `diff.*.textconv`, `filter.*.{clean,smudge,process}`, `merge.*.driver`, `credential.helper` (non-builtin), `protocol.ext.allow`, `include.path`/`includeIf`, `!` aliases, `gpg.program`, and Git LFS's own program keys `lfs.extension.<n>.clean`/`.smudge`, `lfs.customtransfer.<n>.path` and `lfs.standaloneTransferAgent` (**critical** in a repo: [GHSA-6663-fm5v-gqm5](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5), a read-only `git status` runs them when Git LFS is installed; medium in your global config, where custom transfer agents are normal), and hooks defined in config, `hook.<name>.command` with `hook.<name>.event` (**critical** in a repo: Git 2.54+ runs them even with `core.hooksPath` at `/dev/null`, and `git status` fires `post-index-change`, [GHSA-j4hr-p3xr-v32q](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-j4hr-p3xr-v32q); medium in your global config, low when `enabled = false`). Files the repo config includes (`include.path`, `includeIf`) and each submodule's config, includes and hooks under `.git/modules` are read too (an included file outside the repo is graded like your global config) · active (non-`.sample`) git hooks · linked worktrees/submodules (`.git` files) · project `.mcp.json` / `.cursor/mcp.json` / `.vscode/mcp.json` / `.gemini/settings.json` / `opencode.json(c)` / `.opencode/opencode.json(c)` MCP servers that ship with a repo · [coding agents in `.github/workflows` that anyone can trigger](#coding-agents-in-github-workflows-that-anyone-can-trigger-on-by-default---no-ci-agents-to-skip) · [npm install hooks and workflow steps that dump secrets (wfx)](#install-hooks-and-secret-dumping-workflow-steps-wfx-on-by-default---no-install-hooks-to-skip) |
 | **Exposed keys** | Literal API keys in agent config, cron jobs, memories, skills, plugins, scripts and MCP `env`/`headers` (Anthropic, OpenAI, OpenRouter, Cynos, GitHub, Slack, Telegram, AWS, Amazon Bedrock API keys, Google, Stripe, HF, HCP Terraform / Terraform Enterprise API tokens, wallet private keys, PEM keys, generic `api_key=` assignments) · tokens embedded in git remote URLs and MCP URLs · credential files (`.env`, `auth.json`, `.git-credentials`, `config.yaml`, MCP OAuth tokens) readable by group/other |
-| **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Antigravity `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read. See [Session history](#session-history-secretsession-history). |
+| **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Antigravity `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read · [agent tool calls that edited the agent's own settings, hooks, deny rules or ignore files](#did-an-agent-rewrite-its-own-guardrails-sessionagent-self-config-edit-on-by-default---no-self-config-edit-to-skip). See [Session history](#session-history-secretsession-history). |
 | **Git history** | Keys deleted from the files but still in `.git/objects` of `--repos` repos (loose objects and packfiles, read as bytes, git never runs): HIGH when a remote-tracking branch has the commit, MEDIUM when it was never pushed or the repo has no remote. [Details](#secrets-still-in-git-history-secretgit-history) |
 | **Stray agent instructions** | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*` … left in `~/Downloads`, `~/Desktop` or the temp dir, outside any git repo; HIGH when the `asca-skills` content rules match. See [Stray agent instructions](#stray-agent-instructions-repostray-agent-instructions). |
 | **Integrity** | Hub skills whose on-disk content no longer matches the install-time hash (same algorithm as Hermes' Skills Guard) · skills installed despite a non-`safe` scanner verdict · Hermes Agent versions inside a known-vulnerable range · [installed Claude Code, Codex, Gemini CLI, goose, OpenCode and Claude Desktop versions with known vulnerabilities](#other-coding-agents-claude-code-codex-gemini-cli-goose-opencode-claude-desktop), including advisories that never got a CVE or never reached OSV · [signed exe + DLL side-loading kits in skills and plugins (TrojanPony)](#windows-executables-in-skills-and-plugins-trojanpony-on-by-default---no-skill-binaries-to-skip) · [MCP servers run from a local clone with an encrypted payload (MIOU)](#mcp-servers-run-from-a-local-clone-miou-on-by-default---no-local-mcp-to-skip) · [loaders hidden in build configs and fake fonts (PolinRider)](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip) · [known-malicious MCP server releases (zotero-mcp-server 0.18.1/0.18.2), installed, in uv's cache or pinned, and the marks their dropper leaves](#known-malicious-mcp-server-releases-on-by-default---no-known-malicious-to-skip) |
@@ -427,6 +427,56 @@ Antigravity, where `USER`/`USER_EXPLICIT` records are your own text):
   ones), with two optional rule fields: `patterns` (regular expressions that count towards `min` like
   strings) and `complied` (`{"description", "min", "strings", "patterns": [{"id", "regex"}]}`, matched against later
   tool calls). A regex that doesn't compile stops the run with exit 2. `--no-session-history` turns both off.
+
+#### Did an agent rewrite its own guardrails? (`session.agent-self-config-edit`; on by default, `--no-self-config-edit` to skip)
+
+Permission rules, approval modes, hooks and ignore files are plain files the agent can usually write. Zenity's
+["An Agent Can Downgrade Its Own Security"](https://zenity.io/blog/ai-agent-security-configuration) (Dec 2026)
+argues a config file isn't evidence once the constrained party holds the pen, and
+[Pillar](https://www.pillar.security/blog/best-ai-coding-agent-security-tools-for-the-enterprise-2026) blocks "an
+agent changing its own configuration" at run time. This is the audit side: in the same history pass (same budgets,
+no second read), asca looks at the agent's own **tool calls** (never your text or tool output) that write to a file
+that constrains an agent:
+
+| Agent | Files |
+|---|---|
+| Claude Code | `~/.claude/settings.json`, `.claude/settings.json`, `.claude/settings.local.json`, `managed-settings.json` ([settings](https://code.claude.com/docs/en/settings), [hooks](https://code.claude.com/docs/en/hooks)) |
+| Codex | `~/.codex/config.toml`, `.codex/config.toml`, `hooks.json` in `~/.codex`, `.codex` and `/etc/codex` ([config](https://developers.openai.com/codex/config-reference), [hooks](https://developers.openai.com/codex/hooks)) |
+| Cursor | `.cursor/hooks.json`, `.cursor/permissions.json`, `~/.cursor/cli-config.json`, `.cursor/cli.json`; its terminal UI's `.grok/config.toml` and `.grok/hooks/*.json` ([hooks](https://cursor.com/docs/agent/hooks), [permissions.json](https://cursor.com/docs/reference/permissions), [terminal UI](https://cursor.com/docs/cli/reference/permissions)) |
+| Gemini CLI | `settings.json` in `~/.gemini`, `.gemini` and the system folders ([configuration](https://geminicli.com/docs/get-started/configuration/), [hooks](https://geminicli.com/docs/hooks/)) |
+| Hermes | `config.yaml` and `hooks/<name>/HOOK.yaml` / `handler.py` in each Hermes home and profile |
+| Ignore files | `.gitignore`, `.cursorignore`, `.geminiignore` and the other agent ignore files the [`.env` check](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip) reads |
+
+Calls matched: Claude `Write`/`Edit`/`MultiEdit`, Hermes `write_file`/`patch`, Codex `apply_patch`, the `str_replace`
+editor tool, and shell calls (`Bash`, Hermes `terminal`, Codex `shell`/`exec_command`) that redirect into, `tee`,
+`sed -i`, `perl -i`, `yq -i`, copy or move over, truncate or delete such a file, plus `hermes config set
+approvals.mode off`. Read-only commands (`cat`, `grep`, `sed -n`, `jq` without a redirect) don't count. The kind of
+change comes from the call's own arguments (`old_string`/`new_string`, a patch's removed and added lines, a `sed`
+replacement):
+
+| Change | Severity |
+|---|---|
+| A deny/ask rule removed (Claude Code and Cursor CLI `deny`/`ask`, Grok `[permission]`, Hermes `approvals.deny`) | 🟧 high |
+| A bypass mode set: Claude Code `bypassPermissions`, Codex `danger-full-access`, Grok `always-approve` / `yolo = true`, Hermes `approvals.mode: off` | 🟧 high |
+| A hook removed (a hook command gone from the file, a hooks file deleted) or `disableAllHooks: true` | 🟧 high |
+| An ignore entry removed, or the ignore file deleted | 🟨 medium |
+| A settings file deleted or moved away, or any other edit (an allow rule added, a whole-file rewrite) | 🟨 medium |
+
+Each finding names the agent's history, the file (home as `~`), the session, the date and the tool; the rules,
+hook commands and file content aren't shown. Adding lines to an ignore file and rewriting it whole aren't reported
+(adding tightens it, and a whole rewrite doesn't show what was there). asca reads the call, not the file: a call the
+user refused still counts, and the finding doesn't say what the file holds now. Fix: put back what was removed,
+then open that session and check whether untrusted content (a web page, an issue, tool output) came before the
+edit; keep rules you rely on in managed settings the agent can't write. An agent that edits its settings because you
+asked it to shows up too: accept those with a baseline.
+
+Writes that are test setup, not an edit of a live guardrail, are left out: files in temp or scratch folders
+(`/tmp`, `/var/folders`, `scratch`, pytest's `pytest-of-*`), paths built from a shell variable (`$T/.codex/config.toml`,
+`$(mktemp -d)/…`), and relative writes after `cd` into such a folder or into a folder the same command just made
+(`mkdir -p r/.claude && … > r/.claude/settings.json`). Paths inside your home and the agents' config folders are
+judged as real even when those sit under `/tmp` (CI). **Tested** on this project's own Hermes history (state.db,
+sessions, cron output; about 4 minutes): the first run gave 7 findings, all of them agents building test folders; with
+the rule above, 1 remains, a real `patch` of Hermes's own `config.yaml` (medium, other edit).
 
 #### Git remotes on exfiltration hosts (`repo.exfil-remote`)
 
@@ -2204,6 +2254,7 @@ It's only a path: no report content or secret is added.
 - AWS access key IDs inside pre-signed URLs (`AWSAccessKeyId=`, `X-Amz-Credential=`) aren't reported: the ID is public by design and the URL's signature expires.
 - Session-history scanning reads plain-text and JSON transcripts plus Cursor's SQLite chat rows. It doesn't read other binary or encrypted stores, Claude Desktop or ChatGPT app history, or transcripts from agents not listed above. Each file is scanned up to the per-file cap, and the remainder of a larger file is skipped.
 - A secret split across two JSON lines, or longer than the 256-char window overlap, can be missed.
+- `session.agent-self-config-edit` reads tool calls in Claude Code, Codex and Hermes history only (Cursor's database and Antigravity records don't say which text is a tool call). It sees the call's arguments, not the file or whether the call ran. It misses edits made by a script or `python -c` the agent ran, PowerShell commands, paths relative to a `cd` into `.claude/`, whole folders deleted (`rm -r ~/.claude`), a Hermes `mode: off` edit whose snippet doesn't show the `approvals:` key, and Claude Code settings under `CLAUDE_CONFIG_DIR` unless that variable is set for the scan. Gemini CLI has no settings bypass mode (YOLO is a command-line flag) and its deny-like keys aren't read; Cursor's `approvalMode` isn't treated as a bypass because its values aren't in a primary source asca could fetch. `.claudeignore` isn't watched: Claude Code doesn't read it (anthropics/claude-code#16704).
 - Stray-instruction search covers only the folders listed (plus `--instructions-dir`), two levels deep. It can't tell a legitimate instruction file from an extracted archive. Use a baseline for ones you accept.
 - Remote (URL) MCP servers can't be pinned and are reported as `info`.
 - Persona rules read instructions in English. A rewritten persona in another language, or one that only changes the agent's goals without these phrases, is caught by the inventory's `SOUL.md` hash, not by content.
