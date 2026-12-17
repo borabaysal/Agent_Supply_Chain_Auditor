@@ -265,7 +265,10 @@ def _url_host(url: str) -> str:
 def _trusted_install(line: str, official: Official) -> bool:
     for url in re.findall(r"https?://[^\s'\"|)]+", line):
         host = _url_host(url)
-        full = host + urlparse(url).path
+        try:
+            full = host + urlparse(url).path
+        except ValueError:            # "Invalid IPv6 URL" (a '[' in the host part): not a trusted vendor URL
+            return False
         trusted = R.TRUSTED_INSTALL_HOSTS | official.domains
         if not any(host == t or host.endswith("." + t) or full.startswith(t) for t in trusted):
             return False
@@ -281,24 +284,27 @@ def _official_download(url: str, official: Official) -> bool:
     return bool(m and m.group(1).lower() in official.repos)
 
 
-def scan_file(path: Path, official: Official) -> list[_Hit]:
+def scan_file(path: Path, official: Official, text: str | None = None) -> list[_Hit]:
+    """Content rules over one file. ``text`` (already read and decoded by the caller) skips the read and the
+    binary checks; asca.dochidden passes a copy with everything outside HTML comments blanked."""
     hits: list[_Hit] = []
-    try:
-        size = path.stat().st_size
-        with open(path, "rb") as fh:
-            head = fh.read(min(size, MAX_FILE_BYTES))
-    except OSError:
-        return hits
-    for magic, label in _BINARY_MAGIC.items():
-        if head.startswith(magic):
-            sev = Severity.MEDIUM if "archive" in label else Severity.HIGH
-            hits.append(_Hit("bundled-binary", "malicious-install", sev, f"Bundles a {label}",
-                             "Skills are instructions and small scripts; a compiled binary or archive inside one "
-                             "can't be reviewed by reading it.", path, 0, path.name))
+    if text is None:
+        try:
+            size = path.stat().st_size
+            with open(path, "rb") as fh:
+                head = fh.read(min(size, MAX_FILE_BYTES))
+        except OSError:
             return hits
-    if b"\x00" in head[:8192]:
-        return hits
-    text = head.decode("utf-8", "replace")
+        for magic, label in _BINARY_MAGIC.items():
+            if head.startswith(magic):
+                sev = Severity.MEDIUM if "archive" in label else Severity.HIGH
+                hits.append(_Hit("bundled-binary", "malicious-install", sev, f"Bundles a {label}",
+                                 "Skills are instructions and small scripts; a compiled binary or archive inside one "
+                                 "can't be reviewed by reading it.", path, 0, path.name))
+                return hits
+        if b"\x00" in head[:8192]:
+            return hits
+        text = head.decode("utf-8", "replace")
     kind = _kind(path)
     comments = [(m.start(), m.end()) for m in R.HTML_COMMENT.finditer(text)] if kind == "prose" else []
     fences = _fence_spans(text) if kind == "prose" else []

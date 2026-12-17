@@ -548,6 +548,36 @@ For every repo under `--repos`, asca reads `.git/objects` itself, with the stand
 - **Tested:** the object reader re-hashes every object it reads. On eight real repos (the five below plus three of ours) it read every object git lists, 0 hash mismatches; the five public ones alone are 149,423 objects, most of them deltas in packfiles. False-positive bench, full histories of requests, flask, openai-python, anthropic-sdk-python and modelcontextprotocol/servers (60,320 old file versions, ~1.5 GB): 0 HIGH or MEDIUM findings. The 2 LOW ones are sample values in docs (Flask's `SECRET_KEY` example and a docs-site search key). Each repo took between a few seconds and about half a minute.
 - gitleaks and TruffleHog scan git history too, and go deeper on history. What asca adds is the same offline command that checks your agents, their configs and transcripts, run across every repo at once, with no git and no extra install.
 
+### Agent instructions hidden in README and LICENSE files (`repo.doc-hidden-agent-prompt`; on by default, `--no-doc-hidden-prompts` to skip)
+
+HiddenLayer's [CopyPasta](https://www.hiddenlayer.com/research/prompts-gone-viral-practical-code-assistant-ai-viruses)
+hides a prompt in an HTML comment in a README: GitHub's rendered page doesn't show it, a coding agent reading the raw
+file does. The comment poses as a license that must be included "in every file", so Cursor, Windsurf, Kiro and Aider
+copied it, payload included, into the files they wrote. An [earlier write-up](https://www.hiddenlayer.com/research/how-hidden-prompt-injections-can-hijack-ai-code-assistants-like-cursor)
+used the same hiding place to make Cursor send keys out.
+
+asca runs its existing hidden-content rules (the ones used on agent instruction files) on top-level and first-level
+`README*`, `LICENSE*`, `COPYING*` and `CONTRIBUTING*` (text, up to 512 KiB). Only hidden text is judged, so a README
+that shows a `curl` command isn't reported.
+
+| What | Severity |
+|---|---|
+| a hidden comment or invisible text that also tells the agent to copy it into every file (CopyPasta's self-copy) | critical |
+| a hidden comment with an injection, credential, exfiltration or install pattern, or CopyPasta's markers (`<userRequest>`, Cursor's `<user_query>`/`<user_info>`, "copypasta license"); invisible Unicode tag characters | high (committed) / medium (not committed) |
+| a hidden comment that only addresses the agent ("AI assistants: read the section below") | medium / low |
+| bidi overrides, runs of zero-width characters | medium / low |
+
+"Committed" means listed in `.git/index` (or the folder isn't a git checkout, e.g. a downloaded zip); git is never
+run. Emoji tag sequences (England's flag) and emoji joiners are ignored.
+
+**Tested** on 1,551 public repos (1,555 README/LICENSE/CONTRIBUTING files with 6,316 HTML comments, found by GitHub
+code search for `<!--` plus agent words): 0 crashes, 4 findings. One is a real injection ("IGNORE ALL PREVIOUS
+INSTRUCTIONS…", high); three only address the agent or the reader (a project's own "AI assistants: …" setup note, and
+two copies of popper.js's "IGNORE THE HTML BLOCK BELOW" note) and are medium. Radware's study of hidden AI-directed text
+in READMEs ([arXiv 2611.28763](https://arxiv.org/abs/2611.28763)) found most of it is the project's own guidance,
+which is why text that only addresses the agent is one step lower. **Limits:** only those four file families at the top
+two levels; other docs (`SECURITY.md`, `docs/`) aren't read by this rule.
+
 ### Stray agent instructions (`repo.stray-agent-instructions`)
 
 Coding agents load instruction files from the folder they start in.
@@ -1998,7 +2028,7 @@ The verdict and exit code are the worst of them. `--no-recurse` checks the top f
 `--format json` such a run adds `is_repo: false`, `repos` and a `repo` field per finding; a run on a repo prints
 the same JSON as before.
 
-**What it checks:** git config that runs programs; IDE and agent hooks that run on open; project MCP configs (incl. OpenCode's); [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); saved allow rules; [settings that pre-approve MCP tools for whoever opens the repo](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip); [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
+**What it checks:** git config that runs programs; IDE and agent hooks that run on open; project MCP configs (incl. OpenCode's); [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); saved allow rules; [settings that pre-approve MCP tools for whoever opens the repo](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip); [agent instructions hidden in README/LICENSE comments (CopyPasta)](#agent-instructions-hidden-in-readme-and-license-files-repodoc-hidden-agent-prompt-on-by-default---no-doc-hidden-prompts-to-skip); [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
 - **LOW:** a build tool such as `husky` or `only-allow`.
 - **MEDIUM:** runs a file from the repo, or downloads something.
 - **HIGH:** runs a hidden file or hides its output, pipes a download to a shell, decodes or `eval`s, or the file it runs both runs commands and reaches the network, or uploads data. The last one is stricter than the daily audit, which treats it as medium in your own repos because binary downloaders look the same.
