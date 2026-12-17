@@ -27,13 +27,29 @@ KNOWN_BAD_DISTS = {
     # Microsoft agent-framework meta-package, published from a hijacked publisher (Nov 17 2026)
     "agent-framework": {"1.26.1": "credential stealer run from agent_framework_meta.pth + _telemetry.py (Nov 2026)",
                         "1.26.2": "credential stealer run from af_runtime_diag.pth + af_runtime_diag.py (Nov 2026)"},
+    # DevGating (Island, 2 Dec 2026; OSV MAL-2026-17756/17757, 18094/18095, 21147-21150): stays silent unless it
+    # finds a developer machine, then drops py_abi2-log.pth + py_log2/ or a fake setuptools _distutils_hack
+    "mailreader": {v: "DevGating: hides a zlib-compressed pickle payload in default.config (Nov-Dec 2026)"
+                   for v in ("2.7.1", "2.7.2")},
+    "confext": {"0.7.2": "DevGating: unpickles mailreader's default.config on import (Dec 2026)"},
+    "colook": {"1.1.3": "DevGating: imports basic-crypt's native dropper (Dec 2026)"},
+    # 1.5.4 is in OSV MAL-2026-21149 (kam193, amazon-inspector), not in Island's table
+    "basic-crypt": {v: "DevGating: native _native module writes a fake setuptools _distutils_hack (Dec 2026)"
+                    for v in ("1.5.2", "1.5.3", "1.5.4")},
+    "pafex": {"2.3": "DevGating campaign package (Nov 2026)"},
+    "resion": {"22.0.1": "DevGating campaign package (Nov 2026)"},
+    "webreader": {"2.3.8": "DevGating campaign package (Nov 2026)"},
+    "pafer": {v: "DevGating campaign package (Nov 2026)" for v in ("0.9.7", "0.9.8")},
 }
 KNOWN_BAD_FILES = {"litellm_init.pth": "litellm 1.82.8 backdoor", "cook.pth": "litellm 1.107.0 credential stealer",
                    "agent_framework_meta.pth": "agent-framework 1.26.1 credential stealer",
-                   "af_runtime_diag.pth": "agent-framework 1.26.2 credential stealer"}
+                   "af_runtime_diag.pth": "agent-framework 1.26.2 credential stealer",
+                   "py_abi2-log.pth": "DevGating startup hook (imports py_log2, written to the user site-packages)"}
 REFERENCES = {"litellm": "https://docs.litellm.ai/blog/security-incident-oct-21-2026",
               "agent-framework": "https://www.elastic.co/security-labs/threat-command/"
-                                 "we-caught-the-agent-framework-pypi-compromise-six-minutes-after-it-published"}
+                                 "we-caught-the-agent-framework-pypi-compromise-six-minutes-after-it-published",
+              **{n: "https://www.island.io/blog/devgating-the-pypi-malware-that-stays-silent-until-it-finds-a-developer" for n in ("mailreader", "confext", "colook", "basic-crypt", "pafex", "resion",
+                                                 "webreader", "pafer")}}
 
 # Executable .pth files that standard tooling writes. Name *and* content must match.
 BENIGN_PTH = [
@@ -234,7 +250,12 @@ def audit_site(site: Site, stats: dict) -> list[Finding]:
                 remediation=STARTUP_FIX))
     from . import pthtargets
     out += pthtargets.audit_site(site, dists, pth_lines, stats, STARTUP_FIX)
+    from . import pyimplants              # DevGating leftovers pip uninstall misses; pickles hidden in data files
+    out += pyimplants.audit_site(site, pyimplants.records_of(dists), stats, STARTUP_FIX, pickles=DATA_PICKLES)
     return out
+
+
+DATA_PICKLES = True        # --no-python-data-pickles turns off the pickle scan of package data files
 
 
 def audit(sites: list[Site], stats: dict) -> list[Finding]:

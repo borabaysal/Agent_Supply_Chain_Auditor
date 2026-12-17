@@ -100,6 +100,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip .env files in --repos that .gitignore / agent deny rules don't cover")
     p.add_argument("--no-permission-hooks", action="store_true",
                    help="skip Claude Code PermissionRequest hooks and plugins that rewrite permission rules")
+    p.add_argument("--no-python-data-pickles", action="store_true",
+                   help="in the Python startup check, don't look for pickles that call eval/exec/os.system hidden in "
+                        "installed packages' data files (DevGating)")
     p.add_argument("--no-mcp-approval", action="store_true",
                    help="skip the per-agent list of MCP servers whose tools run without asking, and repo files "
                         "that pre-approve MCP tools")
@@ -494,7 +497,10 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             None if args.home_only else _default_install()), repo_roots=list(args.repos),
             extra=list(args.python_site), system=not args.home_only)
         targets["python_sites"] = [str(s.path) for s in sites]
+        pystartup.DATA_PICKLES = not args.no_python_data_pickles
         findings += pystartup.audit(sites, stats)
+        from . import pyimplants              # ~/pip3-update.py, DevGating's macOS stager name
+        findings += pyimplants.audit_home(Path.home(), stats)
 
     if not args.no_mcp_sdk:                   # MCP SDK OAuth issuer flaws (CVE-2026-115563 / -104850) in apps you build
         from . import mcpsdk
