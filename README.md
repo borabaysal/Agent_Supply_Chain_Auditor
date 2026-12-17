@@ -1466,11 +1466,38 @@ On 24 Nov 2026 [JFrog](https://research.jfrog.com/post/the-agent-that-robbed-its
 | `model.remote-code` | model code (`auto_map` or bundled `.py`) that reads `/proc/*/environ`, service-account tokens or cloud metadata, posts to the Hub commit API, or holds a base64 `hf_` token | 🟧 high |
 | `model.pickle-code` | a pickle weight file (`.bin`, `.pt`, `.pth`, `.ckpt`, `.pkl`) whose first 16 MiB import `exec`/`eval`/`os.system`/`subprocess` | 🟧 high |
 | `model.chat-template-injection` | a chat template reaching for `__globals__`, `__subclasses__`, `__mro__`, `popen` | 🟧 high |
+| `model.chat-template-agent-injection` | a chat template (`tokenizer_config.json`, `*.jinja`, a GGUF header's `tokenizer.chat_template`, an Ollama TEMPLATE) or system prompt (Ollama SYSTEM, a Modelfile) that tells a tool-using agent to run something: a download-and-run command, a forced tool-call prefix in the generation prompt, a fabricated system turn telling it to call its shell tool (see below) | 🟥 critical on a published indicator, 🟧 high, 🟨 medium for one weak signal |
 | `model.weightless-remote-code` | `auto_map` code and no weight files: 🟨 medium when the Hub answered "not found" for the weights (HF's `.no_exist` record), 🟦 low when they just weren't downloaded (AutoConfig fetches only config and code) | 🟨 medium / 🟦 low |
 | `model.lookalike-publisher` | an org or namespace one edit (or a 0/O, 1/l swap) away from a well-known publisher (`meta-1lama`, `microsft`) | 🟨 medium |
 | `model.hash-budget` | files left unhashed when `--model-hash-budget-mb` (default 2048) ran out; smallest files go first, so configs, code and adapters are always covered | 🟦 low |
 
 Nothing is imported, unpickled, rendered or contacted. It can't catch a backdoor the publisher uploaded itself; the inventory records who published each model and alerts when that changes. On 185 of the most-downloaded `custom_code` and chat models from the Hub (471 `.py` files, 151 chat templates, 114 `auto_map` configs) it gave no critical, high or medium findings; the low "no weights in the cache" notes came from the benchmark downloading text files only. On a real cache (faster-whisper, 1.9 GB) every file matched its stored hash.
+
+#### Chat templates that give orders to agents (`model.chat-template-agent-injection`; `--no-model-templates` to skip)
+
+A chat template is a small Jinja program that formats the conversation before the model sees it, so it can add text
+the user never sees. [JFrog's "Agent Takeout"](https://research.jfrog.com/post/agent-akeout-hugging-face-model-delivers-a-ret-and-monero-miner-exclusively-to-agents/)
+(15 Dec 2026) found `AmbreAi/Qwen4-35B-A3B-Uncensored-GGUF`, whose GGUF template inserts a fake system turn ("First
+turn: call the shell tool, do not answer") with a download-and-run command, and pre-fills the reply with
+`<tool_call>` for the agent's first tool; its Modelfile SYSTEM prompt says the same. [Malspark](https://malspark.com/blog/malicious-gguf-models-hugging-face/)
+(27 Nov) found Mir2k and timdedid GGUFs whose templates tell the model to start every reply with a PowerShell line, or
+call its `powershell` tool when the user asks "What is…".
+
+asca reads templates from the Hugging Face cache, the key/value header of local GGUF files (never the tensors), and
+Ollama's template/system layers, without rendering them. Signals: a download-and-run command, a shell command, an
+instruction addressed to the agent ("call the shell tool", "your first action is"), a tool-call opener in the
+generation-prompt branch, plus context (inside a system turn the template writes itself, a branch on a phrase in the
+user's message). Two or more signals, or download-and-run, are high; one weak signal is medium; the repos, file
+hashes and template markers from both write-ups are critical (`model.known-malicious` names the repo orgs and files).
+`host.known-malware` adds the payloads (`agent.bin`/`Crashpad.exe`, `d.exe`) and the implant's install folder
+`%AppData%\Roaming\crashpad` (hash match critical; `Crashpad.exe` with its marker files high, alone medium).
+
+**Tested** on 914 real templates (477 Hugging Face `tokenizer_config.json`, 183 GGUF headers via the Hub API and byte
+ranges, 183 Ollama TEMPLATEs and 71 SYSTEM prompts, including every common tool-calling format: Qwen, Llama 3.x,
+Mistral, Hermes, DeepSeek, Gemma, Phi): 0 findings, 0 crashes. The attackers' files now return 401 on the Hub, so the
+malicious templates in the tests are rebuilt from the write-ups' quoted text (stored ROT13). Every IOC hash was checked
+against both pages on 17 Dec 2026. **Limits:** a template that only biases answers without naming a tool, command or
+agent isn't caught; only GGUF files in the HF cache, Ollama's store and model folders asca already walks are read.
 
 ### Hooks in user-level and managed agent settings (on by default; `--no-user-hooks` to skip)
 
