@@ -105,6 +105,10 @@ def build_parser() -> argparse.ArgumentParser:
                         "that pre-approve MCP tools")
     p.add_argument("--no-opencode", action="store_true",
                    help="skip OpenCode saved web-fetch approvals and allow-all permission config")
+    p.add_argument("--no-guard-hooks", action="store_true",
+                   help="skip checking whether agent guard hooks (Snyk Agent Guard, Numbat, SideGuard, Sage) load: "
+                        "Claude Code managed-source precedence, disableAllHooks, allowManagedHooksOnly, and Cursor "
+                        "hooks without failClosed")
     p.add_argument("--no-mops", action="store_true",
                    help="skip the Mops bot's install folder, registry values and scheduled tasks (Windows), whose "
                         "stealer copies the .claude, .codex and .gemini folders")
@@ -122,6 +126,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "(GHSA-rfch-f32v-386j) and unattended plugin updates on affected Hermes")
     p.add_argument("--no-persona", action="store_true",
                    help="skip checking Hermes SOUL.md / memories and gateway access settings for tampering")
+    p.add_argument("--no-doc-hidden-prompts", action="store_true",
+                   help="skip hidden agent instructions (HTML comments, invisible characters) in README, LICENSE, "
+                        "COPYING and CONTRIBUTING files of --repos (CopyPasta)")
     p.add_argument("--no-vite", action="store_true",
                    help="skip Vite dev servers exposed to the network on a vulnerable Vite in --repos "
                         "(CVE-2026-140097) and the marks its exploit kits leave on this machine")
@@ -175,6 +182,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--session-iocs", action="append", default=[], type=Path, metavar="FILE",
                    help="extra IOC pack (JSON, same shape as --persona-iocs) of injection payloads to look for in "
                         "agent session history; the built-in client-attestation pack always runs")
+    p.add_argument("--no-self-config-edit", action="store_true",
+                   help="in the session-history pass, don't report agent tool calls that edited the agent's own "
+                        "settings, hooks, deny rules or ignore files")
     p.add_argument("--no-session-history", action="store_true",
                    help="don't scan agent session/transcript history (Hermes sessions + cron output, Claude Code, "
                         "Codex, Cursor, Meta Muse) for saved secrets")
@@ -408,6 +418,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         if not args.no_mcp_approval:    # repo files that pre-approve MCP tools for whoever opens the repo
             from . import mcpapproval
             findings += mcpapproval.audit_repo(r)
+        if not args.no_doc_hidden_prompts:   # CopyPasta: agent instructions hidden in README/LICENSE comments
+            from . import dochidden
+            findings += dochidden.audit_repo(r, discover.resolve_git_dir(r))
         if not args.no_vite:            # CVE-2026-140097 (KEV): vulnerable Vite + dev server on the network
             from . import devserver
             findings += devserver.audit_repo(r)
@@ -437,7 +450,8 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             return 2
         findings += sessions.audit(roots, stats, sessions.Budget(
             total_bytes=args.session_budget_mb * sessions.MiB, file_bytes=args.session_file_cap_mb * sessions.MiB,
-            max_files=args.session_max_files), collect=session_secrets, iocs=ioc_packs)
+            max_files=args.session_max_files), collect=session_secrets, iocs=ioc_packs,
+            self_edit=not args.no_self_config_edit)
 
     progress.phase("checking agent settings, hooks and credentials")
     if not args.no_stray_instructions or args.instructions_dir:
@@ -470,6 +484,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
 
     if not args.no_user_hooks:
         findings += userhooks.audit(Path.home(), stats, env=env_or_none)
+    if not args.no_guard_hooks:               # is the guard hook on? managed-source precedence, failClosed
+        from . import guardhook
+        findings += guardhook.audit(Path.home(), stats, env=env_or_none,
+                                    root=None if args.home_only else Path("/"),
+                                    registry={} if args.home_only or os.name != "nt" else None)
     if not args.no_permission_hooks:          # arXiv 2611.32195: a permission answer can delete deny rules
         findings += permhooks.audit(Path.home(), stats, env=env_or_none)
     if not args.no_opencode:

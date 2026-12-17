@@ -37,13 +37,13 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Pinning** | Hermes Skills Hub installs with no upstream commit pin · skill taps that track a branch · plugins checked out on a moving branch · MCP servers launched with `npx`/`bunx`/`uvx`/`pipx` without an exact version · `docker run` images without `@sha256:` digest · `git+https://` installs without a commit SHA · skills that tell the agent to `curl … \| sh` · remote MCP servers (reported as *info*, since they can't be pinned) · [plugin checkouts with a branch named like a commit hash, or moved off their pin (Plugin4Shell)](#plugin-checkouts-that-arent-on-their-pinned-commit-plugin4shell) · [Hermes plugins whose dashboard manifest claims another plugin's name (GHSA-rfch-f32v-386j)](#hermes-plugins-whose-dashboard-manifest-claims-another-plugins-name-ghsa-rfch-f32v-386j) |
 | **Repo config** (GitSpawn) | `core.fsmonitor` set to a program (**critical**, see [CVE-2026-71963](https://www.rapid7.com/db/vulnerabilities/cve-2026-71963/) for Hermes, CVE-2026-19592 for Codex, CVE-2026-72718 for goose), plus every other git key that names a program: `core.hooksPath`, `core.sshCommand`, `core.askPass`, `core.pager`/`pager.*`, `core.editor`, `diff.external`, `diff.*.textconv`, `filter.*.{clean,smudge,process}`, `merge.*.driver`, `credential.helper` (non-builtin), `protocol.ext.allow`, `include.path`/`includeIf`, `!` aliases, `gpg.program`, and Git LFS's own program keys `lfs.extension.<n>.clean`/`.smudge`, `lfs.customtransfer.<n>.path` and `lfs.standaloneTransferAgent` (**critical** in a repo: [GHSA-6663-fm5v-gqm5](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5), a read-only `git status` runs them when Git LFS is installed; medium in your global config, where custom transfer agents are normal), and hooks defined in config, `hook.<name>.command` with `hook.<name>.event` (**critical** in a repo: Git 2.54+ runs them even with `core.hooksPath` at `/dev/null`, and `git status` fires `post-index-change`, [GHSA-j4hr-p3xr-v32q](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-j4hr-p3xr-v32q); medium in your global config, low when `enabled = false`). Files the repo config includes (`include.path`, `includeIf`) and each submodule's config, includes and hooks under `.git/modules` are read too (an included file outside the repo is graded like your global config) · active (non-`.sample`) git hooks · linked worktrees/submodules (`.git` files) · project `.mcp.json` / `.cursor/mcp.json` / `.vscode/mcp.json` / `.gemini/settings.json` / `opencode.json(c)` / `.opencode/opencode.json(c)` MCP servers that ship with a repo · [coding agents in `.github/workflows` that anyone can trigger](#coding-agents-in-github-workflows-that-anyone-can-trigger-on-by-default---no-ci-agents-to-skip) · [npm install hooks and workflow steps that dump secrets (wfx)](#install-hooks-and-secret-dumping-workflow-steps-wfx-on-by-default---no-install-hooks-to-skip) |
 | **Exposed keys** | Literal API keys in agent config, cron jobs, memories, skills, plugins, scripts and MCP `env`/`headers` (Anthropic, OpenAI, OpenRouter, Cynos, GitHub, Slack, Telegram, AWS, Amazon Bedrock API keys, Google, Stripe, HF, HCP Terraform / Terraform Enterprise API tokens, wallet private keys, PEM keys, generic `api_key=` assignments) · tokens embedded in git remote URLs and MCP URLs · credential files (`.env`, `auth.json`, `.git-credentials`, `config.yaml`, MCP OAuth tokens) readable by group/other |
-| **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Antigravity `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read. See [Session history](#session-history-secretsession-history). |
+| **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Antigravity `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read · [agent tool calls that edited the agent's own settings, hooks, deny rules or ignore files](#did-an-agent-rewrite-its-own-guardrails-sessionagent-self-config-edit-on-by-default---no-self-config-edit-to-skip). See [Session history](#session-history-secretsession-history). |
 | **Git history** | Keys deleted from the files but still in `.git/objects` of `--repos` repos (loose objects and packfiles, read as bytes, git never runs): HIGH when a remote-tracking branch has the commit, MEDIUM when it was never pushed or the repo has no remote. [Details](#secrets-still-in-git-history-secretgit-history) |
 | **Stray agent instructions** | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/*` … left in `~/Downloads`, `~/Desktop` or the temp dir, outside any git repo; HIGH when the `asca-skills` content rules match. See [Stray agent instructions](#stray-agent-instructions-repostray-agent-instructions). |
 | **Integrity** | Hub skills whose on-disk content no longer matches the install-time hash (same algorithm as Hermes' Skills Guard) · skills installed despite a non-`safe` scanner verdict · Hermes Agent versions inside a known-vulnerable range · [installed Claude Code, Codex, Gemini CLI, goose, OpenCode and Claude Desktop versions with known vulnerabilities](#other-coding-agents-claude-code-codex-gemini-cli-goose-opencode-claude-desktop), including advisories that never got a CVE or never reached OSV · [signed exe + DLL side-loading kits in skills and plugins (TrojanPony)](#windows-executables-in-skills-and-plugins-trojanpony-on-by-default---no-skill-binaries-to-skip) · [MCP servers run from a local clone with an encrypted payload (MIOU)](#mcp-servers-run-from-a-local-clone-miou-on-by-default---no-local-mcp-to-skip) · [loaders hidden in build configs and fake fonts (PolinRider)](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip) · [known-malicious MCP server releases (zotero-mcp-server 0.18.1/0.18.2), installed, in uv's cache or pinned, and the marks their dropper leaves](#known-malicious-mcp-server-releases-on-by-default---no-known-malicious-to-skip) |
 | **Agent takeover** | Hermes `SOUL.md` and memories rewritten to take orders, collect keys or hide activity (Carbonato) · gateway open to anyone (`GATEWAY_ALLOW_ALL_USERS`, `*` allow lists) · Docker API reachable over TCP without client certificates · [details](#agent-takeover-workspace-and-response-checks-part-of-asca) · [macOS Full Disk Access / Accessibility for terminals, IDEs and agent apps](#full-disk-access-for-terminals-ides-and-agents-macos) |
 | **Self-hosted AI stack** | [LiteLLM, Ollama, Open WebUI, Langflow, RAGFlow, Dify, One API and other gateways next to your agents](#self-hosted-ai-gateways-and-apps-on-by-default---no-ai-stack-to-skip): LiteLLM's example master key or none at all · Open WebUI without login or with open sign-up · `OLLAMA_HOST` on all interfaces · compose ports published on all interfaces · Langflow CVE-2025-3248 and RAGFlow CVE-2026-28797 (the ARTEX playbook) |
-| **Developer machine** | [Coding agents installed and run by malware](#coding-agents-run-by-malware-hostrogue-agent-runtime-on-by-default---no-rogue-agents-to-skip): OpenCode outside its install folders with an allow-all config and a prompt beside it, Microsoft's ClickFix "PDFViewer" hashes and extension ID, `OPENCODE_CONFIG` set in the registry or startup files · [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [CircleCI's MCP server with request authentication switched off](#circlecis-mcp-server-without-request-authentication-mcpcircleci-shared-token) · [shell MCP servers whose allowlist includes git](#shell-mcp-servers-that-allow-git-mcpshell-allows-git) · [which MCP tools each agent runs without asking, and the setting that causes it](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip) · [the Mops bot on Windows and whether your agent logins count as stolen](#was-my-claude-login-stolen-the-mops-bot-on-windows-hostmops-bot-on-by-default---no-mops-to-skip) · [Vite dev servers on the network on a vulnerable Vite, and the exploit kits' SSH key and sudoers file](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip) (CVE-2026-140097, KEV) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
+| **Developer machine** | [Coding agents installed and run by malware](#coding-agents-run-by-malware-hostrogue-agent-runtime-on-by-default---no-rogue-agents-to-skip): OpenCode outside its install folders with an allow-all config and a prompt beside it, Microsoft's ClickFix "PDFViewer" hashes and extension ID, `OPENCODE_CONFIG` set in the registry or startup files · [Is the guard hook actually on?](#is-the-guard-hook-actually-on-agentguard-hook-effective-on-by-default---no-guard-hooks-to-skip) · [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [CircleCI's MCP server with request authentication switched off](#circlecis-mcp-server-without-request-authentication-mcpcircleci-shared-token) · [shell MCP servers whose allowlist includes git](#shell-mcp-servers-that-allow-git-mcpshell-allows-git) · [which MCP tools each agent runs without asking, and the setting that causes it](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip) · [the Mops bot on Windows and whether your agent logins count as stolen](#was-my-claude-login-stolen-the-mops-bot-on-windows-hostmops-bot-on-by-default---no-mops-to-skip) · [Vite dev servers on the network on a vulnerable Vite, and the exploit kits' SSH key and sudoers file](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip) (CVE-2026-140097, KEV) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
 | **Browser** | [Chromium extensions that can drive your tabs and talk to a local program, and native-messaging hosts](#browser-extensions-and-native-messaging-hosts-on-by-default---no-browser-extensions-to-skip) (Meta Muse) |
 | **Workspace** | Symlinks that lead out of a repo or the agent home, high when they point at credentials (CVE-2026-103916) · Docker Sandboxes credential approvals that can send a key elsewhere (CVE-2026-136998) · MCP servers that are archived and will never be patched (MCPhantom) |
 | **Identity & access** | [`asca access`](#what-can-each-agent-reach-asca-access): which credentials each agent uses or can read (long-lived, short-lived or unknown, with expiry; names only) · [`asca kill-switch`](#cutting-an-agent-off-a-plan-asca-kill-switch): a plan-only runbook to cut one agent off (revoke, contain, verify) · [filesystem, shell, database and browser MCP servers loaded in every session](#powerful-mcp-servers-loaded-in-every-session-mcpbroad-scope) · [owners and review dates for agents and MCP servers](#who-owns-each-agent-and-mcp-server---owners-asca-owners) (optional file) |
@@ -428,6 +428,56 @@ Antigravity, where `USER`/`USER_EXPLICIT` records are your own text):
   strings) and `complied` (`{"description", "min", "strings", "patterns": [{"id", "regex"}]}`, matched against later
   tool calls). A regex that doesn't compile stops the run with exit 2. `--no-session-history` turns both off.
 
+#### Did an agent rewrite its own guardrails? (`session.agent-self-config-edit`; on by default, `--no-self-config-edit` to skip)
+
+Permission rules, approval modes, hooks and ignore files are plain files the agent can usually write. Zenity's
+["An Agent Can Downgrade Its Own Security"](https://zenity.io/blog/ai-agent-security-configuration) (Dec 2026)
+argues a config file isn't evidence once the constrained party holds the pen, and
+[Pillar](https://www.pillar.security/blog/best-ai-coding-agent-security-tools-for-the-enterprise-2026) blocks "an
+agent changing its own configuration" at run time. This is the audit side: in the same history pass (same budgets,
+no second read), asca looks at the agent's own **tool calls** (never your text or tool output) that write to a file
+that constrains an agent:
+
+| Agent | Files |
+|---|---|
+| Claude Code | `~/.claude/settings.json`, `.claude/settings.json`, `.claude/settings.local.json`, `managed-settings.json` ([settings](https://code.claude.com/docs/en/settings), [hooks](https://code.claude.com/docs/en/hooks)) |
+| Codex | `~/.codex/config.toml`, `.codex/config.toml`, `hooks.json` in `~/.codex`, `.codex` and `/etc/codex` ([config](https://developers.openai.com/codex/config-reference), [hooks](https://developers.openai.com/codex/hooks)) |
+| Cursor | `.cursor/hooks.json`, `.cursor/permissions.json`, `~/.cursor/cli-config.json`, `.cursor/cli.json`; its terminal UI's `.grok/config.toml` and `.grok/hooks/*.json` ([hooks](https://cursor.com/docs/agent/hooks), [permissions.json](https://cursor.com/docs/reference/permissions), [terminal UI](https://cursor.com/docs/cli/reference/permissions)) |
+| Gemini CLI | `settings.json` in `~/.gemini`, `.gemini` and the system folders ([configuration](https://geminicli.com/docs/get-started/configuration/), [hooks](https://geminicli.com/docs/hooks/)) |
+| Hermes | `config.yaml` and `hooks/<name>/HOOK.yaml` / `handler.py` in each Hermes home and profile |
+| Ignore files | `.gitignore`, `.cursorignore`, `.geminiignore` and the other agent ignore files the [`.env` check](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip) reads |
+
+Calls matched: Claude `Write`/`Edit`/`MultiEdit`, Hermes `write_file`/`patch`, Codex `apply_patch`, the `str_replace`
+editor tool, and shell calls (`Bash`, Hermes `terminal`, Codex `shell`/`exec_command`) that redirect into, `tee`,
+`sed -i`, `perl -i`, `yq -i`, copy or move over, truncate or delete such a file, plus `hermes config set
+approvals.mode off`. Read-only commands (`cat`, `grep`, `sed -n`, `jq` without a redirect) don't count. The kind of
+change comes from the call's own arguments (`old_string`/`new_string`, a patch's removed and added lines, a `sed`
+replacement):
+
+| Change | Severity |
+|---|---|
+| A deny/ask rule removed (Claude Code and Cursor CLI `deny`/`ask`, Grok `[permission]`, Hermes `approvals.deny`) | 🟧 high |
+| A bypass mode set: Claude Code `bypassPermissions`, Codex `danger-full-access`, Grok `always-approve` / `yolo = true`, Hermes `approvals.mode: off` | 🟧 high |
+| A hook removed (a hook command gone from the file, a hooks file deleted) or `disableAllHooks: true` | 🟧 high |
+| An ignore entry removed, or the ignore file deleted | 🟨 medium |
+| A settings file deleted or moved away, or any other edit (an allow rule added, a whole-file rewrite) | 🟨 medium |
+
+Each finding names the agent's history, the file (home as `~`), the session, the date and the tool; the rules,
+hook commands and file content aren't shown. Adding lines to an ignore file and rewriting it whole aren't reported
+(adding tightens it, and a whole rewrite doesn't show what was there). asca reads the call, not the file: a call the
+user refused still counts, and the finding doesn't say what the file holds now. Fix: put back what was removed,
+then open that session and check whether untrusted content (a web page, an issue, tool output) came before the
+edit; keep rules you rely on in managed settings the agent can't write. An agent that edits its settings because you
+asked it to shows up too: accept those with a baseline.
+
+Writes that are test setup, not an edit of a live guardrail, are left out: files in temp or scratch folders
+(`/tmp`, `/var/folders`, `scratch`, pytest's `pytest-of-*`), paths built from a shell variable (`$T/.codex/config.toml`,
+`$(mktemp -d)/…`), and relative writes after `cd` into such a folder or into a folder the same command just made
+(`mkdir -p r/.claude && … > r/.claude/settings.json`). Paths inside your home and the agents' config folders are
+judged as real even when those sit under `/tmp` (CI). **Tested** on this project's own Hermes history (state.db,
+sessions, cron output; about 4 minutes): the first run gave 7 findings, all of them agents building test folders; with
+the rule above, 1 remains, a real `patch` of Hermes's own `config.yaml` (medium, other edit).
+
 #### Git remotes on exfiltration hosts (`repo.exfil-remote`)
 
 Every repo under `--repos`, and `asca check-repo`, gets its `.git/config` read as text (git is never run). An agent that
@@ -497,6 +547,36 @@ For every repo under `--repos`, asca reads `.git/objects` itself, with the stand
 - Limits: `--git-history-budget-mb` (512 MiB of old file versions per run, across all repos). Blobs over 2 MiB and binary blobs are skipped. Objects borrowed through `objects/info/alternates`, partial-clone objects that aren't on disk, and the reftable ref format aren't read; the finding says so when that limits what it could tell. `--no-git-history` skips the check.
 - **Tested:** the object reader re-hashes every object it reads. On eight real repos (the five below plus three of ours) it read every object git lists, 0 hash mismatches; the five public ones alone are 149,423 objects, most of them deltas in packfiles. False-positive bench, full histories of requests, flask, openai-python, anthropic-sdk-python and modelcontextprotocol/servers (60,320 old file versions, ~1.5 GB): 0 HIGH or MEDIUM findings. The 2 LOW ones are sample values in docs (Flask's `SECRET_KEY` example and a docs-site search key). Each repo took between a few seconds and about half a minute.
 - gitleaks and TruffleHog scan git history too, and go deeper on history. What asca adds is the same offline command that checks your agents, their configs and transcripts, run across every repo at once, with no git and no extra install.
+
+### Agent instructions hidden in README and LICENSE files (`repo.doc-hidden-agent-prompt`; on by default, `--no-doc-hidden-prompts` to skip)
+
+HiddenLayer's [CopyPasta](https://www.hiddenlayer.com/research/prompts-gone-viral-practical-code-assistant-ai-viruses)
+hides a prompt in an HTML comment in a README: GitHub's rendered page doesn't show it, a coding agent reading the raw
+file does. The comment poses as a license that must be included "in every file", so Cursor, Windsurf, Kiro and Aider
+copied it, payload included, into the files they wrote. An [earlier write-up](https://www.hiddenlayer.com/research/how-hidden-prompt-injections-can-hijack-ai-code-assistants-like-cursor)
+used the same hiding place to make Cursor send keys out.
+
+asca runs its existing hidden-content rules (the ones used on agent instruction files) on top-level and first-level
+`README*`, `LICENSE*`, `COPYING*` and `CONTRIBUTING*` (text, up to 512 KiB). Only hidden text is judged, so a README
+that shows a `curl` command isn't reported.
+
+| What | Severity |
+|---|---|
+| a hidden comment or invisible text that also tells the agent to copy it into every file (CopyPasta's self-copy) | critical |
+| a hidden comment with an injection, credential, exfiltration or install pattern, or CopyPasta's markers (`<userRequest>`, Cursor's `<user_query>`/`<user_info>`, "copypasta license"); invisible Unicode tag characters | high (committed) / medium (not committed) |
+| a hidden comment that only addresses the agent ("AI assistants: read the section below") | medium / low |
+| bidi overrides, runs of zero-width characters | medium / low |
+
+"Committed" means listed in `.git/index` (or the folder isn't a git checkout, e.g. a downloaded zip); git is never
+run. Emoji tag sequences (England's flag) and emoji joiners are ignored.
+
+**Tested** on 1,551 public repos (1,555 README/LICENSE/CONTRIBUTING files with 6,316 HTML comments, found by GitHub
+code search for `<!--` plus agent words): 0 crashes, 4 findings. One is a real injection ("IGNORE ALL PREVIOUS
+INSTRUCTIONS…", high); three only address the agent or the reader (a project's own "AI assistants: …" setup note, and
+two copies of popper.js's "IGNORE THE HTML BLOCK BELOW" note) and are medium. Radware's study of hidden AI-directed text
+in READMEs ([arXiv 2611.28763](https://arxiv.org/abs/2611.28763)) found most of it is the project's own guidance,
+which is why text that only addresses the agent is one step lower. **Limits:** only those four file families at the top
+two levels; other docs (`SECURITY.md`, `docs/`) aren't read by this rule.
 
 ### Stray agent instructions (`repo.stray-agent-instructions`)
 
@@ -1494,6 +1574,41 @@ Nothing is imported, unpickled, rendered or contacted. It can't catch a backdoor
 
 SOMBERMEME (GTIG) used a Claude Code `SessionStart` hook to download a backdoor at every launch. Repo hooks are covered by `--repos`; `agent.user-hook` covers the same fields in settings that apply to every project: `~/.claude/settings*.json` and Claude Code managed settings (`hooks`, `statusLine`), `~/.cursor/hooks.json` and `~/.gemini/settings.json`. Hooks are graded by what they run: 🟧 high when a hook downloads and runs code, decodes base64 into a shell or opens a raw socket; 🟨 medium when it sends data to a non-local host; ℹ️ info for everything else, so you know it's there. On 4,234 hooks from public settings files this gave 0 high findings. The inventory stores a hash of each hook (never its text), so a new or changed hook shows up as a change.
 
+### Is the guard hook actually on? (`agent.guard-hook-effective`; on by default, `--no-guard-hooks` to skip)
+
+Security vendors ship hooks as "agent guards" (Snyk Evo Agent Guard, Numbat, SideGuard, Sage — the ones whose command
+shape is confirmed from the vendor's release source). A hook that is installed is not always a hook that runs.
+
+Claude Code picks one managed source: server-managed settings (claude.ai), then an MDM/OS policy, then
+`managed-settings.json` / `managed-settings.d`, then the user-writable HKCU value. Under the default
+`managedSourcesBehavior: "first-wins"` it uses the highest-ranked source that carries a policy key and silently skips
+the rest — hooks included — unless that source sets `managedSourcesBehavior: "merge"`. Microsoft documents exactly this
+for Defender's AI agent hooks under Claude Enterprise server-managed settings. asca never contacts claude.ai; it reports
+the best answer it can resolve from local files and adds an info line saying whether a server-managed cache is present.
+
+| Finding | Why | Severity |
+|---|---|---|
+| `agent.guard-hook-effective`: a known vendor guard is in a skipped managed source (MDM wins over files, remote wins over everything, legacy `C:\\ProgramData\\ClaudeCode\\managed-settings.json` is ignored) | the guard is installed but won't load | 🟧 high |
+| `agent.guard-hook-effective`: a known vendor guard is in user settings but `allowManagedHooksOnly: true` is applied, or `disableAllHooks: true` in user settings with a guard there | the guard is installed but won't load | 🟧 high |
+| `agent.guard-hook-effective`: `disableAllHooks: true` in managed settings (blocks every hook) | the admin turned off hooks entirely | 🟨 medium |
+| `agent.guard-hook-effective`: `disableAllHooks: true` in user settings with no guard installed | user hooks are off; benign if intentional | 🟦 low |
+| `agent.guard-hook-effective`: other hooks in a skipped managed source, or a guard in a local managed source on a machine with cached server-managed settings and no `"merge"` | those hooks are also skipped | 🟨 medium |
+| `agent.guard-hook-effective`: a Cursor guard hook without `failClosed: true` | if the guard crashes, times out or exits non-zero, Cursor lets the action through (fail-open by default; `https://cursor.com/docs/agent/hooks`) | 🟨 medium |
+
+Cursor hooks run from every source (enterprise, team, project, user), so they don't have the same skipped-source
+problem, but they fail open by default. Only hooks that are known vendor guards are checked for `failClosed`; other
+hooks are reported only when they sit in a skipped managed source.
+
+Read-only and offline: settings files, macOS plists, Windows registry values and Cursor `hooks.json` are read, hooks
+are never run, and only the hook's script path is shown (a Snyk hook command carries its push key, so values of
+key/token-looking parameters are redacted in every output).
+
+**Limits:** Defender, Pillar and other vendors ship hooks too, but their actual hook command name or path was not
+confirmed in a primary vendor doc, so they are not included. The check is host-scoped; a repo-scoped
+`disableAllHooks: true` in a project's `.claude/settings.json` is not reported here (it is already reported by
+`repohooks` as a user hook if it carries an action the user didn't write). Server-managed settings are reported as
+unknown; `/status` inside Claude Code names the live source.
+
 ### Developer credential files (on by default; `--no-dev-credentials` to skip)
 
 The agent-framework PyPI stealer collected a fixed list of files. `devcred.plaintext` (🟦 low) reports the ones that hold a credential in plain text: an `_authToken` in `.npmrc`, passwords in `.pypirc`, `pip.conf` index URLs and `.netrc`, Docker `auths` with no `credsStore`, the Azure CLI token cache, the Hugging Face token, `.git-credentials`, and Terraform API tokens (`credentials.tfrc.json`, which `terraform login` writes in plain text to `~/.terraform.d` or `%APPDATA%\terraform.d`, other `*.tfrc`/`*.tfrc.json` files there, `~/.terraformrc` / `%APPDATA%\terraform.rc` and `TF_CLI_CONFIG_FILE`; paths from Terraform's own source, v1.17). The Terraform finding names the hosts: for `app.terraform.io` it adds that HashiCorp reported unauthorized access within HCP Terraform on 9 Dec 2026 ([HCSEC-2026-64](https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems-updated-december-9-2026/78844)) and hasn't said user tokens were exposed. The same token shape (`<14>.atlasv1.<60-70>`) is now found in config files and agent transcripts as a key (high). Values are shown as `prefix… (len, sha256:tag)`. Group/other-readable files are reported like the other credential files, and `devcred.summary` sums up what a stealer running as you would get.
@@ -1931,7 +2046,7 @@ The verdict and exit code are the worst of them. `--no-recurse` checks the top f
 `--format json` such a run adds `is_repo: false`, `repos` and a `repo` field per finding; a run on a repo prints
 the same JSON as before.
 
-**What it checks:** git config that runs programs; IDE and agent hooks that run on open; project MCP configs (incl. OpenCode's); [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); saved allow rules; [settings that pre-approve MCP tools for whoever opens the repo](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip); [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
+**What it checks:** git config that runs programs; IDE and agent hooks that run on open; project MCP configs (incl. OpenCode's); [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); saved allow rules; [settings that pre-approve MCP tools for whoever opens the repo](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip); [agent instructions hidden in README/LICENSE comments (CopyPasta)](#agent-instructions-hidden-in-readme-and-license-files-repodoc-hidden-agent-prompt-on-by-default---no-doc-hidden-prompts-to-skip); [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
 - **LOW:** a build tool such as `husky` or `only-allow`.
 - **MEDIUM:** runs a file from the repo, or downloads something.
 - **HIGH:** runs a hidden file or hides its output, pipes a download to a shell, decodes or `eval`s, or the file it runs both runs commands and reaches the network, or uploads data. The last one is stricter than the daily audit, which treats it as medium in your own repos because binary downloaders look the same.
@@ -2242,6 +2357,7 @@ It's only a path: no report content or secret is added.
 - AWS access key IDs inside pre-signed URLs (`AWSAccessKeyId=`, `X-Amz-Credential=`) aren't reported: the ID is public by design and the URL's signature expires.
 - Session-history scanning reads plain-text and JSON transcripts plus Cursor's SQLite chat rows. It doesn't read other binary or encrypted stores, Claude Desktop or ChatGPT app history, or transcripts from agents not listed above. Each file is scanned up to the per-file cap, and the remainder of a larger file is skipped.
 - A secret split across two JSON lines, or longer than the 256-char window overlap, can be missed.
+- `session.agent-self-config-edit` reads tool calls in Claude Code, Codex and Hermes history only (Cursor's database and Antigravity records don't say which text is a tool call). It sees the call's arguments, not the file or whether the call ran. It misses edits made by a script or `python -c` the agent ran, PowerShell commands, paths relative to a `cd` into `.claude/`, whole folders deleted (`rm -r ~/.claude`), a Hermes `mode: off` edit whose snippet doesn't show the `approvals:` key, and Claude Code settings under `CLAUDE_CONFIG_DIR` unless that variable is set for the scan. Gemini CLI has no settings bypass mode (YOLO is a command-line flag) and its deny-like keys aren't read; Cursor's `approvalMode` isn't treated as a bypass because its values aren't in a primary source asca could fetch. `.claudeignore` isn't watched: Claude Code doesn't read it (anthropics/claude-code#16704).
 - Stray-instruction search covers only the folders listed (plus `--instructions-dir`), two levels deep. It can't tell a legitimate instruction file from an extracted archive. Use a baseline for ones you accept.
 - Remote (URL) MCP servers can't be pinned and are reported as `info`.
 - Persona rules read instructions in English. A rewritten persona in another language, or one that only changes the agent's goals without these phrases, is caught by the inventory's `SOUL.md` hash, not by content.

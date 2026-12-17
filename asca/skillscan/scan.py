@@ -269,7 +269,10 @@ def _url_host(url: str) -> str:
 def _trusted_install(line: str, official: Official) -> bool:
     for url in re.findall(r"https?://[^\s'\"|)]+", line):
         host = _url_host(url)
-        full = host + urlparse(url).path
+        try:
+            full = host + urlparse(url).path
+        except ValueError:            # "Invalid IPv6 URL" (a '[' in the host part): not a trusted vendor URL
+            return False
         trusted = R.TRUSTED_INSTALL_HOSTS | official.domains
         if not any(host == t or host.endswith("." + t) or full.startswith(t) for t in trusted):
             return False
@@ -285,9 +288,13 @@ def _official_download(url: str, official: Official) -> bool:
     return bool(m and m.group(1).lower() in official.repos)
 
 
-def scan_file(path: Path, official: Official, *, charset: bool = True) -> list[_Hit]:
-    """Content rules over one file. With `charset` (default), UTF-16/32 files are decoded and scanned instead of
-    skipped, and charset smuggling is reported as `hidden.charset` / `inject.charset-decode` (see charset.py)."""
+def scan_file(path: Path, official: Official, text: str | None = None, *, charset: bool = True) -> list[_Hit]:
+    """Content rules over one file. ``text`` (already read and decoded by the caller) skips the read, the binary
+    checks and the charset checks; asca.dochidden passes a copy with everything outside HTML comments blanked.
+    With `charset` (default), UTF-16/32 files are decoded and scanned instead of skipped, and charset smuggling is
+    reported as `hidden.charset` / `inject.charset-decode` (see charset.py)."""
+    if text is not None:
+        return _scan_text(text, path, official)
     hits: list[_Hit] = []
     try:
         size = path.stat().st_size

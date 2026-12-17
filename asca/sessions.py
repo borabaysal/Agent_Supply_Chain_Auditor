@@ -284,12 +284,15 @@ def _record(found: dict, root: Root, where: str, rule: str, label: str, identity
 
 
 _IOC = "\x00ioc"           # key in `found` carrying a sessionioc.IocScan (injection payloads), when enabled
+_SELF = "\x00self"         # key in `found` carrying a selfedit.SelfEditScan (agent edits of its own guardrails)
 
 
 def _scan_blob(block: bytes, first_line: int, path: Path, root: Root, found: dict) -> None:
     text = block.decode("utf-8", "replace")
     if _IOC in found:
         found[_IOC].scan(text, path, root.agent, first_line)
+    if _SELF in found:
+        found[_SELF].scan(text, path, root.agent, first_line)
     for ln_off, ln in candidate_lines(text):
         following = ""
         if "PRIVATE KEY" in ln:
@@ -416,6 +419,8 @@ def _scan_hermes_db(path: Path, root: Root, budget: Budget, found: dict) -> None
                     found[_IOC].scan(text, path, root.agent, where=f"{where} (session {sid})", kind="output", **kw)
                 elif isinstance(calls, str) and calls:
                     found[_IOC].scan(calls, path, root.agent, where=f"{where} (session {sid})", kind="call", **kw)
+            if _SELF in found and role != "tool" and isinstance(calls, str) and calls:
+                found[_SELF].scan_calls(calls, agent=root.agent, session=str(sid), when=ts, where=where)
             if triggered(text):
                 rows = text.split("\n")
                 for i, ln in enumerate(rows, 1):
@@ -498,15 +503,31 @@ def audit_permissions(root: Root, limit: int = 200_000) -> list[Finding]:
 
 # ------------------------------------------------------------------ entry point
 
+def _config_homes(roots: list[Root]) -> list[tuple[str, Path]]:
+    """The agents' own config dirs behind the history roots (CLAUDE_CONFIG_DIR, CODEX_HOME, each Hermes home)."""
+    out: list[tuple[str, Path]] = []
+    for r in roots:
+        if r.kind == "hermes-db":
+            out.append(("hermes", r.path.parent))
+        elif r.agent == "Claude Code transcripts":
+            out.append(("claude", r.path.parent))
+        elif r.agent == "Codex sessions":
+            out.append(("codex", r.path.parent))
+    return out
+
+
 def audit(roots: list[Root], stats: dict, budget: Budget | None = None,
-          collect: list | None = None, iocs: list[dict] | None = None) -> list[Finding]:
+          collect: list | None = None, iocs: list[dict] | None = None, self_edit: bool = False) -> list[Finding]:
     """collect: if given, one dict per secret found (label, hash, preview, roots, files) for provexpo.
-    iocs: injection-payload IOC packs (asca.sessionioc) matched in the same pass."""
-    from . import progress, sessionioc
+    iocs: injection-payload IOC packs (asca.sessionioc) matched in the same pass.
+    self_edit: also report agent tool calls that edited the agent's own guardrail files (asca.selfedit)."""
+    from . import progress, selfedit, sessionioc
     budget = budget or Budget()
     found: dict = {}
     if iocs:
         found[_IOC] = sessionioc.IocScan(iocs)
+    if self_edit:
+        found[_SELF] = selfedit.SelfEditScan(_config_homes(roots))
     out: list[Finding] = []
     unreadable: dict[str, list[str]] = {}
     files: list[tuple[float, int, int, Path, Root]] = []
@@ -589,6 +610,10 @@ def audit(roots: list[Root], stats: dict, budget: Budget | None = None,
     if ioc is not None:
         out += ioc.findings()
         stats["session_injection_iocs"] = len(ioc.hits)
+    se = found.pop(_SELF, None)
+    if se is not None:
+        out += se.findings()
+        stats["session_agent_config_edits"] = se.calls
     for h, s in sorted(found.items(), key=lambda kv: (kv[1].root.agent, kv[1].label, kv[0])):
         sev = secrets.RULE_SEVERITY.get(s.rule, Severity.HIGH)
         out.append(Finding(
