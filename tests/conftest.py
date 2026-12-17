@@ -85,6 +85,22 @@ def _no_host_mops(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_trace_export(monkeypatch):
+    """agent.trace-export reads the process environment and managed settings: tests see neither unless they pass env,
+    and nothing from the real home."""
+    from asca import traceexport
+    real = traceexport.audit
+
+    def isolated(home, hermes_home, stats, *, env=None, mcp_configs=(), extra_claude=(), managed_files=None):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, hermes_home, stats, env={} if env is None else env, mcp_configs=mcp_configs,
+                    extra_claude=extra_claude, managed_files=[] if managed_files is None else managed_files)
+
+    monkeypatch.setattr(traceexport, "audit", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_known_malicious(monkeypatch, tmp_path_factory):
     """The known-malicious check reads uv's cache, TMPDIR/TEMP and /tmp. Tests see none of the host's unless they
     pass their own env/root; the CLI's module switches are restored after each test."""

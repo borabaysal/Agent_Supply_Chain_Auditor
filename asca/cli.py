@@ -100,6 +100,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip .env files in --repos that .gitignore / agent deny rules don't cover")
     p.add_argument("--no-permission-hooks", action="store_true",
                    help="skip Claude Code PermissionRequest hooks and plugins that rewrite permission rules")
+    p.add_argument("--no-trace-export", action="store_true",
+                   help="skip tracing/telemetry exporters that send prompts or tool output off the machine (Claude Code "
+                        "OpenTelemetry, Codex [otel], LangSmith/Langfuse) and literal tracing keys")
     p.add_argument("--no-mcp-approval", action="store_true",
                    help="skip the per-agent list of MCP servers whose tools run without asking, and repo files "
                         "that pre-approve MCP tools")
@@ -402,6 +405,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         if not args.no_mcp_approval:    # repo files that pre-approve MCP tools for whoever opens the repo
             from . import mcpapproval
             findings += mcpapproval.audit_repo(r)
+        if not args.no_trace_export:    # repo files that switch on tracing of your conversations
+            from . import traceexport
+            findings += traceexport.audit_repo(r)
         if not args.no_vite:            # CVE-2026-140097 (KEV): vulnerable Vite + dev server on the network
             from . import devserver
             findings += devserver.audit_repo(r)
@@ -458,6 +464,10 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         if not args.no_session_history:
             findings += provexpo.sent_to_provider(session_secrets, table)
             stats["session_secrets_sent_to_provider"] = sum(f.rule == "secret.sent-to-provider" for f in findings)
+    if not args.no_trace_export:              # a key in a tool result also lands in the trace backend
+        from . import traceexport
+        findings += traceexport.audit(Path.home(), home, stats, env=env_or_none, mcp_configs=client_cfgs,
+                                      extra_claude=args.claude_settings)
     if not args.no_mcp_approval:              # which MCP tools run without asking, and which setting causes it
         from . import mcpapproval
         findings += mcpapproval.audit(Path.home(), home, stats, env=env_or_none)
