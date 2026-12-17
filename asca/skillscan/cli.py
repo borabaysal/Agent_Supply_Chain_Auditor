@@ -44,6 +44,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("scan", help="scan skills and installed apps")
     s.add_argument("paths", nargs="*", type=Path, help="skill folders to scan (default: auto-discover)")
     s.add_argument("--no-apps", action="store_true", help="skip plugin / MCP / package / app name checks")
+    s.add_argument("--no-charset", action="store_true",
+                   help="skip charset smuggling checks (UTF-16/GBK files, mojibake, 'decode as GBK, ignore errors'); "
+                        "files with NUL bytes are then skipped as before")
     s.add_argument("--site-packages", type=Path, action="append", default=[], metavar="DIR",
                    help="extra Python site-packages dir to check for look-alike packages (repeatable)")
     s.add_argument("--fail-on", default="high")
@@ -156,7 +159,7 @@ def run(argv: list[str] | None = None) -> int:
     findings: list[Finding] = []
     owner: dict[str, scan.Skill] = {}
     for sk in skills:
-        for f in scan.scan_skill(sk, o, mm.skills):
+        for f in scan.scan_skill(sk, o, mm.skills, charset=not args.no_charset):
             owner[f.fingerprint] = sk
             findings.append(f)
     stats = {"skills_scanned": len(skills), "skill_roots": len(roots),

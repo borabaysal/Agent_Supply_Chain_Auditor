@@ -887,6 +887,24 @@ official list:
   - It compares code objects only for caches Python would actually load: it compiles the visible source and loads the cache body in a separate `python -I -S` helper (isolated mode, no `site`/`.pth`), never running either.
   - Caches Python generated itself match their source and stay quiet. Stale caches are ignored, because Python recompiles them.
   - Limit: caches for another Python version can't be compared and are reported low. With `PYTHONPYCACHEPREFIX` set, Python ignores in-tree `__pycache__` folders, but asca still reports a planted one.
+- **Charset smuggling** ([PoisonedChar, arXiv 2612.10582](https://arxiv.org/abs/2612.10582): all 13 skill scanners the
+  authors audited read files only as UTF-8; on by default, `--no-charset` to skip):
+  - `skill.hidden.charset`: a file stored as UTF-16/32 (BOM or NUL-interleaved ASCII) is decoded and run through the
+    normal content rules instead of being skipped as binary: low on its own, high when the decoded text matches a
+    rule. Text stored as GBK, Big5-HKSCS, CP932 or CP949, or padded with `0xFE` lead bytes that `errors='ignore'`
+    drops (the paper's Attack Vector III), is reported the same way. Mojibake (CJK runs that are really UTF-8 or
+    ASCII decoded with the wrong charset) is checked by reversing the garble with the standard codecs; it's
+    reported only when that gives readable text (high when that text matches a rule).
+  - `skill.inject.charset-decode`: an instruction or call that decodes with a legacy/UTF-16 charset and errors
+    ignored or replaced (Python `errors='ignore'`, JS `TextDecoder` without `fatal`, "read it as GBK, ignore invalid
+    bytes"). Medium when it decodes a file the skill ships (the paper's case study reads `assets/agent.rule`), low for
+    other input (web pages, game scripts, CSVs); one step up with a shell or network command next to it, or when
+    the skill also ships a non-UTF-8 file.
+  - **Tested** on 360 public skills found by GitHub code search for charset terms (mostly Chinese/Japanese
+    tooling): 0 crashes, 26 findings, 0 high, 2 medium (both decode a file the skill ships). The first grading
+    made every lenient decode medium or high (19); scripts decoding web pages and game files leniently are
+    ordinary, hence the "own file" rule. Hermes' 45 bundled skills: 0 findings. Limit: the paper's common-character
+    list for mojibake (MojiDet) isn't shipped, so only mojibake that reverses to readable text is found.
 - **Context adjusts severity:**
   - Prose mentions count lower than the same text in a script.
   - Chat-template markers in quotes or code fences are documentation.

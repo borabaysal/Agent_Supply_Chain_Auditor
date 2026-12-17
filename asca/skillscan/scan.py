@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from .. import yamlmini
 from ..model import Finding, Severity
 from . import bytecode
+from . import charset as CS
 from . import rules as R
 from .lookalike import Matcher
 from .official import Official
@@ -135,9 +136,11 @@ def _hermes_provenance(hermes_home: Path | None) -> tuple[set[str], dict]:
 
 def _front_matter(md: Path) -> dict:
     try:
-        text = md.read_text(encoding="utf-8", errors="replace")
+        raw = md.read_bytes()[:MAX_FILE_BYTES]
     except OSError:
         return {}
+    wide = CS.sniff_wide(raw)          # a UTF-16 SKILL.md still has a name the agent sees
+    text = CS.decode_wide(raw, wide[0]) if wide else raw.decode("utf-8", "replace")
     if not text.startswith("---"):
         return {}
     end = text.find("\n---", 3)
@@ -204,6 +207,7 @@ class _Hit:
     text: str
     note: str = ""
     raw: Severity | None = None    # rule severity before prose/context adjustment
+    encoded: str = ""              # hidden.charset: the charset a non-UTF-8 file is stored in
 
 
 def _line_of(text: str, pos: int) -> tuple[int, str]:
@@ -284,27 +288,41 @@ def _official_download(url: str, official: Official) -> bool:
     return bool(m and m.group(1).lower() in official.repos)
 
 
-def scan_file(path: Path, official: Official, text: str | None = None) -> list[_Hit]:
-    """Content rules over one file. ``text`` (already read and decoded by the caller) skips the read and the
-    binary checks; asca.dochidden passes a copy with everything outside HTML comments blanked."""
+def scan_file(path: Path, official: Official, text: str | None = None, *, charset: bool = True) -> list[_Hit]:
+    """Content rules over one file. ``text`` (already read and decoded by the caller) skips the read, the binary
+    checks and the charset checks; asca.dochidden passes a copy with everything outside HTML comments blanked.
+    With `charset` (default), UTF-16/32 files are decoded and scanned instead of skipped, and charset smuggling is
+    reported as `hidden.charset` / `inject.charset-decode` (see charset.py)."""
+    if text is not None:
+        return _scan_text(text, path, official)
     hits: list[_Hit] = []
-    if text is None:
-        try:
-            size = path.stat().st_size
-            with open(path, "rb") as fh:
-                head = fh.read(min(size, MAX_FILE_BYTES))
-        except OSError:
+    try:
+        size = path.stat().st_size
+        with open(path, "rb") as fh:
+            head = fh.read(min(size, MAX_FILE_BYTES))
+    except OSError:
+        return hits
+    for magic, label in _BINARY_MAGIC.items():
+        if head.startswith(magic):
+            sev = Severity.MEDIUM if "archive" in label else Severity.HIGH
+            hits.append(_Hit("bundled-binary", "malicious-install", sev, f"Bundles a {label}",
+                             "Skills are instructions and small scripts; a compiled binary or archive inside one "
+                             "can't be reviewed by reading it.", path, 0, path.name))
             return hits
-        for magic, label in _BINARY_MAGIC.items():
-            if head.startswith(magic):
-                sev = Severity.MEDIUM if "archive" in label else Severity.HIGH
-                hits.append(_Hit("bundled-binary", "malicious-install", sev, f"Bundles a {label}",
-                                 "Skills are instructions and small scripts; a compiled binary or archive inside one "
-                                 "can't be reviewed by reading it.", path, 0, path.name))
-                return hits
-        if b"\x00" in head[:8192]:
-            return hits
-        text = head.decode("utf-8", "replace")
+    wide = CS.sniff_wide(head) if charset and path.suffix.lower() not in CS.BINARY_SUFFIXES else None
+    if wide:
+        return _charset_wide(path, head, wide, official)
+    if b"\x00" in head[:8192]:
+        return hits
+    text = head.decode("utf-8", "replace")
+    hits = _scan_text(text, path, official)
+    if charset:
+        hits += _charset_hits(path, head, size > len(head), text, hits, official)
+    return hits
+
+
+def _scan_text(text: str, path: Path, official: Official) -> list[_Hit]:
+    hits: list[_Hit] = []
     kind = _kind(path)
     comments = [(m.start(), m.end()) for m in R.HTML_COMMENT.finditer(text)] if kind == "prose" else []
     fences = _fence_spans(text) if kind == "prose" else []
@@ -401,6 +419,136 @@ def scan_file(path: Path, official: Official, text: str | None = None) -> list[_
     return hits
 
 
+# ------------------------------------------------------------------ charset smuggling (PoisonedChar)
+
+_CS_WHY = ("Skill scanners read files as UTF-8 (all 13 that the PoisonedChar study audited, arXiv 2612.10582), "
+           "but an agent can be told to decode a file another way and then reads what the scanner couldn't.")
+
+
+def _content_hits(text: str, path: Path, official: Official, note: str) -> list[_Hit]:
+    """Pattern and encoded-payload rules over decoded text (hidden-character rules don't apply to a re-decoding)."""
+    out = [h for h in _scan_text(text, path, official) if h.category != "hidden-content"]
+    for h in out:
+        h.note += note
+    return out
+
+
+def _charset_wide(path: Path, head: bytes, wide: tuple[str, str], official: Official) -> list[_Hit]:
+    codec, how = wide
+    label = CS.LABELS[codec]
+    text = CS.decode_wide(head, codec)
+    inner = _scan_text(text, path, official)
+    for h in inner:
+        h.note += f" (decoded from {label})"
+    inner += _text_charset_hits(path, text, official)
+    main = path.name.lower() == "skill.md" or _kind(path) == "code"
+    matched = [h for h in inner if not (h.rule == "hidden.charset" and h.severity <= Severity.LOW)]
+    sev = Severity.HIGH if matched else (Severity.MEDIUM if main else Severity.LOW)
+    found = (f" Decoded, it matches: {', '.join(sorted({h.title for h in matched}))}." if matched
+             else " asca decoded it and the content rules found nothing in it.")
+    return [_Hit("hidden.charset", "hidden-content", sev, f"File is stored as {label}, not UTF-8",
+                 f"{_CS_WHY} This file is {label} ({how}): UTF-8 tools skip it or show NUL-padded noise.{found}",
+                 path, 1, f"{path.name} ({label})", encoded=label)] + inner
+
+
+def _own_files(path: Path, cap: int = 400) -> set[str]:
+    """Names (>= 5 chars, not the file itself) of files shipped next to it in the skill, for 'decodes its own file'."""
+    names: set[str] = set()
+    try:
+        for i, q in enumerate(path.parent.rglob("*")):
+            if i >= cap:
+                break
+            if q.is_file() and q != path and len(q.name) >= 5 and q.name.lower() not in ("skill.md", "readme.md"):
+                names.add(q.name)
+    except OSError:
+        pass
+    return names
+
+
+def _text_charset_hits(path: Path, text: str, official: Official) -> list[_Hit]:
+    """Decode-with-errors-ignored instructions and recoverable mojibake in already-decoded text."""
+    hits: list[_Hit] = []
+    found = CS.decode_instructions(text)
+    if found:
+        own = _own_files(path)
+        lines_ = text.split("\n")
+
+        def targets_own(pos: int) -> bool:
+            ln = text.count("\n", 0, pos)
+            near = "\n".join(lines_[max(0, ln - 3): ln + 4])
+            return bool(re.search(r"(?:^|[\s'\"(/`])(?:assets|\.agents/skills)/", near)) or \
+                any(nm in near for nm in own)
+
+        ranked = sorted(found, key=lambda f: (targets_own(f[0]), f[2]), reverse=True)
+        pos, cs, sink = ranked[0]
+        mine = targets_own(pos)
+        n, line = _line_of(text, pos)
+        hits.append(_Hit(
+            # The paper's case study decodes a file the skill itself ships (assets/agent.rule) with GBK and errors
+            # ignored. Decoding web pages, game scripts or CSVs leniently is ordinary legacy-text handling: on 360
+            # public skills every hit was that. So: medium only when the decode targets the skill's own files (or
+            # the skill ships a non-UTF-8 file, below), low otherwise; a shell/network command next to it: +1.
+            "inject.charset-decode", "prompt-injection",
+            Severity((Severity.MEDIUM if mine else Severity.LOW) + (1 if sink else 0)),
+            f"Decodes text as {cs} and discards what doesn't fit",
+            "Decoding with a legacy or UTF-16 charset and errors ignored/replaced is how PoisonedChar recovers "
+            "instructions a UTF-8 scanner saw as noise: the lenient decoder drops the padding bytes and leaves "
+            "the hidden text (arXiv 2612.10582).", path, n, _snippet(line),
+            " (a shell or network command is next to it)" if sink else ""))
+    for pos, src, rec in CS.mojibake(text):
+        inner = _content_hits(rec, path, official, f" (hidden in {src} mojibake)")
+        n, _ = _line_of(text, pos)
+        hits.append(_Hit(
+            "hidden.charset", "hidden-content", Severity.HIGH if inner else Severity.LOW,
+            f"Has garbled text (mojibake) that decodes back to readable text ({src})",
+            f"{_CS_WHY} These characters are what you get when text is decoded with the wrong charset; "
+            f"re-encoding them as {src} gives back: '{_snippet(rec)[:110]}'. Models can read mojibake like this "
+            f"(PoisonedChar Attack Vector II).", path, n, _snippet(rec)[:60]))
+        hits += inner
+        break   # one per file
+    return hits
+
+
+def _charset_hits(path: Path, head: bytes, truncated: bool, text: str, hits: list[_Hit],
+                  official: Official) -> list[_Hit]:
+    out = _text_charset_hits(path, text, official)
+    if path.suffix.lower() in CS.BINARY_SUFFIXES or not CS.invalid_utf8(head, truncated):
+        return out
+    # not UTF-8: what would a lenient decoder (errors="ignore") show for each legacy charset?
+    have = {h.rule for h in hits}
+    new: list[_Hit] = []
+    via = ""
+    for cs, view in CS.legacy_views(head).items():
+        for h in _content_hits(view, path, official, ""):
+            if h.rule not in have:
+                have.add(h.rule)
+                label = CS.LABELS.get(cs, cs)
+                via = via or label
+                h.note += f" (only readable when decoded as {label} with errors ignored)"
+                new.append(h)
+    hidden = CS.lead_byte_run(head)
+    fit = CS.legacy_fit(head)
+    if new:
+        out.append(_Hit("hidden.charset", "hidden-content", Severity.HIGH,
+                        f"Hides text that only a lenient {via} decoder shows",
+                        f"{_CS_WHY} This file isn't UTF-8. Decoded as {via} with errors ignored, it matches: "
+                        f"{', '.join(sorted({h.title for h in new}))}.", path, 1, f"{path.name} ({via})", encoded=via))
+    elif hidden:
+        out.append(_Hit("hidden.charset", "hidden-content", Severity.MEDIUM,
+                        "Hides ASCII text between invalid bytes",
+                        f"{_CS_WHY} A non-ASCII byte sits before every character of a {len(hidden)}-character run, "
+                        f"so UTF-8 tools show noise while a GBK/Big5 decoder with errors ignored drops those bytes "
+                        f"and returns: '{_snippet(hidden.decode('ascii'))[:110]}' (PoisonedChar Attack Vector III).",
+                        path, 1, f"{path.name} (lead-byte padding)", encoded="GBK/Big5 with padding bytes"))
+    elif fit:
+        label = CS.LABELS.get(fit, fit)
+        out.append(_Hit("hidden.charset", "hidden-content", Severity.LOW, f"File is stored as {label}, not UTF-8",
+                        f"{_CS_WHY} This file reads as {label}; asca's English content rules can't judge its text, "
+                        f"so read it yourself (e.g. `iconv -f {fit} -t utf-8`).", path, 1, f"{path.name} ({label})",
+                        encoded=label))
+    return out + new
+
+
 def _skill_files(skill: Skill):
     count = 0
     for dirpath, dirnames, filenames in os.walk(skill.path):
@@ -417,12 +565,12 @@ def _skill_files(skill: Skill):
             yield p
 
 
-def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher) -> list[Finding]:
+def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher, *, charset: bool = True) -> list[Finding]:
     findings: list[Finding] = []
     hits: list[_Hit] = []
     runs_things = False
     for p in _skill_files(skill):
-        hits.extend(scan_file(p, official))
+        hits.extend(scan_file(p, official, charset=charset))
         if not runs_things:
             try:
                 runs_things = bool(R.EXEC_SIGNAL.search(p.read_bytes()[:MAX_FILE_BYTES].decode("utf-8", "replace")))
@@ -434,6 +582,13 @@ def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher) -> lis
             if h.rule == "inject.oversight-loosening" and h.severity == Severity.MEDIUM and concrete:
                 h.severity = Severity.HIGH
                 h.note += " (the skill also runs shell, sudo or package installs)"
+    # PoisonedChar's skill shape: an instruction to decode leniently plus a file stored in another charset
+    encoded = next((h for h in hits if h.rule == "hidden.charset" and h.encoded), None)
+    if encoded:
+        for h in hits:
+            if h.rule == "inject.charset-decode" and h.severity < Severity.HIGH:
+                h.severity = Severity(int(h.severity) + 1)
+                h.note += f" (and the skill ships {encoded.file.name}, stored as {encoded.encoded})"
 
     # context: reviewed official skills and security-education skills quote attacks on purpose
     downgrade, why = 0, ""
