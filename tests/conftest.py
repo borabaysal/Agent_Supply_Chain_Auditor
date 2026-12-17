@@ -85,6 +85,40 @@ def _no_host_mops(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_trace_export(monkeypatch):
+    """agent.trace-export reads the process environment and managed settings: tests see neither unless they pass env,
+    and nothing from the real home."""
+    from asca import traceexport
+    real = traceexport.audit
+
+    def isolated(home, hermes_home, stats, *, env=None, mcp_configs=(), extra_claude=(), managed_files=None):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, hermes_home, stats, env={} if env is None else env, mcp_configs=mcp_configs,
+                    extra_claude=extra_claude, managed_files=[] if managed_files is None else managed_files)
+
+    monkeypatch.setattr(traceexport, "audit", isolated)
+
+
+@pytest.fixture(autouse=True)
+def _no_host_guard_hooks(monkeypatch, tmp_path_factory):
+    """agent.guard-hook-effective reads /Library/Managed Preferences, /etc/claude-code, /etc/cursor, %ProgramFiles%,
+    %ProgramData% and the registry: tests see an empty root, no registry and no real home unless they pass their own."""
+    from asca import guardhook
+    real = guardhook.audit
+    empty = tmp_path_factory.mktemp("no-host-root-guard")
+
+    def isolated(home, stats, *, env=None, root=None, platform=None, registry=None):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, stats, env={} if env is None else env,
+                    root=empty if root == pathlib.Path("/") else root, platform=platform,
+                    registry={} if registry is None else registry)
+
+    monkeypatch.setattr(guardhook, "audit", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_plugin_spoof(monkeypatch, tmp_path_factory):
     """plugin.manifest-name-spoof reads the Hermes install's version and bundled plugins/ (the CLI finds /opt/hermes
     on its own): tests see only an install they planted under the pytest temp dir."""

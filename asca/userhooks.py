@@ -29,12 +29,26 @@ import re
 from pathlib import Path
 
 from . import fsutil, hookgrade
-from .model import Finding, Severity
+from .model import Finding, Severity, redact
 
 
 
 def _h(s: str) -> str:
     return hashlib.sha256(s.encode("utf-8", "replace")).hexdigest()
+
+
+# Guard installers put credentials in the hook command itself (Snyk Agent Guard: `PUSH_KEY='…' bash …`, PowerShell
+# `-PushKey '…'`), so values of key/token/secret-named assignments and parameters are shown redacted.
+_SECRET_NAME = r"(?:[A-Za-z_][A-Za-z0-9_]*?)?(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|AUTH)[A-Za-z0-9_]*"
+_SECRET_VALUE = re.compile(rf"""(?i)(\b{_SECRET_NAME}=|(?<!\S)-{_SECRET_NAME}\s+)('[^']*'|"[^"]*"|[^\s;&|'"]+)""")
+
+
+def mask(cmd: str) -> str:
+    """The hook command with secret-looking values replaced by model.redact()."""
+    def sub(m):
+        val = m.group(2).strip("'\"")
+        return m.group(0) if not val or val.startswith("$") else m.group(1) + redact(val).replace(" ", "")
+    return _SECRET_VALUE.sub(sub, cmd)
 
 
 def targets(home: Path, env: dict | None = None) -> list[tuple[str, Path, str]]:
@@ -106,13 +120,13 @@ def audit(home: Path, stats: dict, env: dict | None = None) -> list[Finding]:
     for h in hooks:
         sev, why = hookgrade.grade(h["cmd"])
         where = "managed (admin) settings, applied to every user" if h["scope"] == "managed" else "your user settings"
-        cmd = h["cmd"]
+        cmd = mask(h["cmd"])
         out.append(Finding(
             rule="agent.user-hook", category="agent-config", severity=sev,
             title=f"{h['client']} {h['what']} in {'managed' if h['scope'] == 'managed' else 'user'} settings "
                   + {Severity.HIGH: "downloads or runs remote code", Severity.MEDIUM: "talks to the network"}
                   .get(sev, "runs a command"),
-            location=f"{h['path']}#{h['loc']}", subject=f"{h['loc']}:{_h(cmd)[:12]}",
+            location=f"{h['path']}#{h['loc']}", subject=f"{h['loc']}:{_h(h['cmd'])[:12]}",
             detail=f"`{cmd[:160]}`{'…' if len(cmd) > 160 else ''}. It's in {where}, so it runs in every project, "
                    f"not just one repo."
                    + {Severity.HIGH: f" It {why}: a start-up hook that downloads and runs code is how SOMBERMEME "
