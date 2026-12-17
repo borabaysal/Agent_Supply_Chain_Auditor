@@ -117,6 +117,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "nativeMessaging) and native-messaging host manifests")
     p.add_argument("--no-docker-daemon", action="store_true",
                    help="skip checking whether the Docker API is exposed over TCP without client certificates")
+    p.add_argument("--no-plugin-spoof", action="store_true",
+                   help="skip Hermes plugins whose dashboard manifest claims another plugin's name "
+                        "(GHSA-rfch-f32v-386j) and unattended plugin updates on affected Hermes")
     p.add_argument("--no-persona", action="store_true",
                    help="skip checking Hermes SOUL.md / memories and gateway access settings for tampering")
     p.add_argument("--no-vite", action="store_true",
@@ -336,6 +339,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
                 print(f"asca: cannot read advisories: {exc}", file=sys.stderr)
                 return 2
         findings += hermes.audit(home, install, stats, extra)
+        if not args.no_plugin_spoof:          # GHSA-rfch-f32v-386j: dashboard manifest name borrows an enabled plugin's
+            from . import pluginspoof
+            findings += pluginspoof.audit(home, stats, install=install)
         version = stats.get("hermes_version")
         if args.online_advisories and version and version != "unknown":
             known = {a[0] for a in [*hermes.HERMES_ADVISORIES, *extra]}
