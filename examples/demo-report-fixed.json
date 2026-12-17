@@ -61,6 +61,7 @@
     "session_secrets_sent_to_provider": 0,
     "mcp_silent_approvals": 0,
     "user_hooks": 0,
+    "guard_hooks": 0,
     "permission_hooks": 0,
     "opencode_databases": 0,
     "rogue_agent_dirs_listed": 0,
