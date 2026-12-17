@@ -119,6 +119,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip checking whether the Docker API is exposed over TCP without client certificates")
     p.add_argument("--no-persona", action="store_true",
                    help="skip checking Hermes SOUL.md / memories and gateway access settings for tampering")
+    p.add_argument("--no-doc-hidden-prompts", action="store_true",
+                   help="skip hidden agent instructions (HTML comments, invisible characters) in README, LICENSE, "
+                        "COPYING and CONTRIBUTING files of --repos (CopyPasta)")
     p.add_argument("--no-vite", action="store_true",
                    help="skip Vite dev servers exposed to the network on a vulnerable Vite in --repos "
                         "(CVE-2026-140097) and the marks its exploit kits leave on this machine")
@@ -402,6 +405,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         if not args.no_mcp_approval:    # repo files that pre-approve MCP tools for whoever opens the repo
             from . import mcpapproval
             findings += mcpapproval.audit_repo(r)
+        if not args.no_doc_hidden_prompts:   # CopyPasta: agent instructions hidden in README/LICENSE comments
+            from . import dochidden
+            findings += dochidden.audit_repo(r, discover.resolve_git_dir(r))
         if not args.no_vite:            # CVE-2026-140097 (KEV): vulnerable Vite + dev server on the network
             from . import devserver
             findings += devserver.audit_repo(r)
