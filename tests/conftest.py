@@ -85,25 +85,6 @@ def _no_host_mops(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_host_plugin_spoof(monkeypatch, tmp_path_factory):
-    """plugin.manifest-name-spoof reads the Hermes install's version and bundled plugins/ (the CLI finds /opt/hermes
-    on its own): tests see only an install they planted under the pytest temp dir."""
-    from asca import pluginspoof
-    real = pluginspoof.audit
-    base = pathlib.Path(tmp_path_factory.getbasetemp()).resolve()
-
-    def isolated(home, stats, *, install=None):
-        if install is not None:
-            try:
-                pathlib.Path(install).resolve().relative_to(base)
-            except ValueError:
-                install = None
-        return real(home, stats, install=install)
-
-    monkeypatch.setattr(pluginspoof, "audit", isolated)
-
-
-@pytest.fixture(autouse=True)
 def _no_host_known_malicious(monkeypatch, tmp_path_factory):
     """The known-malicious check reads uv's cache, TMPDIR/TEMP and /tmp. Tests see none of the host's unless they
     pass their own env/root; the CLI's module switches are restored after each test."""

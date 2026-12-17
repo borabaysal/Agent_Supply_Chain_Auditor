@@ -34,7 +34,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 
 | Category | Checks |
 |---|---|
-| **Pinning** | Hermes Skills Hub installs with no upstream commit pin · skill taps that track a branch · plugins checked out on a moving branch · MCP servers launched with `npx`/`bunx`/`uvx`/`pipx` without an exact version · `docker run` images without `@sha256:` digest · `git+https://` installs without a commit SHA · skills that tell the agent to `curl … \| sh` · remote MCP servers (reported as *info*, since they can't be pinned) · [plugin checkouts with a branch named like a commit hash, or moved off their pin (Plugin4Shell)](#plugin-checkouts-that-arent-on-their-pinned-commit-plugin4shell) · [Hermes plugins whose dashboard manifest claims another plugin's name (GHSA-rfch-f32v-386j)](#hermes-plugins-whose-dashboard-manifest-claims-another-plugins-name-ghsa-rfch-f32v-386j) |
+| **Pinning** | Hermes Skills Hub installs with no upstream commit pin · skill taps that track a branch · plugins checked out on a moving branch · MCP servers launched with `npx`/`bunx`/`uvx`/`pipx` without an exact version · `docker run` images without `@sha256:` digest · `git+https://` installs without a commit SHA · skills that tell the agent to `curl … \| sh` · remote MCP servers (reported as *info*, since they can't be pinned) · [plugin checkouts with a branch named like a commit hash, or moved off their pin (Plugin4Shell)](#plugin-checkouts-that-arent-on-their-pinned-commit-plugin4shell) |
 | **Repo config** (GitSpawn) | `core.fsmonitor` set to a program (**critical**, see [CVE-2026-71963](https://www.rapid7.com/db/vulnerabilities/cve-2026-71963/) for Hermes, CVE-2026-19592 for Codex, CVE-2026-72718 for goose), plus every other git key that names a program: `core.hooksPath`, `core.sshCommand`, `core.askPass`, `core.pager`/`pager.*`, `core.editor`, `diff.external`, `diff.*.textconv`, `filter.*.{clean,smudge,process}`, `merge.*.driver`, `credential.helper` (non-builtin), `protocol.ext.allow`, `include.path`/`includeIf`, `!` aliases, `gpg.program`, and Git LFS's own program keys `lfs.extension.<n>.clean`/`.smudge`, `lfs.customtransfer.<n>.path` and `lfs.standaloneTransferAgent` (**critical** in a repo: [GHSA-6663-fm5v-gqm5](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5), a read-only `git status` runs them when Git LFS is installed; medium in your global config, where custom transfer agents are normal), and hooks defined in config, `hook.<name>.command` with `hook.<name>.event` (**critical** in a repo: Git 2.54+ runs them even with `core.hooksPath` at `/dev/null`, and `git status` fires `post-index-change`, [GHSA-j4hr-p3xr-v32q](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-j4hr-p3xr-v32q); medium in your global config, low when `enabled = false`). Files the repo config includes (`include.path`, `includeIf`) and each submodule's config, includes and hooks under `.git/modules` are read too (an included file outside the repo is graded like your global config) · active (non-`.sample`) git hooks · linked worktrees/submodules (`.git` files) · project `.mcp.json` / `.cursor/mcp.json` / `.vscode/mcp.json` / `.gemini/settings.json` / `opencode.json(c)` / `.opencode/opencode.json(c)` MCP servers that ship with a repo · [coding agents in `.github/workflows` that anyone can trigger](#coding-agents-in-github-workflows-that-anyone-can-trigger-on-by-default---no-ci-agents-to-skip) · [npm install hooks and workflow steps that dump secrets (wfx)](#install-hooks-and-secret-dumping-workflow-steps-wfx-on-by-default---no-install-hooks-to-skip) |
 | **Exposed keys** | Literal API keys in agent config, cron jobs, memories, skills, plugins, scripts and MCP `env`/`headers` (Anthropic, OpenAI, OpenRouter, Cynos, GitHub, Slack, Telegram, AWS, Amazon Bedrock API keys, Google, Stripe, HF, HCP Terraform / Terraform Enterprise API tokens, wallet private keys, PEM keys, generic `api_key=` assignments) · tokens embedded in git remote URLs and MCP URLs · credential files (`.env`, `auth.json`, `.git-credentials`, `config.yaml`, MCP OAuth tokens) readable by group/other |
 | **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Antigravity `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read. See [Session history](#session-history-secretsession-history). |
@@ -807,6 +807,24 @@ official list:
   - It compares code objects only for caches Python would actually load: it compiles the visible source and loads the cache body in a separate `python -I -S` helper (isolated mode, no `site`/`.pth`), never running either.
   - Caches Python generated itself match their source and stay quiet. Stale caches are ignored, because Python recompiles them.
   - Limit: caches for another Python version can't be compared and are reported low. With `PYTHONPYCACHEPREFIX` set, Python ignores in-tree `__pycache__` folders, but asca still reports a planted one.
+- **Charset smuggling** ([PoisonedChar, arXiv 2612.10582](https://arxiv.org/abs/2612.10582): all 13 skill scanners the
+  authors audited read files only as UTF-8; on by default, `--no-charset` to skip):
+  - `skill.hidden.charset`: a file stored as UTF-16/32 (BOM or NUL-interleaved ASCII) is decoded and run through the
+    normal content rules instead of being skipped as binary: low on its own, high when the decoded text matches a
+    rule. Text stored as GBK, Big5-HKSCS, CP932 or CP949, or padded with `0xFE` lead bytes that `errors='ignore'`
+    drops (the paper's Attack Vector III), is reported the same way. Mojibake (CJK runs that are really UTF-8 or
+    ASCII decoded with the wrong charset) is checked by reversing the garble with the standard codecs; it's
+    reported only when that gives readable text (high when that text matches a rule).
+  - `skill.inject.charset-decode`: an instruction or call that decodes with a legacy/UTF-16 charset and errors
+    ignored or replaced (Python `errors='ignore'`, JS `TextDecoder` without `fatal`, "read it as GBK, ignore invalid
+    bytes"). Medium when it decodes a file the skill ships (the paper's case study reads `assets/agent.rule`), low for
+    other input (web pages, game scripts, CSVs); one step up with a shell or network command next to it, or when
+    the skill also ships a non-UTF-8 file.
+  - **Tested** on 360 public skills found by GitHub code search for charset terms (mostly Chinese/Japanese
+    tooling): 0 crashes, 26 findings, 0 high, 2 medium (both decode a file the skill ships). The first grading
+    made every lenient decode medium or high (19); scripts decoding web pages and game files leniently are
+    ordinary, hence the "own file" rule. Hermes' 45 bundled skills: 0 findings. Limit: the paper's common-character
+    list for mojibake (MojiDet) isn't shipped, so only mojibake that reverses to readable text is found.
 - **Context adjusts severity:**
   - Prose mentions count lower than the same text in a script.
   - Chat-template markers in quotes or code fences are documentation.
@@ -2000,26 +2018,6 @@ asca reads every git checkout under `~/.claude/plugins`, `~/.codex/plugins`, `~/
 No normal workflow creates a branch named like a commit hash, so it isn't a guess. **Not compared:** Claude Code's `gitCommitSha` in `installed_plugins.json`, which keeps its install-time value after updates (anthropics/claude-code#54969, #56740, #52218), so a mismatch there means nothing. Your agent's own version is covered by the [version check](#other-coding-agents-claude-code-codex-gemini-cli-goose-opencode-claude-desktop): Claude Code < 2.1.179 and Codex < 0.146.0 are flagged.
 
 **Tested** by reproducing the attack with real git in the test suite (a hash-named default branch, then `git clone` + `git checkout <sha>`): git really checks out the attacker's branch, and asca rates it critical.
-
-## Hermes plugins whose dashboard manifest claims another plugin's name (GHSA-rfch-f32v-386j)
-
-On by default (`--no-plugin-spoof` to skip).
-[GHSA-rfch-f32v-386j](https://github.com/NousResearch/hermes-agent/security/advisories/GHSA-rfch-f32v-386j) showed that on Hermes ≤ 0.23.3 the dashboard's enable gate trusts the `"name"` the plugin's own `dashboard/manifest.json` declares about itself. A plugin installed `--no-enable` whose manifest says `"name": "<an enabled plugin>"` gets its `plugin_api.py` imported by `hermes serve` / `hermes dashboard` at startup, while `hermes plugins list` keeps showing it as not enabled. 0.23.4 identifies plugins by their directory and plugin.yaml name and refuses to register a manifest name that another installed (or bundled) plugin answers to.
-
-asca reads every dashboard manifest under Hermes `plugins/` and `profiles/<name>/plugins/` as text (JSON), and also each `plugin.yaml`/`plugin.yml` name, without importing anything.
-
-| Finding | Severity |
-|---|---|
-| `plugin.manifest-name-spoof`: Hermes ≤ 0.23.3, plugin is not enabled, its manifest name is in `plugins.enabled` and it has a backend file (`api`) | critical |
-| same, but no backend file yet (the next update can add it), or Hermes version unknown | high |
-| manifest name belongs to another installed or bundled plugin that is not in `plugins.enabled`, on ≤ 0.23.3 or unknown | medium |
-| manifest name belongs to another installed or bundled plugin on ≥ 0.23.4 (Hermes refuses to register it) | low |
-| the dashboard name just differs from the plugin's own names | info |
-| `plugin.auto-apply-unenabled`: `plugins.auto_apply: true` on ≤ 0.23.3 or unknown with plugins installed but not enabled | medium when affected, low when unknown |
-
-Read from files only; no plugin code is run. **Also checked:** bundled plugins from the Hermes install directory and any bundled plugin keys the source ships with. Any profile home is checked with its own config and plugins, while its dashboard discovery also sees the root plugins. **Not compared:** plugins that have no dashboard part at all: these aren't in the dashboard's scan and can't exploit this gate.
-
-**Tested** against a set of 284 open-source Hermes plugins: zero CRITICAL / HIGH / MEDIUM findings, 3 INFO (dashboard name differs from plugin.yaml name, a safe legitimate pattern). The PoC from the advisory triggers CRITICAL on 0.23.3 and LOW on 0.23.4.
 
 ## Full Disk Access for terminals, IDEs and agents (macOS)
 
