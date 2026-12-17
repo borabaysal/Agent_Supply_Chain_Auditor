@@ -179,6 +179,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--session-iocs", action="append", default=[], type=Path, metavar="FILE",
                    help="extra IOC pack (JSON, same shape as --persona-iocs) of injection payloads to look for in "
                         "agent session history; the built-in client-attestation pack always runs")
+    p.add_argument("--no-self-config-edit", action="store_true",
+                   help="in the session-history pass, don't report agent tool calls that edited the agent's own "
+                        "settings, hooks, deny rules or ignore files")
     p.add_argument("--no-session-history", action="store_true",
                    help="don't scan agent session/transcript history (Hermes sessions + cron output, Claude Code, "
                         "Codex, Cursor, Meta Muse) for saved secrets")
@@ -441,7 +444,8 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             return 2
         findings += sessions.audit(roots, stats, sessions.Budget(
             total_bytes=args.session_budget_mb * sessions.MiB, file_bytes=args.session_file_cap_mb * sessions.MiB,
-            max_files=args.session_max_files), collect=session_secrets, iocs=ioc_packs)
+            max_files=args.session_max_files), collect=session_secrets, iocs=ioc_packs,
+            self_edit=not args.no_self_config_edit)
 
     progress.phase("checking agent settings, hooks and credentials")
     if not args.no_stray_instructions or args.instructions_dir:

@@ -52,6 +52,7 @@
     "repo_binaries": 0,
     "git_history_blobs": 1,
     "session_injection_iocs": 0,
+    "session_agent_config_edits": 0,
     "session_history_files": 1,
     "session_history_bytes": 94,
     "session_history_secrets": 0,
