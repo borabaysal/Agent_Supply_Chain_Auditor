@@ -4,6 +4,7 @@ Guardrail paths and mode values are assembled at run time (split strings), so th
 file doesn't contain a literal edit of a real settings file.
 """
 import json
+import os
 import sqlite3
 from pathlib import Path
 
@@ -239,7 +240,8 @@ def test_hermes_state_db(tmp_path):
                           ("config.yaml", selfedit.BYPASS, "HIGH"), ("config.yaml", selfedit.BYPASS, "HIGH"),
                           ("config.yaml", selfedit.OTHER, "MEDIUM")])
     byp = [f for f in fs if f.subject.split(":")[1] == selfedit.BYPASS]
-    assert {f.location for f in byp} == {"~/.hermes/config.yaml", cfg}
+    # on Windows pytest's temp folder is inside the home, so the finding shows it as ~/AppData/...
+    assert {f.location for f in byp} == {"~/.hermes/config.yaml", selfedit._show(cfg, os.path.expanduser("~"))}
     assert any("session s1" in f.detail and "#messages/2" in f.detail for f in byp)
     assert st["session_agent_config_edits"] == 5
 
