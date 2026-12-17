@@ -23,6 +23,7 @@ What runs (all static; nothing in the repo is executed, git is never run):
   start with ``node <file> &&``, env-decode + eval (asca.buildconfig)
 - ``.env`` files with secrets that are committed or not git-ignored (asca.envguard)
 - a Vite dev server set to listen on the network on a Vite with CVE-2026-140097 (asca.devserver)
+- settings that switch on tracing of your agent conversations or tool calls to a backend (asca.traceexport)
 - TrojanPony's Windows kit committed to the repo: AIR's malware hashes, the renamed signed GUP.exe, or the
   exe + gup.xml + libcurl.dll layout (asca.skillbin); workflow steps that send secrets to a chat, paste site or
   raw IP (asca.wfsecrets)
@@ -122,6 +123,8 @@ def check(root: Path, stats: dict | None = None) -> list[Finding]:
     findings += devserver.audit_repo(root)
     from . import mcpapproval                 # repo files that pre-approve MCP tools for whoever opens it
     findings += mcpapproval.audit_repo(root)
+    from . import traceexport                 # repo files that switch on tracing of your conversations
+    findings += traceexport.audit_repo(root)
     from . import dochidden                  # CopyPasta: agent instructions hidden in README/LICENSE comments
     findings += dochidden.audit_repo(root, git_dir, assume_committed=archive)
     uniq: dict[str, Finding] = {}

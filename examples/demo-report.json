@@ -62,6 +62,7 @@
     "stray_instruction_files": 0,
     "agent_endpoints": 1,
     "session_secrets_sent_to_provider": 0,
+    "trace_exporters": 0,
     "mcp_silent_approvals": 0,
     "user_hooks": 0,
     "guard_hooks": 0,
