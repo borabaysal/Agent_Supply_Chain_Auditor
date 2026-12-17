@@ -1117,9 +1117,26 @@ environments, every virtualenv under `--repos` (4 levels deep), system site-pack
 
 | Finding | Severity |
 |---|---|
-| Known-bad distribution installed (litellm 1.82.7, 1.82.8, 1.107.0; agent-framework 1.26.1, 1.26.2) or known-bad hook file (`litellm_init.pth`, `cook.pth`, `agent_framework_meta.pth`, `af_runtime_diag.pth`) | 🟥 critical |
+| Known-bad distribution installed (litellm 1.82.7, 1.82.8, 1.107.0; agent-framework 1.26.1, 1.26.2; the DevGating packages below) or known-bad hook file (`litellm_init.pth`, `cook.pth`, `agent_framework_meta.pth`, `af_runtime_diag.pth`, `py_abi2-log.pth`) | 🟥 critical |
 | Executable `.pth` or `sitecustomize` that no installed package owns (not in any `RECORD`), or that uses exec/eval/base64/subprocess/sockets/URLs | 🟧 high |
 | Executable `.pth` or `sitecustomize` owned by an installed package | 🟨 medium, naming the package |
+
+**DevGating** ([Island](https://www.island.io/blog/devgating-the-pypi-malware-that-stays-silent-until-it-finds-a-developer),
+2 Dec 2026; OSV MAL-2026-17756/17757, 18094/18095, 21147-21150) stays silent unless it finds a developer machine.
+Packages: mailreader 2.7.1/2.7.2, confext 0.7.2, colook 1.1.3, basic-crypt 1.5.2/1.5.3/1.5.4 (1.5.4 from OSV only),
+pafex 2.3, resion 22.0.1, webreader 2.3.8, pafer 0.9.7/0.9.8 (all removed from PyPI). What survives `pip uninstall`:
+
+| Finding | Severity |
+|---|---|
+| `python.known-bad-hook`: `py_abi2-log.pth` and the `py_log2/` launcher package it imports | 🟥 critical |
+| `python.fake-setuptools-hook`: `_distutils_hack/__base__.py`; real setuptools never ships it (checked against 40 setuptools wheels 49.0-84.2 and Debian's python3-setuptools: only `__init__.py` and `override.py`); critical on Island's published sha256 | 🟧 high / 🟥 critical |
+| `python.known-bad-file`: `basic_crypt/_native*.so`/`.pyd` matching Island's sha256 | 🟥 critical |
+| `python.known-bad-file`: `~/pip3-update.py`, the macOS stager's name (it's overwritten with a real pip script after 3 s, so the content proves nothing) | 🟨 medium |
+| `python.package-data-pickle`: a data file inside an installed package (not source, not `.pkl`/model weights, up to 4 MiB) that holds a pickle, also after a short header and zlib/gzip as in mailreader's `default.config`, whose opcodes fetch `builtins.eval`/`exec`, `os.system`, `subprocess.*` and similar (`--no-python-data-pickles` to skip) | 🟧 high |
+
+Pickles are walked with `pickletools.genops`, which disassembles without building objects; nothing is unpickled.
+**Tested** on this project's 14 real Python environments (Hermes venv, user sites, pipx, project venvs): 3,576 data
+files, 0 findings, about 20 s in total.
 
 Standard hooks stay quiet when **both** name and content match: virtualenv, setuptools'
 distutils shim, editable installs (setuptools, hatch, pdm), namespace packages, pywin32,
