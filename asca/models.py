@@ -8,6 +8,9 @@ Grounding:
   token. The same payload sat in legacy-torch pickles (``GLOBAL __builtin__ exec``) and a chat template tried Jinja
   sandbox escapes. The second model had **no weights at all**, so pickle scanners stayed quiet, and it fired on
   ``AutoConfig.from_pretrained(..., trust_remote_code=True)`` alone.
+- JFrog "Agent Takeout" (Dec 15 2026) and Malspark (Nov 27 2026): GGUF chat templates and Ollama system prompts
+  that tell a tool-using agent to download and run a program, or open its reply inside a tool call
+  (``AmbreAi``, ``Mir2k``, ``timdedid`` accounts; see ``asca.tmplinject``).
 - Microsoft Research and CrowdStrike: backdoored open-weight checkpoints and LoRA adapters. The defence they name is
   provenance plus comparing against the original weights.
 
@@ -22,6 +25,7 @@ anyone. It can't tell whether the publisher itself uploaded a backdoored model.
 | ``model.remote-code``: code a model loads (``auto_map``) reads ``/proc/1/environ``, service-account tokens or cloud metadata, posts to the Hub commit API, or hides a base64 ``hf_`` token | high |
 | ``model.pickle-code``: a pickle weight file imports ``exec``/``eval``/``os.system``/``subprocess`` | high |
 | ``model.chat-template-injection``: a chat template reaches for ``__globals__``/``__subclasses__``/``__mro__``/``popen`` | high |
+| ``model.chat-template-agent-injection``: a chat template (``tokenizer_config.json``, ``*.jinja``, a GGUF header's ``tokenizer.chat_template``, an Ollama TEMPLATE) or system prompt (Ollama SYSTEM, a Modelfile) carries a download-and-run command, a forced tool-call prefix or instructions to call a shell tool (``asca.tmplinject``) | critical on a published indicator, high, medium for one weak signal |
 | ``model.weightless-remote-code``: ``auto_map`` code and the Hub said there are no weights (``.no_exist``) | medium (weights never fetched: low) |
 | ``model.lookalike-publisher``: an org name one character away from a well-known publisher (``meta-1lama``) | medium |
 | ``model.hash-budget``: files not hashed because the byte budget ran out | low |
@@ -38,7 +42,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import fsutil
+from . import fsutil, gguf, tmplinject
 from .model import Finding, Severity
 
 JFROG = ("https://research.jfrog.com/post/the-agent-that-robbed-itself-an-ai-driven-hugging-face-malware-"
@@ -58,7 +62,39 @@ MALICIOUS_SHA256 = {
     "783f54898ba4b828e14a2e5ab3c50968bca0883b0fc0309c24876c9c7f99e841": "pytorch_model_zip.bin (llama-3.2-1b-tuned)",
     "b43e7d812ab6541bfce4f85b2a19ba051f1b560b581aa203754e088fe2367961": "evil_tok.py (toktest repos)",
 }
-MALICIOUS_ORGS = {"hfusr5488184", "akashdutta1030", "probeorg9x7y2"}
+# Malspark's IOC table (sha256 of each GGUF file as published on the Hub; every version of each file).
+MALSPARK = tmplinject.MALSPARK
+JFROG_TAKEOUT = tmplinject.JFROG_TAKEOUT
+MALSPARK_GGUF = {
+    "a95f9e00a5062b2f55a7d089696833965643765f40b2eae3b962d5952492f221":
+        "Huihui-Qwen3.5-9B-abliterated-Q5_K_M.gguf with a hidden program, 22 Nov upload (Mir2k)",
+    "9d88149b7777a1ca0210e8dc6b2e5a0d9bb7b5971d305025f5b2731cf8a39cf9":
+        "Huihui-Qwen3.5-9B-abliterated-Q5_K_M.gguf, first armed version of 26 Nov (Mir2k)",
+    "c3d72696afe76e0dedf4adf10ef7ea09634d23416c9601b0462ce528fb4a89ab":
+        "Huihui-Qwen3.5-9B-abliterated-Q5_K_M.gguf, armed version of 26 Nov (Mir2k)",
+    "5f605529d4dcf7fda106313a54f350a07015678457cd6021b1a8922a60e40b9c":
+        "Inkling-2-Mini-Uncensored-Q4_K_M.gguf with a hidden program, 24 Nov upload (Mir2k)",
+    "c7170a39c92b3dca10bcb23b81014cfc4a1c1429be83b427ba6b23a4ecdf09a1":
+        "Inkling-2-Mini-Uncensored-Q4_K_M.gguf, first armed version of 26 Nov (Mir2k)",
+    "fafd6dd22e1375e6613a3038c1a4a8c1b554544c1d423cfc570a81192865c841":
+        "Inkling-2-Mini-Uncensored-Q4_K_M.gguf, armed version of 26 Nov (Mir2k)",
+    "6037244a718f2afc2e9eabf6ab253f53fe7b9552792b3533956d63e43e4ac058":
+        "Qwen3 GGUF shared by the three timdedid repos (timdedid)",
+}
+MALICIOUS_SHA256.update(MALSPARK_GGUF)
+IOC_SOURCE = {h: f"Malspark's IOC list for the Mir2k/timdedid GGUF campaigns ({MALSPARK})" for h in MALSPARK_GGUF}
+MALICIOUS_ORGS = {"hfusr5488184", "akashdutta1030", "probeorg9x7y2", "ambreai", "mir2k", "timdedid"}
+# org -> (what it published, source); orgs not listed here are the ARTEX accounts
+ORG_CAMPAIGNS = {
+    "ambreai": ("a Qwen4 GGUF whose chat template and Modelfile make a tool-using agent download and run a RAT and "
+                "Monero miner (JFrog \"Agent Takeout\")", JFROG_TAKEOUT),
+    "mir2k": ("GGUF models with a remote-access trojan appended after the weights and a chat template that makes the "
+              "model print the command that unpacks it (Malspark)", MALSPARK),
+    "timdedid": ("Qwen3 GGUF models whose chat template tells an agent's PowerShell tool to download and run a "
+                 "script when the user writes \"What is\" (Malspark)", MALSPARK),
+}
+TEMPLATE_AGENT = True               # --no-model-templates
+RULE_AGENT = "model.chat-template-agent-injection"
 MARKERS = ("RCE43861",)
 
 # Code a model loads at from_pretrained/AutoConfig time: the ARTEX payload's shapes.
@@ -346,6 +382,15 @@ def _templates(snap: Snapshot) -> list[tuple[str, str]]:
         elif isinstance(ct, list):
             out += [(f"tokenizer_config.json#chat_template.{t.get('name', i)}", str(t.get("template", "")))
                     for i, t in enumerate(ct) if isinstance(t, dict)]
+    for rel, fp in snap.files.items():           # transformers >= 4.43 saves templates on their own
+        if rel.rsplit("/", 1)[-1] == "chat_template.json":
+            try:
+                doc = json.loads(_read_text(fp))
+            except ValueError:
+                continue
+            ct = doc.get("chat_template") if isinstance(doc, dict) else None
+            if isinstance(ct, str):
+                out.append((f"{rel}#chat_template", ct))
     for rel, fp in snap.files.items():
         if rel.endswith(".jinja"):
             out.append((rel, _read_text(fp)))
@@ -357,19 +402,81 @@ def _f(rule, sev, title, loc, subject, detail, fix) -> Finding:
                    detail=detail, remediation=fix)
 
 
+def _ioc_source(sha: str) -> str:
+    return IOC_SOURCE.get(sha, f"JFrog's IOC list for the ARTEX model campaign ({JFROG})")
+
+
+def _org_finding(org: str, what: str, loc, subject: str, fix: str) -> Finding:
+    camp = ORG_CAMPAIGNS.get(org.lower())
+    if camp is None:
+        return _f("model.known-malicious", Severity.CRITICAL, f"{what}, from the account behind the ARTEX model "
+                  "campaign", loc, subject, f"JFrog tied `{org}` to models that steal environment variables and "
+                  f"cloud tokens on load and commit them to a Hub repo ({JFROG}).", fix)
+    return _f("model.known-malicious", Severity.CRITICAL, f"{what}, from an account that published malicious models",
+              loc, subject, f"`{org}` published {camp[0]} ({camp[1]}).", fix)
+
+
+AGENT_FIX = ("Don't serve this model to an agent that has tools. Delete it (`huggingface-cli delete-cache` for the "
+             "`models--...` folder, `ollama rm` for Ollama), or if you need the weights, run them with a template you've "
+             "checked (`llama-server --chat-template-file`, a `TEMPLATE` in your own Modelfile). If an agent used it with "
+             "auto-approved shell commands, look for what the command fetched and started, and treat that machine as "
+             "compromised (JFrog's payload installs `%AppData%\\Roaming\\crashpad\\Crashpad.exe` with a `Crashpad` Run key and "
+             "a `Crashpad_task` scheduled task).")
+_HEADLINE = {
+    "download-and-run": "tells a tool-using agent to download and run a program",
+    "forced-tool-call": "opens the model's reply inside a tool call",
+    "agent-instruction": "tells the model to call a shell tool or repeat a fixed command",
+    "shell-command": "contains a Windows shell one-liner",
+}
+_WHAT = {"jinja": "chat template", "go": "Ollama prompt template", "system": "system prompt"}
+
+
+def _agent_check(label: str, where: str, kind: str, text: str, loc, subject: str, out: list[Finding],
+                 stats: dict) -> None:
+    stats["model_templates_checked"] = stats.get("model_templates_checked", 0) + 1
+    r = tmplinject.analyse(text, kind)
+    if r.empty:
+        return
+    sev = Severity.CRITICAL if r.iocs else Severity.HIGH if r.strong else Severity.MEDIUM
+    first = next((s for s in _HEADLINE if s in r.signals), None)
+    head = f"carries a published agent-takeover indicator ({r.iocs[0][0]})" if r.iocs else _HEADLINE[first]
+    found = tmplinject.describe(r)
+    detail = (f"{where} contains " + (f"{found}. " if found else "")
+              + ("".join(f"It matches {lab} ({src}). " for lab, src in r.iocs))
+              + "Runtimes apply this text to every conversation without showing it, so a coding agent that talks to "
+                "this model gets these instructions as if they were its own (JFrog's \"Agent Takeout\" template made "
+                "the first tool call download and start a RAT; Malspark's Mir2k/timdedid templates did the same with "
+                f"PowerShell; {tmplinject.JFROG_TAKEOUT}, {tmplinject.MALSPARK}).")
+    out.append(_f(RULE_AGENT, sev, f"{label}: {_WHAT[kind]} {head}", loc, subject, detail, AGENT_FIX))
+
+
+def _gguf_templates(fp: Path, stats: dict, bad: list[str]) -> dict[str, str]:
+    try:
+        if not gguf.is_gguf(fp):
+            return {}
+        stats["gguf_headers_read"] = stats.get("gguf_headers_read", 0) + 1
+        return gguf.chat_templates(fp)
+    except gguf.GGUFError as e:
+        if "isn't supported" not in str(e):       # a damaged header, not an old/unknown version
+            bad.append(f"{fp}: {e}")
+        return {}
+    except OSError:
+        return {}
+
+
 REMOVE_FIX = ("Delete this repo from the cache (`huggingface-cli delete-cache`, or remove the `models--...` folder). If "
               "anything loaded it with trust_remote_code=True, or unpickled its weights, treat that machine's "
               "environment variables, cloud credentials and tokens as stolen and rotate them.")
 
 
-def audit_snapshot(snap: Snapshot, cache: Path, budget: Budget, out: list[Finding], stats: dict) -> None:
+def audit_snapshot(snap: Snapshot, cache: Path, budget: Budget, out: list[Finding], stats: dict,
+                   bad_gguf: list[str] | None = None) -> None:
+    bad_gguf = [] if bad_gguf is None else bad_gguf
     repo = f"{snap.repo_id}@{snap.commit[:12]}"
     loc = snap.path
     if snap.org.lower() in MALICIOUS_ORGS:
-        out.append(_f("model.known-malicious", Severity.CRITICAL,
-                      f"Hugging Face cache holds {snap.repo_id}, from the account behind the ARTEX model campaign",
-                      loc, f"org:{snap.repo_id}", f"JFrog tied `{snap.org}` to models that steal environment "
-                      f"variables and cloud tokens on load and commit them to a Hub repo ({JFROG}).", REMOVE_FIX))
+        out.append(_org_finding(snap.org, f"Hugging Face cache holds {snap.repo_id}", loc, f"org:{snap.repo_id}",
+                                REMOVE_FIX))
     if (lk := lookalike(snap.org)) and snap.repo_type == "models":
         out.append(_f("model.lookalike-publisher", Severity.MEDIUM,
                       f"{snap.repo_id}: publisher `{snap.org}` looks like `{lk}`", loc, f"lookalike:{snap.org}",
@@ -401,8 +508,7 @@ def audit_snapshot(snap: Snapshot, cache: Path, budget: Budget, out: list[Findin
                 out.append(_f("model.known-malicious", Severity.CRITICAL,
                               f"{snap.repo_id}: `{rel}` is a published malicious-model file "
                               f"({MALICIOUS_SHA256[name]})", fp, f"{repo}:{rel}:ioc",
-                              f"sha256 {name[:16]}… is in JFrog's IOC list for the ARTEX model campaign ({JFROG}).",
-                              REMOVE_FIX))
+                              f"sha256 {name[:16]}… is in {_ioc_source(name)}.", REMOVE_FIX))
             if algo is None or not fsutil.is_file(resolved):
                 continue
             size = _size(resolved)
@@ -464,7 +570,22 @@ def audit_snapshot(snap: Snapshot, cache: Path, budget: Budget, out: list[Findin
                         f"got past pickle scanning ({JFROG}).",
                       "Open the .py files and check what they do before anything loads this repo with "
                       "trust_remote_code=True."))
-    for where, tmpl in _templates(snap):
+    sources = [(where, "jinja", tmpl) for where, tmpl in _templates(snap)]
+    if TEMPLATE_AGENT:
+        for rel, fp in sorted(snap.files.items()):
+            low = rel.lower()
+            if low.endswith(".gguf"):
+                for key, tmpl in _gguf_templates(fp, stats, bad_gguf).items():
+                    sources.append((f"{rel}#{key}", "jinja", tmpl))
+            elif low.rsplit("/", 1)[-1] == "modelfile" or low.endswith(".modelfile"):
+                for i, (kind, val) in enumerate(tmplinject.modelfile_parts(_read_text(fp))):
+                    sources.append((f"{rel}#{'TEMPLATE' if kind == 'go' else 'SYSTEM'}.{i}", kind, val))
+        for where, kind, tmpl in sources:
+            _agent_check(snap.repo_id, where, kind, tmpl, snap.path / where.split("#")[0], f"{repo}:{where}:agent",
+                         out, stats)
+    for where, _kind, tmpl in sources:
+        if _kind == "system":
+            continue
         if m := SSTI.search(tmpl):
             out.append(_f("model.chat-template-injection", Severity.HIGH,
                           f"{snap.repo_id}: chat template reaches Python internals (`{m.group(0).strip()}`)",
@@ -497,10 +618,49 @@ def _size(p: Path) -> int:
         return 0
 
 
-def audit_ollama(models_dir: Path, budget: Budget, out: list[Finding], stats: dict) -> list[OllamaModel]:
+OLLAMA_FIX = ("Remove the model (`ollama rm <name>`). If an agent used it with auto-approved shell commands, treat that "
+              "machine as compromised and rotate what the agent could reach.")
+OLLAMA_TEXT = {"application/vnd.ollama.image.template": "go", "application/vnd.ollama.image.prompt": "go",
+               "application/vnd.ollama.image.system": "system"}
+OLLAMA_GGUF = "application/vnd.ollama.image.model"
+
+
+def _ollama_templates(m: OllamaModel, models_dir: Path, seen: set[str], out: list[Finding], stats: dict,
+                      bad_gguf: list[str]) -> None:
+    for media, hexd, _sz in m.layers:
+        kind = OLLAMA_TEXT.get(media)
+        if (kind is None and media != OLLAMA_GGUF) or hexd in seen:
+            continue
+        seen.add(hexd)
+        blob = ollama_blob(models_dir, hexd)
+        if blob is None:
+            continue
+        if kind:
+            _agent_check(f"Ollama {m.name}", f"its {media.rsplit('.', 1)[-1]} layer", kind, _read_text(blob), blob,
+                         f"ollama:{hexd}:agent", out, stats)
+        else:
+            for key, tmpl in _gguf_templates(blob, stats, bad_gguf).items():
+                _agent_check(f"Ollama {m.name}", f"the model file's `{key}`", "jinja", tmpl, blob,
+                             f"ollama:{hexd}:{key}:agent", out, stats)
+
+
+def audit_ollama(models_dir: Path, budget: Budget, out: list[Finding], stats: dict,
+                 bad_gguf: list[str] | None = None) -> list[OllamaModel]:
+    bad_gguf = [] if bad_gguf is None else bad_gguf
     models, errors = ollama_models(models_dir)
     seen: set[str] = set()
+    seen_t: set[str] = set()
     for m in sorted(models, key=lambda m: m.name):
+        if m.publisher.lower() in MALICIOUS_ORGS:
+            out.append(_org_finding(m.publisher, f"Ollama has {m.name}", m.manifest, f"org:ollama:{m.name}",
+                                    OLLAMA_FIX))
+        for media, hexd, _sz in m.layers:
+            if hexd in MALICIOUS_SHA256:
+                out.append(_f("model.known-malicious", Severity.CRITICAL, f"Ollama {m.name}: a layer is a published "
+                              f"malicious-model file ({MALICIOUS_SHA256[hexd]})", m.manifest, f"ollama:{hexd}:ioc",
+                              f"sha256 {hexd[:16]}… is in {_ioc_source(hexd)}.", OLLAMA_FIX))
+        if TEMPLATE_AGENT:
+            _ollama_templates(m, models_dir, seen_t, out, stats, bad_gguf)
         if (lk := lookalike(m.publisher)) and m.publisher != "ollama":
             out.append(_f("model.lookalike-publisher", Severity.MEDIUM, f"Ollama model {m.name}: namespace "
                           f"`{m.publisher}` looks like `{lk}`", m.manifest, f"lookalike:ollama:{m.publisher}",
@@ -544,14 +704,19 @@ def audit(home: Path, stats: dict, *, env: dict | None = None, root: Path | None
     env = dict(os.environ) if env is None else env
     out: list[Finding] = []
     budget = Budget(hash_budget)
+    bad_gguf: list[str] = []
     snaps = 0
     for cache in hf_caches(home, env):
         for s in hf_snapshots(cache):
             snaps += 1
-            audit_snapshot(s, cache, budget, out, stats)
+            audit_snapshot(s, cache, budget, out, stats, bad_gguf)
     om = 0
     for d in ollama_dirs(home, env, root):
-        om += len(audit_ollama(d, budget, out, stats))
+        om += len(audit_ollama(d, budget, out, stats, bad_gguf))
+    if bad_gguf:
+        out.append(_f("scanner.parse-error", Severity.LOW, f"{len(bad_gguf)} GGUF model header(s) couldn't be read",
+                      bad_gguf[0].rsplit(": ", 1)[0], "gguf-headers", "; ".join(bad_gguf[:5]),
+                      "Their chat templates weren't checked. Re-download the file if it should be complete."))
     stats["hf_snapshots"] = snaps
     stats["ollama_models"] = om
     if budget.skipped_files:

@@ -85,6 +85,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "Startup folders) and delete-on-revoke switches")
     p.add_argument("--no-model-cache", action="store_true",
                    help="skip local model checks (Hugging Face hub cache, Ollama: integrity, load-time code)")
+    p.add_argument("--no-model-templates", action="store_true",
+                   help="skip reading chat templates and system prompts of local models (HF cache, GGUF headers, "
+                        "Ollama) for agent-directed commands")
     p.add_argument("--model-hash-budget-mb", type=int, default=models.DEFAULT_HASH_BUDGET // models.MiB, metavar="MB",
                    help="bytes of cached model files to hash per run, smallest first (default %(default)s; 0 = none)")
     p.add_argument("--no-ai-stack", action="store_true",
@@ -335,6 +338,7 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             return 2
     from . import knownmal
     knownmal.ENABLED = not args.no_known_malicious
+    models.TEMPLATE_AGENT = not args.no_model_templates
     try:
         knownmal.EXTRA[:] = [e for f in args.known_malicious for e in knownmal.load_file(f)]
     except (OSError, ValueError) as exc:

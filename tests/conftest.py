@@ -187,6 +187,7 @@ def _no_host_model_cache(monkeypatch):
         return real(home, stats, env={} if env is None else env, root=root, hash_budget=hash_budget)
 
     monkeypatch.setattr(models, "audit", isolated)
+    monkeypatch.setattr(models, "TEMPLATE_AGENT", True)
 
 
 @pytest.fixture(autouse=True)
