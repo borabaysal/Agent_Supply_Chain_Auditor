@@ -85,6 +85,24 @@ def _no_host_mops(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_guard_hooks(monkeypatch, tmp_path_factory):
+    """agent.guard-hook-effective reads /Library/Managed Preferences, /etc/claude-code, /etc/cursor, %ProgramFiles%,
+    %ProgramData% and the registry: tests see an empty root, no registry and no real home unless they pass their own."""
+    from asca import guardhook
+    real = guardhook.audit
+    empty = tmp_path_factory.mktemp("no-host-root-guard")
+
+    def isolated(home, stats, *, env=None, root=None, platform=None, registry=None):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, stats, env={} if env is None else env,
+                    root=empty if root == pathlib.Path("/") else root, platform=platform,
+                    registry={} if registry is None else registry)
+
+    monkeypatch.setattr(guardhook, "audit", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_known_malicious(monkeypatch, tmp_path_factory):
     """The known-malicious check reads uv's cache, TMPDIR/TEMP and /tmp. Tests see none of the host's unless they
     pass their own env/root; the CLI's module switches are restored after each test."""
