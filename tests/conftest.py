@@ -16,6 +16,7 @@ from asca import (agentvers, aistack, autostart, browserext, buildconfig, devcre
 from asca.inventory import collect as inv_collect
 
 REAL_HOME = pathlib.Path.home().resolve()     # captured before any test changes HOME
+_REAL_HERMES = os.environ.get("HERMES_HOME")   # likewise for the Hermes home
 
 
 @pytest.fixture(autouse=True)
@@ -52,6 +53,24 @@ def _no_real_home_files(monkeypatch):
     real_collect = userhooks.collect
     monkeypatch.setattr(userhooks, "collect", lambda home, env=None: ([], []) if pathlib.Path(home).resolve() ==
                         REAL_HOME else real_collect(home, env))
+
+
+@pytest.fixture(autouse=True)
+def _no_host_agent_accounts(monkeypatch):
+    """agent.account-type reads the agents' login files under the home folder and $CLAUDE_CONFIG_DIR, $CODEX_HOME,
+    $GEMINI_CLI_HOME, $XDG_* ...: tests see neither the real home nor the machine's environment."""
+    from asca import accounttype
+    real = accounttype.audit
+
+    def isolated(home, hermes_home, stats, *, env=None, org_domains=()):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        real_hermes = {REAL_HOME / ".hermes"} | ({pathlib.Path(_REAL_HERMES).resolve()} if _REAL_HERMES else set())
+        if hermes_home is not None and pathlib.Path(hermes_home).resolve() in real_hermes:
+            hermes_home = None                          # the machine's own Hermes login, via $HERMES_HOME
+        return real(home, hermes_home, stats, env={} if env is None else env, org_domains=org_domains)
+
+    monkeypatch.setattr(accounttype, "audit", isolated)
 
 
 @pytest.fixture(autouse=True)

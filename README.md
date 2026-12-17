@@ -46,7 +46,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Developer machine** | [Coding agents installed and run by malware](#coding-agents-run-by-malware-hostrogue-agent-runtime-on-by-default---no-rogue-agents-to-skip): OpenCode outside its install folders with an allow-all config and a prompt beside it, Microsoft's ClickFix "PDFViewer" hashes and extension ID, `OPENCODE_CONFIG` set in the registry or startup files · [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [CircleCI's MCP server with request authentication switched off](#circlecis-mcp-server-without-request-authentication-mcpcircleci-shared-token) · [shell MCP servers whose allowlist includes git](#shell-mcp-servers-that-allow-git-mcpshell-allows-git) · [which MCP tools each agent runs without asking, and the setting that causes it](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip) · [the Mops bot on Windows and whether your agent logins count as stolen](#was-my-claude-login-stolen-the-mops-bot-on-windows-hostmops-bot-on-by-default---no-mops-to-skip) · [Vite dev servers on the network on a vulnerable Vite, and the exploit kits' SSH key and sudoers file](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip) (CVE-2026-140097, KEV) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
 | **Browser** | [Chromium extensions that can drive your tabs and talk to a local program, and native-messaging hosts](#browser-extensions-and-native-messaging-hosts-on-by-default---no-browser-extensions-to-skip) (Meta Muse) |
 | **Workspace** | Symlinks that lead out of a repo or the agent home, high when they point at credentials (CVE-2026-103916) · Docker Sandboxes credential approvals that can send a key elsewhere (CVE-2026-136998) · MCP servers that are archived and will never be patched (MCPhantom) |
-| **Identity & access** | [`asca access`](#what-can-each-agent-reach-asca-access): which credentials each agent uses or can read (long-lived, short-lived or unknown, with expiry; names only) · [`asca kill-switch`](#cutting-an-agent-off-a-plan-asca-kill-switch): a plan-only runbook to cut one agent off (revoke, contain, verify) · [filesystem, shell, database and browser MCP servers loaded in every session](#powerful-mcp-servers-loaded-in-every-session-mcpbroad-scope) · [owners and review dates for agents and MCP servers](#who-owns-each-agent-and-mcp-server---owners-asca-owners) (optional file) |
+| **Identity & access** | [`asca access`](#what-can-each-agent-reach-asca-access): which credentials each agent uses or can read (long-lived, short-lived or unknown, with expiry; names only) · [`asca kill-switch`](#cutting-an-agent-off-a-plan-asca-kill-switch): a plan-only runbook to cut one agent off (revoke, contain, verify) · [filesystem, shell, database and browser MCP servers loaded in every session](#powerful-mcp-servers-loaded-in-every-session-mcpbroad-scope) · [owners and review dates for agents and MCP servers](#who-owns-each-agent-and-mcp-server---owners-asca-owners) (optional file) · [which account each agent is signed in with: company or personal](#company-or-personal-login-per-agent-agentaccount-type-on-by-default---no-agent-account-to-skip) (email domain only; `--org-domain`) |
 | **Response** | [`asca spend`](#stolen-key-spend-tripwire-asca-spend-opt-in-online): hourly spend tripwire for stolen OpenRouter and Anthropic keys · Provider-specific steps on every leaked-key finding, plus a local blast-radius card for AWS keys (profile, long-lived or temporary, assumable roles) · a dashboard card per leaked key: every copy across agents, days exposed, and whether it's still your live key · [`asca github-check`](#were-your-github-repos-hit-by-wfx-asca-github-check-opt-in-online) for wfx traces on GitHub |
 
 ### Safety properties of the auditor itself
@@ -1744,6 +1744,54 @@ CloudTrail, and denying `bedrock:CallWithBearerToken` to stop all API-key use in
 long-term keys long-lived and short-term keys short-lived. On 12,972 local files (agent transcripts, cached web pages
 that quote the key prefixes, 682 public workflows) the rules found nothing.
 
+### Company or personal login per agent (`agent.account-type`; on by default, `--no-agent-account` to skip)
+
+Is your coding agent signed in with the company account or your personal one? Data-retention and training terms
+differ between a company plan and a personal plan, and nothing on screen says which one an agent uses. asca reads the
+account fields the agents store themselves and reports one finding per login: **org**, **personal** or **unknown**,
+with the email **domain** only. Full addresses, names, user ids and tokens are never shown; ID tokens are decoded in
+memory, without verifying them, for the claims below only.
+
+```bash
+asca --org-domain example.com            # repeatable, or a comma list: example.com,example.org
+```
+
+| Agent | File (read-only) | What's used |
+|---|---|---|
+| Claude Code | `~/.claude.json` (`$CLAUDE_CONFIG_DIR/.claude.json`; a legacy `~/.claude/.config.json` wins); `~/.claude/.credentials.json` on Linux/Windows | `oauthAccount.emailAddress`, `oauthAccount.organizationType` (`claude_team`, `claude_enterprise`, `claude_pro`, `claude_max`); `claudeAiOauth.subscriptionType` (`team`, `enterprise`, `pro`, `max`) |
+| Codex CLI | `$CODEX_HOME/auth.json` (default `~/.codex`) | `tokens.id_token` claims `email` (or `https://api.openai.com/profile` `email`) and `https://api.openai.com/auth` `chatgpt_plan_type`; `auth_mode` `apikey` = no account |
+| Gemini CLI | `~/.gemini/google_accounts.json` (`$GEMINI_CLI_HOME`; `~/.cache/.gemini/` under the macOS sandbox) | `active` |
+| GitHub CLI | `hosts.yml` (`$GH_CONFIG_DIR`, `$XDG_CONFIG_HOME/gh`, `%AppData%\GitHub CLI`, `~/.config/gh`) | host names |
+| GitHub Copilot (`@github/copilot-language-server`) | `~/.config/github-copilot/auth.db` (`oauth_tokens.auth_authority`; `$XDG_CONFIG_HOME`, `%USERPROFILE%\AppData\Local` on Windows) and the older `apps.json` / `hosts.json` | host names |
+| OpenCode | `~/.local/share/opencode/auth.json` (`$XDG_DATA_HOME`) | the GitHub Copilot login's `enterpriseUrl` |
+| Hermes Agent | `$HERMES_HOME/auth.json` | the OpenAI Codex login's access-token claims (same names as Codex) |
+
+How the verdict is made: a plan field wins over the domain. Claude Team/Enterprise and ChatGPT workspace plans
+(`team`, `business`, `enterprise`, `edu` … the list Codex itself uses for workspace accounts) are **org**; Claude
+Pro/Max and ChatGPT `free`/`go`/`plus`/`pro` are **personal**, even with a work address. Without a plan field, a domain
+equal to (or under) `--org-domain` is **org**, a consumer mail domain (gmail.com, outlook.com, hotmail.com, icloud.com,
+yahoo.com, proton.me …) is **personal**, and anything else is **unknown**. A GitHub login on a host other than
+github.com (GitHub Enterprise Server, `*.ghe.com`) is **org**; a github.com login is **unknown**, because GitHub
+accounts aren't tied to an organisation.
+
+Severity: **info**, or **low** for a personal login when `--org-domain` is set (you've said this is a company
+machine). An org login whose email domain isn't your `--org-domain` says so in the finding. A wrong `--org-domain`
+value exits with code 2.
+
+On 272 public copies of these files from GitHub (planted one per fake home): 0 crashes; 240 logins classified (112
+personal, 6 org, 122 unknown, 93 of those github.com logins); every personal verdict came from a plan field or a
+consumer mail domain. 30 of the 56 public `~/.claude.json` files with an `oauthAccount` carry `organizationType`.
+
+Limits: the macOS Keychain isn't read, so Claude Code's plan on a Mac comes only from `organizationType` in
+`~/.claude.json` (older versions don't write it), and Codex/Gemini logins kept in the OS keyring aren't seen.
+`~/.claude.json` can describe a different account than the token in use: Claude Desktop's SSH sessions write their
+own account there, and a `CLAUDE_CODE_OAUTH_TOKEN` login leaves it empty. Gemini CLI stores no plan or Workspace
+flag, so a company Google Workspace address is **unknown** unless you pass `--org-domain`; `oauth_creds.json` isn't
+used (its `id_token` and `hd` claim aren't confirmed in the source). Not covered: the Copilot extension inside VS Code
+(it uses VS Code's own GitHub sign-in), Cursor (its account fields live in its `state.vscdb` whose per-OS path wasn't
+confirmed), OpenCode's newer SQLite credential store, Hermes' Nous Portal login (its `account_tier` values aren't
+documented) and Codex's `agent_identity` logins.
+
 ## What can each agent reach? (`asca access`)
 
 Identity vendors (Okta's agent-identity product, 2026) make the point that standing credentials break IAM for agents.
@@ -2199,6 +2247,7 @@ It's only a path: no report content or secret is added.
 ## Limits (MVP)
 
 - Hub "pinning" means an upstream **commit** is recorded. Hermes' lock currently stores only a content hash, so every community hub skill is reported until Hermes records commits or you vendor skills into a repo you control.
+- The account check (`agent.account-type`) reads only what agents store on disk: logins kept in the Keychain or OS keyring, the VS Code Copilot extension, Cursor and OpenCode's newer SQLite store aren't read, and Gemini CLI stores no plan, so a Workspace address is "unknown" without `--org-domain`. See [its section](#company-or-personal-login-per-agent-agentaccount-type-on-by-default---no-agent-account-to-skip).
 - Secret detection is pattern-based. It catches common providers and obvious assignments, not every possible secret.
 - A private-key header on its own (`-----BEGIN … PRIVATE KEY-----` in docs, checklists or secret-scanner regexes) isn't reported: asca needs base64 key material after the header (same line, the next lines of a file, or a quoted string in source code; encrypted PEMs included). A truncated key that shows only its header is therefore missed.
 - AWS access key IDs inside pre-signed URLs (`AWSAccessKeyId=`, `X-Amz-Credential=`) aren't reported: the ID is public by design and the URL's signature expires.

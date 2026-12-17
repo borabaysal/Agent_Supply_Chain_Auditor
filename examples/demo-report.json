@@ -62,6 +62,8 @@
     "agent_endpoints": 1,
     "session_secrets_sent_to_provider": 0,
     "mcp_silent_approvals": 0,
+    "agent_accounts": 0,
+    "agent_accounts_personal": 0,
     "user_hooks": 0,
     "permission_hooks": 0,
     "opencode_databases": 0,

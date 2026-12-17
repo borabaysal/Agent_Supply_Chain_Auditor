@@ -103,6 +103,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-mcp-approval", action="store_true",
                    help="skip the per-agent list of MCP servers whose tools run without asking, and repo files "
                         "that pre-approve MCP tools")
+    p.add_argument("--no-agent-account", action="store_true",
+                   help="skip the per-agent check of which account each coding agent is signed in with (company "
+                        "or personal; email domain only)")
+    p.add_argument("--org-domain", action="append", default=[], metavar="DOMAIN",
+                   help="your company's email domain (repeatable or comma-separated): agents signed in with a "
+                        "personal account are then reported as low instead of info")
     p.add_argument("--no-opencode", action="store_true",
                    help="skip OpenCode saved web-fetch approvals and allow-all permission config")
     p.add_argument("--no-mops", action="store_true",
@@ -273,6 +279,8 @@ def run(argv: list[str] | None = None) -> int:
     mcpvers.LAUNCHES.clear()                  # pinned MCP launches seen in this run (online lookup)
     try:
         fail_on = Severity.parse(args.fail_on)
+        from .accounttype import parse_org_domains
+        args.org_domains = parse_org_domains(args.org_domain)
     except ValueError as exc:
         print(f"asca: {exc}", file=sys.stderr)
         return 2
@@ -461,6 +469,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     if not args.no_mcp_approval:              # which MCP tools run without asking, and which setting causes it
         from . import mcpapproval
         findings += mcpapproval.audit(Path.home(), home, stats, env=env_or_none)
+
+    if not args.no_agent_account:             # company or personal login per agent (email domain only)
+        from . import accounttype
+        findings += accounttype.audit(Path.home(), home, stats, env=env_or_none,
+                                        org_domains=args.org_domains)
 
     if not args.no_user_hooks:
         findings += userhooks.audit(Path.home(), stats, env=env_or_none)
