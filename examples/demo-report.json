@@ -196,7 +196,7 @@
       "location": "/home/demo/.config/Claude/claude_desktop_config.json#mcpServers.files",
       "subject": "files:@modelcontextprotocol/server-filesystem",
       "detail": "`@modelcontextprotocol/server-filesystem` — npx fetches the latest matching release from the npm registry on each start; a hijacked maintainer account or typosquat ships straight into your agent. MCP servers run with your agent's privileges and see its tool traffic.",
-      "remediation": "Pin an exact, reviewed version: `@modelcontextprotocol/server-filesystem@<exact-version>`.",
+      "remediation": "Pin an exact, reviewed version. In /home/demo/.config/Claude/claude_desktop_config.json, MCP server `files`: change the launch argument `@modelcontextprotocol/server-filesystem` to `@modelcontextprotocol/server-filesystem@<exact-version>`, using a version you've reviewed. The newest is printed by: `npm view @modelcontextprotocol/server-filesystem version`. Then restart Claude Desktop so it starts that version. Or paste this to pin the version npm has now; it saves the original as claude_desktop_config.json.bak first: `v=$(npm view @modelcontextprotocol/server-filesystem version) && python3 -c 'import sys,pathlib;p=pathlib.Path(sys.argv[1]);t=p.read_text();o,n=sys.argv[2:];(o in t) or sys.exit(\"asca: argument not found, edit the file by hand\");p.with_name(p.name+\".bak\").write_text(t);p.write_text(t.replace(o,n));print(\"pinned; restart the app\")' /home/demo/.config/Claude/claude_desktop_config.json '\"@modelcontextprotocol/server-filesystem\"' \"\\\"@modelcontextprotocol/server-filesystem@$v\\\"\"`",
       "suppressed": false,
       "suppress_reason": "",
       "fingerprint": "0d6f99f9d7487b4a"

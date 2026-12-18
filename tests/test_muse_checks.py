@@ -22,7 +22,8 @@ from asca.model import Severity
 
 from test_tcc import run as tcc_run
 
-GH = "gh" + "p_" + "".join(random.Random(5).choice(string.ascii_letters + string.digits) for _ in range(36))
+_RNG = random.Random(5)      # one generator: a new Random(5) per character gave the same character 36 times
+GH = "gh" + "p_" + "".join(_RNG.choice(string.ascii_letters + string.digits) for _ in range(36))
 MUSE_EXT = "jnakhhjmpmoohbjgfccbccfoifnmbdjd"
 OTHER_IDS = ("peepoimgofiaeppbeoipiemipdgfofhf", "caidcaemelnpopmfhimlhcnnhahccjmd")
 CHROME = "Library/Application Support/Google/Chrome"

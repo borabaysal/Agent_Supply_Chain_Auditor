@@ -25,6 +25,7 @@ import re
 import stat
 from pathlib import Path
 
+from . import fsutil
 from .inventory.collect import IDE_DIRS
 from .model import Finding, Severity
 
@@ -147,8 +148,8 @@ def audit(home: Path, stats: dict | None = None, *, dirs=None) -> list[Finding]:
                 detail=(f"{', '.join(f'{p} ({oct(_mode(p) & 0o777)})' for p in loose[:5])}. These hold your Bito "
                         f"session token, user ID and organisation (Akamai). Bito 1.7.1 restricts them itself; older "
                         f"versions leave them open. asca read the mode bits only."),
-                remediation=("chmod 600 the files listed. If anyone else uses this machine, ask Bito support to "
-                             "revoke your tokens (signing out doesn't).")))
+                remediation=(f"`{fsutil.cmd_chmod('600', loose)}`. If anyone else uses this machine, ask Bito "
+                             f"support to revoke your tokens (signing out doesn't).")))
     from . import amazonq                      # Amazon Q's separately downloaded runtime (AWS bulletin 2026-206)
     out += amazonq.audit(home, stats, dirs=dirs)
     return out

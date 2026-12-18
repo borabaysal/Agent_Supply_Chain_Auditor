@@ -375,13 +375,22 @@ def audit(home: Path, stats: dict, *, env: dict | None = None, system: bool = Tr
             remediation=""))
         bad = _writable_by_others(prog) + _writable_by_others(h.manifest)
         if bad:
+            chmod = fsutil.cmd_chmod("go-w", [b.rsplit(" (", 1)[0] for b in dict.fromkeys(bad)])
+            if kind == "missing":
+                # Nothing to protect: the app no longer ships this program, so the manifest is a leftover
+                # (Dropbox on Bora's Mac). chmod on the manifest alone, as the old text said, left this in place.
+                fix = (f"The program it starts doesn't exist, so this manifest is a leftover: delete it with "
+                       f"`{fsutil.cmd_rm(h.manifest)}`. If you still use the app, remove the write access instead "
+                       f"(app updates may restore it): `{chmod}`")
+            else:
+                fix = f"Remove group/other write access from the paths listed: `{chmod}`"
             out.append(Finding(
                 rule="browser.nm-host-writable", category="browser", severity=Severity.HIGH,
                 title=f"Native-messaging host {h.name} can be replaced by other users",
                 location=str(h.manifest), subject=f"nm-writable:{h.manifest}",
                 detail=f"Writable by group or others: {'; '.join(sorted(set(bad)))}. Whoever can write there decides "
                        f"what the browser runs as you when the extension connects.",
-                remediation=f"chmod go-w on the listed paths (program {prog}, manifest {h.manifest})."))
+                remediation=fix))
         if kind == "missing":
             out.append(Finding(
                 rule="browser.nm-host-missing", category="browser", severity=Severity.LOW,
@@ -389,7 +398,8 @@ def audit(home: Path, stats: dict, *, env: dict | None = None, system: bool = Tr
                 location=str(h.manifest), subject=f"nm-missing:{h.manifest}",
                 detail=f"{prog} is missing (an uninstalled app left its manifest behind). Anything that later "
                        f"creates a file at that path is started by the browser for the allowed extensions.",
-                remediation=f"Delete {h.manifest} if you uninstalled the app it belongs to."))
+                remediation=f"If you uninstalled the app it belongs to, delete the manifest: "
+                            f"`{fsutil.cmd_rm(h.manifest)}`"))
         gone = owner_gone(h, prog, kind, home, apps)
         if gone:
             folder = prog.parent

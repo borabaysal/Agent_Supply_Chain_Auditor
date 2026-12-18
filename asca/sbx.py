@@ -151,7 +151,8 @@ def audit(home: Path, stats: dict | None = None, *, env: dict | None = None, pla
             detail="credentials.yaml (or its folder) is writable by group or other. Anyone who can write it can approve "
                    "a kit's use of your stored keys, for any domain, with no prompt. sbx itself writes it 0600 in a 0700 "
                    "folder.",
-            remediation=f"chmod 700 '{path.parent}' && chmod 600 '{path}', then check every entry in the file."))
+            remediation=f"`{fsutil.cmd_chmod('700', [path.parent])} && {fsutil.cmd_chmod('600', [path])}`, then "
+                        f"check every entry in the file."))
     try:
         doc = yamlmini.load(path.read_text(encoding="utf-8", errors="replace"))
     except (OSError, yamlmini.YamlError, ValueError):
@@ -227,4 +228,5 @@ def _fallback_store(store: Path) -> list[Finding]:
         detail=(f"With no keyring (headless Linux, some WSL), sbx keeps stored keys in plain files under {store}, "
                 f"protected only by permissions (Docker: a 0700 folder). Readable here: "
                 f"{', '.join(p.name for p in loose[:5])}. asca checked the mode bits only, not the contents."),
-        remediation=f"chmod -R go-rwx '{store}', then rotate the keys stored there (`sbx secret ls` lists them).")]
+        remediation=f"`{fsutil.cmd_chmod('go-rwx', [store], recursive=True)}`, then rotate the keys stored there "
+                    f"(`sbx secret ls` lists them).")]

@@ -6,6 +6,7 @@ can't be entered (3.14 returns False). Walks over other people's folders (``/tmp
 """
 from __future__ import annotations
 
+import re
 import stat
 import sys
 import os
@@ -74,13 +75,83 @@ def utf8_stdio() -> None:
                 pass
 
 
+_CODE_SPAN = re.compile(r"(`[^`\n]*`)")       # backtick pairs, read left to right
+
+
+def command_spans(text: str) -> list[str]:
+    """Backticked spans with a space in them (commands), without the backticks."""
+    return [c[1:-1].strip() for c in _CODE_SPAN.findall(text) if re.search(r"\s", c[1:-1].strip())]
+
+
 def wrap_field(label: str, text: str, indent: int = 6, width: int = 100) -> str:
     """``label: text`` wrapped to ``width`` with continuation lines under the text, for terminal output.
 
     Never truncates: a fix line is often the only instruction the reader gets (it used to be cut at 200-220
     characters, mid-word). Long unbreakable tokens (paths, URLs) stay whole rather than being split.
+    A backticked span with a space in it is a command: it goes on a line of its own, unwrapped and without the
+    backticks, so it can be copied and pasted whole (wrapping used to split paths like "Application Support").
     """
     import textwrap
     head = " " * indent + label + ": "
-    return textwrap.fill(" ".join(text.split()), width=max(width, len(head) + 20), initial_indent=head,
-                         subsequent_indent=" " * len(head), break_long_words=False, break_on_hyphens=False)
+    sub = " " * len(head)
+    w = max(width, len(head) + 20)
+    # [prose, command, prose, command, ...]: single-word code spans (`bash`, a package name) stay in the prose
+    chunks: list[str] = [""]
+    for piece in _CODE_SPAN.split(text):
+        if piece.startswith("`") and piece.endswith("`") and len(piece) >= 2 and re.search(r"\s", piece[1:-1].strip()):
+            chunks += [piece[1:-1].strip(), ""]
+        else:
+            chunks[-1] += piece
+    out: list[str] = []
+    for i, part in enumerate(chunks):
+        if i % 2:
+            out.append((head if not out else sub) + part)
+            continue
+        prose = " ".join(part.split())
+        if i:                     # text after a command starts its own line: drop the joining punctuation, and
+            ends = prose[:1] == "."   # capitalise only where a sentence ended ("…`cmd`. Then", not "`cmd` from a")
+            prose = prose.lstrip(".,;:").strip()
+            if ends:
+                prose = prose[:1].upper() + prose[1:]
+        if prose:
+            out.append(textwrap.fill(prose, width=w, initial_indent=head if not out else sub, subsequent_indent=sub,
+                                     break_long_words=False, break_on_hyphens=False))
+    return "\n".join(out) if out else head.rstrip()
+
+
+def shq(p) -> str:
+    """A path or word quoted for pasting into the user's shell: sh/bash/zsh quoting on POSIX, double quotes on
+    Windows when needed."""
+    s = str(p)
+    if os.name == "nt":
+        return f'"{s}"' if re.search(r"[\s&()^,;'%]", s) else s
+    import shlex
+    return shlex.quote(s)
+
+
+def _not_mine(p: Path) -> bool:
+    """Owned by another user (root for /Library, /Applications): the command needs sudo."""
+    if os.name != "posix":
+        return False
+    for q in (p, *p.parents):
+        try:
+            return q.stat().st_uid != os.getuid()
+        except OSError:
+            continue
+    return False
+
+
+def cmd_chmod(mode: str, paths, *, recursive: bool = False) -> str:
+    """``chmod MODE 'p1' 'p2'`` for pasting, with sudo when any path belongs to another user."""
+    ps = [Path(p) for p in dict.fromkeys(str(p) for p in paths)]
+    sudo = "sudo " if any(_not_mine(p) for p in ps) else ""
+    return f"{sudo}chmod {'-R ' if recursive else ''}{mode} " + " ".join(shq(p) for p in ps)
+
+
+def cmd_rm(path) -> str:
+    """``rm 'path'`` (``del`` on Windows) for pasting, with sudo when the folder holding it isn't writable."""
+    p = Path(path)
+    if os.name == "nt":
+        return f"del {shq(p)}"
+    sudo = "sudo " if (not os.access(p.parent, os.W_OK) if p.parent.exists() else _not_mine(p.parent)) else ""
+    return f"{sudo}rm {shq(p)}"

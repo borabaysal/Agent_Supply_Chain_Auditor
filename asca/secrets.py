@@ -6,6 +6,7 @@ import re
 import stat
 from pathlib import Path
 
+from . import fsutil
 from .model import Finding, Severity, redact
 
 # (rule id, regex, severity, label). Group 1 (if present) is the secret itself.
@@ -124,7 +125,7 @@ def iter_line_secrets(line: str, seen: set[str], after: str | None = None):
                 continue
             if rule == "secret.generic-assignment" and _looks_low_entropy(value):
                 continue
-            if rule != "secret.private-key" and _looks_like_words(value):
+            if rule != "secret.private-key" and (_looks_like_words(value) or _looks_sequential(value)):
                 continue
             if fresh(value):
                 yield rule, sev, label, value, m.end()
@@ -159,17 +160,23 @@ def scan_text(text: str, location: str, *, context: str) -> list[Finding]:
     found: list[Finding] = []
     seen: set[str] = set()
     lines = text.splitlines()
+    test = in_test_code(location)
     for lineno, line in enumerate(lines, 1):
         if len(line) > 4000:
             line = line[:4000]
         after = "\n".join(lines[lineno:lineno + 6]) if "PRIVATE KEY" in line else None   # encrypted PEM: 3 header lines
         for rule, sev, label, value, _end in iter_line_secrets(line, seen, after):
             preview = "" if rule == "secret.private-key" else f" ({redact(value)})"
+            # A realistic-looking key in test code is usually a fixture too: still shown, so a real key pasted into
+            # a test (or a recorded HTTP cassette) isn't missed, but low, so it doesn't fail the run.
             found.append(Finding(
-                rule=rule, category="secrets", severity=sev,
-                title=f"{label} in {context}", location=f"{location}:{lineno}", subject=label,
+                rule=rule, category="secrets", severity=min(sev, Severity.LOW) if test else sev,
+                title=f"{label} in {context}" + (" (test code)" if test else ""), location=f"{location}:{lineno}",
+                subject=label,
                 detail=f"Literal secret material{preview}. Anything that reads this file — backups, "
-                       f"git history, an agent's context — gets the credential." + owner_note(rule, value),
+                       f"git history, an agent's context — gets the credential." + owner_note(rule, value)
+                       + (" It's in test code, where keys are usually made up, so asca rates it low; if it's a real "
+                          "key, rotate it." if test else ""),
                 remediation="Rotate the credential, move it to an env file with 0600 permissions "
                             "(or a secrets manager), and reference it by variable name.",
             ))
@@ -186,6 +193,34 @@ def _looks_like_words(v: str) -> bool:
     separators; real keys are random base62/hex and virtually always mix case or digits."""
     body = _KNOWN_PREFIX.sub("", v)
     return bool(re.fullmatch(r"[a-z]+(?:[-_][a-z]+)*", body))
+
+
+def _looks_sequential(v: str) -> bool:
+    """Made-up keys such as ``sk-abcdefghijklmnopqrstuvwxyz123456`` or ``sk-proj-000000000000…``: a run of 8+
+    consecutive characters (abcdefgh, 12345678, hgfedcba) or a short unit repeated over 12+ characters. Measured on
+    1,000,000 random base62 and hex keys: none matched."""
+    if not _KNOWN_PREFIX.match(v):     # number-based tokens (Telegram bot IDs) aren't judged by their digits
+        return False
+    body = _KNOWN_PREFIX.sub("", v)
+    up = down = 1
+    for a, b in zip(body, body[1:]):
+        d = ord(b) - ord(a)
+        up = up + 1 if d == 1 else 1
+        down = down + 1 if d == -1 else 1
+        if up >= 8 or down >= 8:
+            return True
+    # a unit of 1-4 characters repeated over 12+ characters (0000…, abab…, sk-test-test-test): 5 equal hex digits
+    # in a row happen by chance (0.03% of random keys), 12 don't
+    return bool(re.search(r"(.)\1{11,}|(..)\2{5,}|(...)\3{3,}|(....)\4{2,}", body))
+
+
+# Test code: keys there are usually fixtures. Folder names and file names (test_x.py, x_test.go, x.spec.ts).
+_TEST_PATH = re.compile(r"(?i)(?:^|/)(?:tests?|__tests__|specs?|fixtures?|__fixtures__|testdata|test[_-]data|mocks?)/"
+                        r"|(?:^|/)(?:test_[^/]*|[^/]*_test\.[a-z]+|[^/]*\.(?:test|spec)\.[a-z]+|conftest\.py)$")
+
+
+def in_test_code(location: str) -> bool:
+    return bool(_TEST_PATH.search(location.replace("\\", "/")))
 
 
 def _looks_low_entropy(v: str) -> bool:
@@ -357,6 +392,6 @@ def audit_permissions(path: Path, *, label: str) -> list[Finding]:
             location=str(path), subject=label,
             detail=f"Mode {stat.filemode(mode)} ({oct(mode & 0o777)}). Other local users or processes "
                    f"(including other containers sharing the volume) can read the credentials.",
-            remediation=f"chmod 600 {path}",
+            remediation=f"`{fsutil.cmd_chmod('600', [path])}`",
         )]
     return []
