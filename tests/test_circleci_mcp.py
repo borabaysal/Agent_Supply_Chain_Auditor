@@ -31,7 +31,10 @@ def test_launch_versions(ver, n, sev):
 def test_other_servers_remediation_unchanged():
     fs = mcpvers.audit("c", "fs", ["npx", "-y", "@modelcontextprotocol/server-filesystem@2.4.1"], {})
     v = [f for f in fs if f.rule == "mcp.vulnerable-version"][0]
-    assert v.remediation == "Pin a fixed release: `@modelcontextprotocol/server-filesystem@2.4.2`, then restart the agent."
+    # the pin lands on the newest fix of the package's own advisories (CircleCI's rows don't leak in)
+    assert v.remediation.startswith("Pin a fixed release. In c, MCP server `fs`: change the launch argument "
+                                    "`@modelcontextprotocol/server-filesystem@2.4.1` to "
+                                    "`@modelcontextprotocol/server-filesystem@2.4.2`. Then restart")
 
 
 # ------------------------------------------------------------------ installed copies

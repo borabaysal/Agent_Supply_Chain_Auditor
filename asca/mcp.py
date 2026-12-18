@@ -163,9 +163,11 @@ def _audit_command(location: str, name: str, argv: list[str]) -> list[Finding]:
         if pkg:
             out.extend(_archived(location, name, _npm_name(pkg)))
         if pkg and not _npm_pinned(pkg):
+            n = _npm_name(pkg)
             out.append(_unpinned(location, name, pkg, f"{exe} fetches the latest matching release from the npm "
                                  f"registry on each start; a hijacked maintainer account or typosquat ships "
-                                 f"straight into your agent.", f"{_npm_name(pkg)}@<exact-version>"))
+                                 f"straight into your agent.", f"{n}@<exact-version>",
+                                 lookup=f"npm view {n} version", npm_name=n))
     elif exe in _PY_RUNNERS:
         sub = rest
         if exe == "pipx" and rest[:1] == ["run"]:
@@ -182,8 +184,10 @@ def _audit_command(location: str, name: str, argv: list[str]) -> list[Finding]:
         if spec:
             out.extend(_archived(location, name, re.split(r"[<>=!~@ \[]", spec)[0]))
         if spec and not _py_pinned(spec):
+            base = re.split(r'[<>=!~@ \[]', spec)[0]
             out.append(_unpinned(location, name, spec, f"{exe} resolves the newest PyPI release on each start.",
-                                 f"{re.split(r'[<>=!~@ ]', spec)[0]}==<exact-version>"))
+                                 f"{base}==<exact-version>",
+                                 lookup=f"pip index versions {base}" if re.fullmatch(r"[A-Za-z0-9_.-]+", base) else None))
     elif exe in ("docker", "podman") and "run" in rest:
         image = _docker_image(rest[rest.index("run") + 1:])
         if image and not _DIGEST.search(image):
@@ -204,13 +208,16 @@ def _audit_command(location: str, name: str, argv: list[str]) -> list[Finding]:
     return out
 
 
-def _unpinned(location: str, name: str, pkg: str, why: str, fix: str) -> Finding:
+def _unpinned(location: str, name: str, pkg: str, why: str, fix: str, *, lookup: str | None = None,
+              npm_name: str | None = None) -> Finding:
+    from . import mcpvers
     return Finding(
         rule="pin.mcp-package", category="pinning", severity=Severity.HIGH,
         title=f"MCP server `{name}` runs an unpinned package",
         location=location, subject=f"{name}:{pkg}",
         detail=f"`{pkg}` — {why} MCP servers run with your agent's privileges and see its tool traffic.",
-        remediation=f"Pin an exact, reviewed version: `{fix}`.",
+        remediation=mcpvers.pin_fix(location, name, pkg, fix, lead="Pin an exact, reviewed version.", lookup=lookup,
+                                    npm_name=npm_name),
     )
 
 

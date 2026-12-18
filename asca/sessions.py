@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote
 
-from . import secrets
+from . import fsutil, secrets
 from .model import Finding, Severity, redact
 
 RULE = "secret.session-history"
@@ -496,8 +496,8 @@ def audit_permissions(root: Root, limit: int = 200_000) -> list[Finding]:
         detail=f"{len(exposed)} transcript file(s)/dir(s) are readable by {who} (every parent directory is "
                f"traversable too). Transcripts hold tool output, which often includes keys the agent read. "
                f"Examples: {ex}.",
-        remediation=f"chmod -R go-rwx {p}  (and set the agent's umask / history retention so new transcripts "
-                    f"stay private)",
+        remediation=f"`{fsutil.cmd_chmod('go-rwx', [p], recursive=True)}`. Also set the agent's umask / history "
+                    f"retention so new transcripts stay private.",
     )]
 
 

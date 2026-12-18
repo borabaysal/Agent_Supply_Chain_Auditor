@@ -36,8 +36,10 @@ advisories is a git bypass, and ``git`` on the allowlist is reported on any vers
 """
 from __future__ import annotations
 
+import os
 import re
 import urllib.error
+from pathlib import Path
 
 from .model import Finding, Severity
 
@@ -134,6 +136,44 @@ DATE_LINE = {
 }
 
 
+# Which app reads an MCP config file, so the fix can say what to restart (first match on the path wins).
+_CONFIG_APPS = (("claude_desktop_config", "Claude Desktop"), (".claude", "Claude Code"), (".codex", "Codex"),
+                (".cursor", "Cursor"), ("windsurf", "Windsurf"), (".gemini", "Gemini CLI"), (".hermes", "Hermes"),
+                ("opencode", "OpenCode"), ("/code/user/", "VS Code"), ("\\code\\user\\", "VS Code"),
+                (".vscode", "VS Code"), ("zed", "Zed"))
+# Edits only when the old argument is there, and saves the original as <file>.bak first (a second run changes
+# nothing and keeps that copy).
+_PIN_EDIT = ("import sys,pathlib;p=pathlib.Path(sys.argv[1]);t=p.read_text();o,n=sys.argv[2:];"
+             "(o in t) or sys.exit(\"asca: argument not found, edit the file by hand\");"
+             "p.with_name(p.name+\".bak\").write_text(t);p.write_text(t.replace(o,n));print(\"pinned; restart the app\")")
+
+
+def pin_fix(location: str, name: str, token: str, new: str, *, lead: str = "Pin a fixed release.",
+            lookup: str | None = None, npm_name: str | None = None) -> str:
+    """How to pin, in steps: the file, the server, the exact launch argument before and after, what to restart;
+    on POSIX with a JSON/TOML file, also a pasteable command that makes the edit (keeping a .bak copy).
+    ``lookup`` (unpinned launches): the command that prints the newest version; with ``npm_name`` the pasteable
+    command runs it and pins that version."""
+    from . import fsutil
+    path = location.split("#", 1)[0]
+    low = path.replace("\\", "/").lower()
+    app = next((a for k, a in _CONFIG_APPS if k.replace("\\", "/") in low), None)
+    txt = (f"{lead} In {path}, MCP server `{name}`: change the launch argument `{token}` to `{new}`"
+           + (f", using a version you've reviewed. The newest is printed by: `{lookup}`." if lookup else ".")
+           + f" Then restart {app or 'the agent that reads this file'} so it starts that version.")
+    if os.name == "posix" and low.endswith((".json", ".toml")) and token != new and (not lookup or npm_name):
+        q = fsutil.shq
+        old_arg = q(chr(34) + token + chr(34))
+        if npm_name:            # "\"pkg@$v\"": the shell fills in the version npm printed
+            new_arg = '"\\"' + npm_name + '@$v\\""'
+            txt += (f" Or paste this to pin the version npm has now; it saves the original as {Path(path).name}.bak "
+                    f"first: `v=$({lookup}) && python3 -c {q(_PIN_EDIT)} {q(path)} {old_arg} {new_arg}`")
+        else:
+            txt += (f" Or paste this; it saves the original as {Path(path).name}.bak first: "
+                    f"`python3 -c {q(_PIN_EDIT)} {q(path)} {old_arg} {q(chr(34) + new + chr(34))}`")
+    return txt
+
+
 def date_line(ecosystem: str, package: str, version: str) -> tuple[str, str, str] | None:
     """DATE_LINE row when *version* is one of the package's old date releases (major 2025 or later)."""
     if ecosystem != "npm" or package.lower() not in DATE_LINE:
@@ -158,7 +198,9 @@ def date_line_finding(location: str, name: str, package: str, version: str, rule
                f"offer the fixed line, and advisory ranges such as \"< {fixed}\" don't match it either. Whether "
                f"each later advisory applies to this old code isn't confirmed; it hasn't received any fix since "
                f"{row[0]}.",
-        remediation=f"Pin the current release explicitly: `{package}@{fixed}`, then restart the agent.")
+        remediation=(pin_fix(location, name, f"{package}@{version}", f"{package}@{fixed}")
+                     if fixed != "the latest 2.x" else
+                     f"Pin the current release explicitly: `{package}@{fixed}`, then restart the agent."))
 _SEV = {"critical": Severity.CRITICAL, "high": Severity.HIGH, "medium": Severity.MEDIUM, "moderate": Severity.MEDIUM,
         "low": Severity.LOW}
 _FROZEN_FLAGS = {"--constraints", "-c", "--constraint", "--with-requirements", "--require-hashes", "--locked",
@@ -187,7 +229,8 @@ def pinned_launch(argv: list[str]) -> dict | None:
         name = mcp._npm_name(pkg)
         ver = pkg[len(name):].lstrip("@")
         if mcp._EXACT_VERSION.match(ver):
-            return {"runner": exe, "ecosystem": "npm", "package": name, "version": ver.lstrip("v"), "frozen": frozen}
+            return {"runner": exe, "ecosystem": "npm", "package": name, "version": ver.lstrip("v"), "frozen": frozen,
+                    "token": pkg, "new": lambda fixed, _n=name: f"{_n}@{fixed}"}
         return None
     if exe in mcp._PY_RUNNERS:
         sub = rest[1:] if exe == "pipx" and rest[:1] == ["run"] else rest
@@ -202,7 +245,8 @@ def pinned_launch(argv: list[str]) -> dict | None:
         m = re.match(r"^([A-Za-z0-9_.\-]+)(?:\[[^\]]*\])?\s*(?:==\s*|@)(v?\d[^,;\s]*)$", spec)
         if m and "*" not in m.group(2) and mcp._EXACT_VERSION.match(m.group(2)):
             return {"runner": exe, "ecosystem": "PyPI", "package": m.group(1), "version": m.group(2).lstrip("v"),
-                    "frozen": frozen}
+                    "frozen": frozen, "token": spec,
+                    "new": lambda fixed, _s=spec, _a=m.start(2), _b=m.end(2): _s[:_a] + fixed + _s[_b:]}
     return None
 
 
@@ -240,8 +284,9 @@ def _vuln_finding(location, name, launch, rows, env) -> Finding:
         location=location, subject=f"{name}:{pkg}@{ver}:{','.join(ids)}",
         detail="; ".join(f"{'/'.join(r['ids'])}: {r['summary']}" + (f" ({r['url']})" if r.get("url") else "")
                          for r in rows)[:900] + "." + note + " Pinning kept this version in place.",
-        remediation=f"Pin a fixed release: `{pkg}{'==' if launch['ecosystem'] == 'PyPI' else '@'}"
-                    f"{fixed[-1] if fixed else '<fixed-version>'}`, then restart the agent."
+        remediation=(pin_fix(location, name, launch["token"], launch["new"](fixed[-1])) if fixed and launch.get("token")
+                     else f"Pin a fixed release: `{pkg}{'==' if launch['ecosystem'] == 'PyPI' else '@'}"
+                          f"{fixed[-1] if fixed else '<fixed-version>'}`, then restart the agent.")
                     + (" " + extra if extra else ""))
 
 
