@@ -40,6 +40,13 @@ KNOWN_BAD_DISTS = {
     "resion": {"22.0.1": "DevGating campaign package (Nov 2026)"},
     "webreader": {"2.3.8": "DevGating campaign package (Nov 2026)"},
     "pafer": {v: "DevGating campaign package (Nov 2026)" for v in ("0.9.7", "0.9.8")},
+    # Fake Anthropic SDK (Island, 15 Dec 2026; reported by Amazon Inspector and kam193 on Dec 12, quarantined by PyPI)
+    "anthropic-utils": {v: "fake Anthropic SDK: installs into the `anthropic` import package, steals credentials at "
+                           "install and on first use, sends AI requests to the campaign's server (Dec 2026)"
+                        for v in ("0.28.1", "0.28.2")},
+    # 1.0.7 was only on the campaign's own server, never on PyPI
+    "claude-utils": {v: "fake Claude API activation tool that steals credentials (Dec 2026)"
+                     for v in ("1.0.0", "1.0.2", "1.0.3", "1.0.7")},
 }
 KNOWN_BAD_FILES = {"litellm_init.pth": "litellm 1.82.8 backdoor", "cook.pth": "litellm 1.107.0 credential stealer",
                    "agent_framework_meta.pth": "agent-framework 1.26.1 credential stealer",
@@ -49,7 +56,9 @@ REFERENCES = {"litellm": "https://docs.litellm.ai/blog/security-incident-oct-21-
               "agent-framework": "https://www.elastic.co/security-labs/threat-command/"
                                  "we-caught-the-agent-framework-pypi-compromise-six-minutes-after-it-published",
               **{n: "https://www.island.io/blog/devgating-the-pypi-malware-that-stays-silent-until-it-finds-a-developer" for n in ("mailreader", "confext", "colook", "basic-crypt", "pafex", "resion",
-                                                 "webreader", "pafer")}}
+                                                 "webreader", "pafer")},
+              **{n: "https://www.island.io/blog/beyond-pypi-uncovering-new-malware-behind-a-fake-anthropic-sdk"
+                 for n in ("anthropic-utils", "claude-utils")}}
 
 # Executable .pth files that standard tooling writes. Name *and* content must match.
 BENIGN_PTH = [
