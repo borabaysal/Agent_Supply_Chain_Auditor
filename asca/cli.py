@@ -581,7 +581,7 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         osites = sites if sites is not None else pystartup.discover(
             Path.home(), hermes_install=args.hermes_install or (None if args.home_only else _default_install()),
             repo_roots=list(args.repos), extra=list(args.python_site), system=not args.home_only)
-        findings += pyoverlap.audit(osites, stats)
+        findings += _guard(pyoverlap.audit)(osites, stats)
 
     if not args.no_mcp_sdk:                   # MCP SDK OAuth issuer flaws (CVE-2026-115563 / -104850) in apps you build
         from . import mcpsdk
