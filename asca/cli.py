@@ -332,6 +332,31 @@ def _isatty(stream) -> bool:
         return False
 
 
+def _guard(check):
+    """Run one check; if the OS refuses a path it touches (a protected folder, a file another user owns) and the
+    check didn't handle that, report a low finding and go on with the rest of the audit instead of crashing.
+    Only OSError is caught: other exceptions are bugs and should still surface."""
+    import functools
+
+    @functools.wraps(check)
+    def run_check(*a, **kw):
+        try:
+            return check(*a, **kw)
+        except OSError as exc:
+            name = f"{getattr(check, '__module__', '').rsplit('.', 1)[-1]}.{getattr(check, '__name__', 'check')}"
+            where = getattr(exc, "filename", None) or ""
+            return [Finding(
+                rule="scanner.check-skipped", category="scanner", severity=Severity.LOW,
+                title=f"Check `{name}` stopped early: the system refused access to a path",
+                location=str(where) or name, subject=name,
+                detail=f"{type(exc).__name__}: {exc.strerror or exc}. Usually a folder only root or an app with Full "
+                       f"Disk Access can read. The other checks ran; this one may have missed something, so it's "
+                       f"reported instead of passing silently.",
+                remediation="Nothing to fix if the path is a protected system folder. Otherwise run asca as the user "
+                            "who owns the files, and please report it (asca should skip such paths on its own).")]
+    return run_check
+
+
 def _audit(args, fail_on, env_or_none, started: float) -> int:
     from . import progress
     stats: dict = {}
@@ -370,48 +395,48 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 print(f"asca: cannot read advisories: {exc}", file=sys.stderr)
                 return 2
-        findings += hermes.audit(home, install, stats, extra)
+        findings += _guard(hermes.audit)(home, install, stats, extra)
         if not args.no_plugin_spoof:          # GHSA-rfch-f32v-386j: dashboard manifest name borrows an enabled plugin's
             from . import pluginspoof
-            findings += pluginspoof.audit(home, stats, install=install)
+            findings += _guard(pluginspoof.audit)(home, stats, install=install)
         version = stats.get("hermes_version")
         if args.online_advisories and version and version != "unknown":
             known = {a[0] for a in [*hermes.HERMES_ADVISORIES, *extra]}
             result = advisories.fetch("hermes-agent", version)
             stats["online_advisories"] = len(result.advisories)
-            findings += advisories.feed_findings(result, package="hermes-agent", version=version, known_ids=known,
+            findings += _guard(advisories.feed_findings)(result, package="hermes-agent", version=version, known_ids=known,
                                                  location="osv.dev+github-advisories")
         if not args.no_persona:
             from .skillscan import official as _official
             off = _official.load(hermes_home=home)
             for path, label in persona.targets(home):
-                findings += persona.audit_file(path, label, off)
-            findings += persona.audit_env(home)
+                findings += _guard(persona.audit_file)(path, label, off)
+            findings += _guard(persona.audit_env)(home)
         if not args.no_symlinks:
-            findings += symlinks.audit_tree(home, label="agent workspace", stats=stats,
+            findings += _guard(symlinks.audit_tree)(home, label="agent workspace", stats=stats,
                                             skip=symlinks.AGENT_HOME_SKIP)
-        findings += advisories.freshness_findings(
+        findings += _guard(advisories.freshness_findings)(
             local_reviewed=hermes.advisories_reviewed_at(args.advisories) if args.advisories else None,
             local_path=str(args.advisories) if args.advisories else None)
 
     progress.phase("checking agent versions and MCP configs")
     if not args.no_agent_versions:
-        findings += agentvers.audit(stats, use_online=args.online_advisories)
+        findings += _guard(agentvers.audit)(stats, use_online=args.online_advisories)
     if not args.no_plugin_pins:
-        findings += pluginpins.audit(pluginpins.default_roots(Path.home(), home), stats)
+        findings += _guard(pluginpins.audit)(pluginpins.default_roots(Path.home(), home), stats)
     if not args.no_tcc:
-        findings += tcc.audit(stats)
+        findings += _guard(tcc.audit)(stats)
 
     client_cfgs = list(args.mcp_config)
     if not args.no_client_configs:
         client_cfgs += [p for p in discover.default_client_configs(Path.home()) if p not in client_cfgs]
     targets["mcp_client_configs"] = [str(p) for p in client_cfgs]
-    findings += discover.audit_client_configs(client_cfgs, stats)
+    findings += _guard(discover.audit_client_configs)(client_cfgs, stats)
     if not args.no_local_mcp:                 # MIOU: the launch line says python main.py; open the folder
-        findings += mcplocal.audit(client_cfgs, Path.home(), stats,
+        findings += _guard(mcplocal.audit)(client_cfgs, Path.home(), stats,
                                    hermes_config=(home / "config.yaml") if home else None)
         if not args.home_only:
-            findings += mcplocal.host_audit()
+            findings += _guard(mcplocal.host_audit)()
 
     if args.repos:
         progress.phase("looking for git repos")
@@ -422,44 +447,44 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     gh_budget = githistory.Budget(total_bytes=max(1, args.git_history_budget_mb) * githistory.MiB)
     for n, r in enumerate(repos, 1):
         progress.phase("checking repos", f"{n}/{len(repos)}")
-        findings += discover.audit_repo(r)
+        findings += _guard(discover.audit_repo)(r)
         if not args.no_git_history:
-            findings += githistory.audit_repo(r, discover.resolve_git_dir(r), gh_budget, stats)
+            findings += _guard(githistory.audit_repo)(r, discover.resolve_git_dir(r), gh_budget, stats)
         if not args.no_repo_hooks:
-            findings += repohooks.audit_repo(r, discover.resolve_git_dir(r))
+            findings += _guard(repohooks.audit_repo)(r, discover.resolve_git_dir(r))
         if not args.no_agent_autorun_fanout:   # AI Hulud (AIR, 10 Dec 2026): one loader behind several auto-run files
             from . import autorunfanout
-            findings += autorunfanout.audit_repo(r, discover.resolve_git_dir(r))
+            findings += _guard(autorunfanout.audit_repo)(r, discover.resolve_git_dir(r))
         if not args.no_ci_agents:
-            findings += ciagent.audit_repo(r, discover.resolve_git_dir(r), stats)
+            findings += _guard(ciagent.audit_repo)(r, discover.resolve_git_dir(r), stats)
         if not args.no_agent_allowlist:
-            findings += allowlist.audit_repo(r, discover.resolve_git_dir(r), stats)
+            findings += _guard(allowlist.audit_repo)(r, discover.resolve_git_dir(r), stats)
         if not args.no_symlinks:
-            findings += symlinks.audit_tree(r, git_dir=discover.resolve_git_dir(r), stats=stats)
+            findings += _guard(symlinks.audit_tree)(r, git_dir=discover.resolve_git_dir(r), stats=stats)
         if not args.no_env_guard:
-            findings += envguard.audit_repo(r, discover.resolve_git_dir(r))
+            findings += _guard(envguard.audit_repo)(r, discover.resolve_git_dir(r))
         if not args.no_build_configs:
-            findings += buildconfig.audit_repo(r, discover.resolve_git_dir(r))
+            findings += _guard(buildconfig.audit_repo)(r, discover.resolve_git_dir(r))
         if not args.no_mcp_approval:    # repo files that pre-approve MCP tools for whoever opens the repo
             from . import mcpapproval
-            findings += mcpapproval.audit_repo(r)
+            findings += _guard(mcpapproval.audit_repo)(r)
         if not args.no_trace_export:    # repo files that switch on tracing of your conversations
             from . import traceexport
-            findings += traceexport.audit_repo(r)
+            findings += _guard(traceexport.audit_repo)(r)
         if not args.no_doc_hidden_prompts:   # CopyPasta: agent instructions hidden in README/LICENSE comments
             from . import dochidden
-            findings += dochidden.audit_repo(r, discover.resolve_git_dir(r))
+            findings += _guard(dochidden.audit_repo)(r, discover.resolve_git_dir(r))
         if not args.no_vite:            # CVE-2026-140097 (KEV): vulnerable Vite + dev server on the network
             from . import devserver
-            findings += devserver.audit_repo(r)
+            findings += _guard(devserver.audit_repo)(r)
         if not args.no_skill_binaries:  # TrojanPony's kit committed to hijacked repos (AIR, 17 Nov 2026)
-            findings += skillbin.audit_repo_tree(r, stats)
+            findings += _guard(skillbin.audit_repo_tree)(r, stats)
         if not args.no_install_hooks:   # only risky hooks here: your own repos' husky hooks are expected
-            findings += installhooks.audit(r, git_dir=discover.resolve_git_dir(r), risky_only=True)
-            findings += wfsecrets.audit_repo(r, discover.resolve_git_dir(r))
+            findings += _guard(installhooks.audit)(r, git_dir=discover.resolve_git_dir(r), risky_only=True)
+            findings += _guard(wfsecrets.audit_repo)(r, discover.resolve_git_dir(r))
 
     if not args.no_git_history:
-        findings += githistory.budget_finding(gh_budget)
+        findings += _guard(githistory.budget_finding)(gh_budget)
 
     if not args.no_session_history:
         if min(args.session_budget_mb, args.session_file_cap_mb, args.session_max_files) < 1:
@@ -476,7 +501,7 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         except (OSError, ValueError) as exc:
             print(f"asca: cannot read session IOC pack: {exc}", file=sys.stderr)
             return 2
-        findings += sessions.audit(roots, stats, sessions.Budget(
+        findings += _guard(sessions.audit)(roots, stats, sessions.Budget(
             total_bytes=args.session_budget_mb * sessions.MiB, file_bytes=args.session_file_cap_mb * sessions.MiB,
             max_files=args.session_max_files), collect=session_secrets, iocs=ioc_packs,
             self_edit=not args.no_self_config_edit)
@@ -488,60 +513,60 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             dirs = [d for d in dirs if fsutil.inside(d, Path.home())]
         dirs += [d for d in args.instructions_dir if d not in dirs]
         targets["instruction_dirs"] = [str(d) for d in dirs]
-        findings += stray.audit(dirs, stats)
+        findings += _guard(stray.audit)(dirs, stats)
 
     if not args.no_agent_allowlist:
-        findings += allowlist.audit_home(Path.home(), stats)
+        findings += _guard(allowlist.audit_home)(Path.home(), stats)
 
     if args.github_token_scopes:
         tokens = ghtoken.discover(Path.home(), home)
         targets["github_token_sources"] = sorted({s for t in tokens for s in t.sources})
-        findings += ghtoken.audit(tokens, stats)
+        findings += _guard(ghtoken.audit)(tokens, stats)
 
     if not args.no_agent_config:
-        findings += agentcfg.audit(Path.home(), home, stats, env=env_or_none, extra_claude=args.claude_settings)
+        findings += _guard(agentcfg.audit)(Path.home(), home, stats, env=env_or_none, extra_claude=args.claude_settings)
         # Dragos/OpenRouter: a key in a transcript also went to whoever serves the agent's model
         table = provexpo.routes(Path.home(), home, env_or_none, extra_claude=args.claude_settings)
-        findings += provexpo.routing(table)
+        findings += _guard(provexpo.routing)(table)
         if not args.no_session_history:
-            findings += provexpo.sent_to_provider(session_secrets, table)
+            findings += _guard(provexpo.sent_to_provider)(session_secrets, table)
             stats["session_secrets_sent_to_provider"] = sum(f.rule == "secret.sent-to-provider" for f in findings)
     if not args.no_trace_export:              # a key in a tool result also lands in the trace backend
         from . import traceexport
-        findings += traceexport.audit(Path.home(), home, stats, env=env_or_none, mcp_configs=client_cfgs,
+        findings += _guard(traceexport.audit)(Path.home(), home, stats, env=env_or_none, mcp_configs=client_cfgs,
                                       extra_claude=args.claude_settings)
     if not args.no_mcp_approval:              # which MCP tools run without asking, and which setting causes it
         from . import mcpapproval
-        findings += mcpapproval.audit(Path.home(), home, stats, env=env_or_none)
+        findings += _guard(mcpapproval.audit)(Path.home(), home, stats, env=env_or_none)
 
     if not args.no_agent_account:             # company or personal login per agent (email domain only)
         from . import accounttype
-        findings += accounttype.audit(Path.home(), home, stats, env=env_or_none,
+        findings += _guard(accounttype.audit)(Path.home(), home, stats, env=env_or_none,
                                         org_domains=args.org_domains)
 
     if not args.no_user_hooks:
-        findings += userhooks.audit(Path.home(), stats, env=env_or_none)
+        findings += _guard(userhooks.audit)(Path.home(), stats, env=env_or_none)
     if not args.no_guard_hooks:               # is the guard hook on? managed-source precedence, failClosed
         from . import guardhook
-        findings += guardhook.audit(Path.home(), stats, env=env_or_none,
+        findings += _guard(guardhook.audit)(Path.home(), stats, env=env_or_none,
                                     root=None if args.home_only else Path("/"),
                                     registry={} if args.home_only or os.name != "nt" else None)
     if not args.no_permission_hooks:          # arXiv 2611.32195: a permission answer can delete deny rules
-        findings += permhooks.audit(Path.home(), stats, env=env_or_none)
+        findings += _guard(permhooks.audit)(Path.home(), stats, env=env_or_none)
     if not args.no_opencode:
-        findings += opencode.audit(Path.home(), stats, env=env_or_none)
+        findings += _guard(opencode.audit)(Path.home(), stats, env=env_or_none)
     if not args.no_rogue_agents:              # Microsoft ClickFix: malware installs OpenCode and runs it allow-all
         from . import rogueagent
-        findings += rogueagent.audit(Path.home(), stats, env=env_or_none, registry="" if args.home_only else None)
+        findings += _guard(rogueagent.audit)(Path.home(), stats, env=env_or_none, registry="" if args.home_only else None)
     if not args.no_skill_binaries:            # TrojanPony: signed exe + malicious DLL in a skill folder
-        findings += skillbin.audit(Path.home(), home, stats)
+        findings += _guard(skillbin.audit)(Path.home(), home, stats)
     if not args.no_mops:                      # Mops bot (Socket, AIR, Huntress): ProgramData, WinRAR\Libs, EventSystem
         from . import mops
-        findings += mops.audit(Path.home(), stats, env=env_or_none,
+        findings += _guard(mops.audit)(Path.home(), stats, env=env_or_none,
                                registry={} if args.home_only else None,
                                windows=False if args.home_only else None)
     if not args.no_build_configs:             # PolinRider's second stage writes into the editor itself
-        findings += buildconfig.audit_ide(Path.home(), stats, env_or_none, system=not args.home_only)
+        findings += _guard(buildconfig.audit_ide)(Path.home(), stats, env_or_none, system=not args.home_only)
 
     progress.phase("checking Python, model caches and local AI apps")
     sites = None
@@ -551,9 +576,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             extra=list(args.python_site), system=not args.home_only)
         targets["python_sites"] = [str(s.path) for s in sites]
         pystartup.DATA_PICKLES = not args.no_python_data_pickles
-        findings += pystartup.audit(sites, stats)
+        findings += _guard(pystartup.audit)(sites, stats)
         from . import pyimplants              # ~/pip3-update.py, DevGating's macOS stager name
-        findings += pyimplants.audit_home(Path.home(), stats)
+        findings += _guard(pyimplants.audit_home)(Path.home(), stats)
 
     if not args.no_mcp_sdk:                   # MCP SDK OAuth issuer flaws (CVE-2026-115563 / -104850) in apps you build
         from . import mcpsdk
@@ -561,7 +586,7 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             Path.home(), hermes_install=args.hermes_install or (None if args.home_only else _default_install()),
             repo_roots=list(args.repos), extra=list(args.python_site), system=not args.home_only)
         roots = agentvers._npm_roots(Path.home(), {} if args.home_only else dict(os.environ)) if mcpsdk.GLOBAL_NPM else []
-        findings += mcpsdk.audit(Path.home(), stats, sites=msites, npm_roots=roots, repos=repos,
+        findings += _guard(mcpsdk.audit)(Path.home(), stats, sites=msites, npm_roots=roots, repos=repos,
                                  online=args.online_advisories)
 
     if not args.no_known_malicious:           # zotero-mcp-server 0.18.1/0.18.2: installs, uv's cache, dropper marks
@@ -570,16 +595,16 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             repo_roots=list(args.repos), extra=list(args.python_site), system=not args.home_only)
         kroots = agentvers._npm_roots(Path.home(), {} if args.home_only else dict(os.environ)) \
             if mcpsdk_global_npm() else []
-        findings += knownmal.audit(Path.home(), stats, env=env_or_none, sites=ksites, npm_roots=kroots,
+        findings += _guard(knownmal.audit)(Path.home(), stats, env=env_or_none, sites=ksites, npm_roots=kroots,
                                    root=None if args.home_only else Path("/"))
 
     if not args.no_agent_autorun_fanout:      # AI Hulud's loader runtime on this machine (AIR's host indicators)
         from . import hostmalware
-        findings += hostmalware.audit_hulud(Path.home(), env=env_or_none)
+        findings += _guard(hostmalware.audit_hulud)(Path.home(), env=env_or_none)
 
     if not args.no_vite:                      # the Vite kits' SSH key, sudoers file and dropped files (Lupovis)
         from . import devserver
-        findings += devserver.audit_host(Path.home(), root=None if args.home_only or os.name == "nt" else Path("/"))
+        findings += _guard(devserver.audit_host)(Path.home(), root=None if args.home_only or os.name == "nt" else Path("/"))
 
     if not args.no_persona_iocs:              # SOCRadar: jailbroken Hermes personas (French, so English rules miss them)
         from . import personaioc
@@ -588,48 +613,48 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         except (OSError, ValueError) as exc:
             print(f"asca: cannot read persona IOC pack: {exc}", file=sys.stderr)
             return 2
-        findings += personaioc.audit(stats, hermes_home=home, fleet=list(args.hermes_fleet), packs=packs)
+        findings += _guard(personaioc.audit)(stats, hermes_home=home, fleet=list(args.hermes_fleet), packs=packs)
 
     if not args.no_docker_daemon:
-        findings += dockerd.audit(home=Path.home(), stats=stats)
+        findings += _guard(dockerd.audit)(home=Path.home(), stats=stats)
 
     if not args.no_ide_extensions:            # AI coding extensions with unpatched flaws (Bito, Akamai Dec 2026)
         from . import ideext
-        findings += ideext.audit(Path.home(), stats)
+        findings += _guard(ideext.audit)(Path.home(), stats)
 
     if not args.no_sbx:                       # Docker Sandboxes credential approvals (CVE-2026-136998)
         from . import sbx
-        findings += sbx.audit(Path.home(), stats, env=env_or_none)
+        findings += _guard(sbx.audit)(Path.home(), stats, env=env_or_none)
 
     if not args.no_dev_credentials:
-        findings += devcreds.audit(Path.home(), stats, env=env_or_none)
+        findings += _guard(devcreds.audit)(Path.home(), stats, env=env_or_none)
         from . import bedrock      # AWS_BEARER_TOKEN_BEDROCK in settings, shell files, Hermes .env
-        findings += bedrock.audit(Path.home(), home, stats, extra_claude=args.claude_settings)
+        findings += _guard(bedrock.audit)(Path.home(), home, stats, extra_claude=args.claude_settings)
 
     if not args.no_user_autostart:            # testmetest/Miasma: backdoor + delete-on-revoke monitor
-        findings += (autostart.audit(Path.home(), stats, root=fsutil.NO_ROOT, run_keys=[]) if args.home_only
-                     else autostart.audit(Path.home(), stats))
+        findings += (_guard(autostart.audit)(Path.home(), stats, root=fsutil.NO_ROOT, run_keys=[]) if args.home_only
+                     else _guard(autostart.audit)(Path.home(), stats))
 
     if not args.no_model_cache:               # JFrog: ARTEX-built HF models run code on AutoConfig load
-        findings += models.audit(Path.home(), stats, env=env_or_none,
+        findings += _guard(models.audit)(Path.home(), stats, env=env_or_none,
                                  root=None if args.home_only else Path("/"),
                                  hash_budget=max(0, args.model_hash_budget_mb) * models.MiB)
 
     if not args.no_ai_stack:                  # the ARTEX playbook: gateways and apps next to your agents
-        findings += (aistack.audit(Path.home(), stats, repo_roots=list(args.repos), sites=sites or [],
+        findings += (_guard(aistack.audit)(Path.home(), stats, repo_roots=list(args.repos), sites=sites or [],
                                    root=fsutil.NO_ROOT, env={}, system_dirs=[]) if args.home_only
-                     else aistack.audit(Path.home(), stats, repo_roots=list(args.repos), sites=sites))
+                     else _guard(aistack.audit)(Path.home(), stats, repo_roots=list(args.repos), sites=sites))
 
     if not args.no_browser_extensions:        # Meta Muse: an extension that drives tabs + a local bridge program
-        findings += browserext.audit(Path.home(), stats, env=env_or_none, system=not args.home_only)
+        findings += _guard(browserext.audit)(Path.home(), stats, env=env_or_none, system=not args.home_only)
 
     # cloud credential files hold keys by design: check who can read them, not what's in them
-    findings += secrets.audit_permissions(Path.home() / ".aws" / "credentials", label="~/.aws/credentials")
+    findings += _guard(secrets.audit_permissions)(Path.home() / ".aws" / "credentials", label="~/.aws/credentials")
 
     if not args.no_global_git:
         genv = {"HOME": str(Path.home()), "GIT_CONFIG_NOSYSTEM": "1"} if args.home_only else None
         targets["global_git_configs"] = [str(p) for p in discover.global_git_configs(genv)]
-        findings += discover.audit_global_git(genv)
+        findings += _guard(discover.audit_global_git)(genv)
 
     if args.online_advisories and mcpvers.LAUNCHES:
         more, errs = mcpvers.online()
@@ -651,7 +676,7 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             print(f"asca: {exc}", file=sys.stderr)
             return 2
         othings = owners.found(Path.home(), dict(os.environ) if env_or_none is None else env_or_none)
-        findings += owners.audit(odoc, args.owners.expanduser(), Path.home(), env=env_or_none, things=othings)
+        findings += _guard(owners.audit)(odoc, args.owners.expanduser(), Path.home(), env=env_or_none, things=othings)
         owner_cols = owners.lookup(odoc, othings)
         targets["owners_file"] = str(args.owners)
 
