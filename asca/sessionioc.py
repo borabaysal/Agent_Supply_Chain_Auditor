@@ -170,27 +170,36 @@ class _Rx:
         return "\\" in text and self.rx.search(_norm(text)) is not None
 
 
+_RUNS = re.compile(r"(?:run|call|system|popen|check_output|check_call|exec\w*|spawn\w*|shell)\s*$", re.I)
+
+
 def _quoted_item(text: str, start: int, end: int) -> bool:
-    """Is text[start:end] a whole quoted item in code: a quote right before it, the same quote right after it, then
-    `,` `]` `)` `}` or `:`? (JSON escaping backslashes are skipped.) ``bash -c "git push …"`` ends the line or the
-    command after its closing quote, so it still counts as a command."""
-    i = start - 1
-    while i >= 0 and text[i] == "\\":
-        i -= 1
-    if i < 0 or text[i] not in "\"'":
-        return False
-    k = i - 1
-    while k >= 0 and text[k] in " \\":
-        k -= 1
-    if k >= 0 and text[k] == ":" and text[i] == '"':    # "command": "…": the tool call's own argument value
-        return False
-    q, j = text[i], end
-    while j < len(text) and text[j] == "\\":
-        j += 1
-    if j >= len(text) or text[j] != q:
-        return False
-    rest = text[j + 1:j + 12].lstrip(" \\")
-    return rest[:1] in (",", "]", ")", "}", ":")
+    """Is text[start:end] inside a quoted string that is data in code: an item of a list/tuple/dict, or the argument
+    of a call that doesn't run it (``rx.search("…")``, ``print("…")``)? JSON escaping backslashes are skipped.
+    ``bash -c "git push …"``, ``subprocess.run("git push …")`` and a tool call's own ``"command": "…"`` value still
+    count as commands."""
+    for q in ('"', "'"):
+        a = text.rfind(q, 0, start)
+        b = text.find(q, end)
+        if a < 0 or b < 0 or "\n\n" in text[a:b] or b - a > 2000:
+            continue
+        k = a - 1
+        while k >= 0 and text[k] in " \\":
+            k -= 1
+        before = text[k] if k >= 0 else ""
+        m = b + 1
+        while m < len(text) and text[m] in " \\":
+            m += 1
+        after = text[m] if m < len(text) else ""
+        if before == ":" and q == '"':                 # "command": "…": the tool call's own argument value
+            continue
+        if after not in (",", "]", ")", "}", ":"):
+            continue
+        if before in ("[", ",", "{"):
+            return True
+        if before == "(" and not _RUNS.search(text[max(0, k - 30):k]):
+            return True
+    return False
 
 
 def _compile(items, where: str) -> list[_Rx]:

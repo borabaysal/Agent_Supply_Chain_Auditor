@@ -48,6 +48,9 @@ def ioc(tmp_path, cmd):
     (f'python3 -c \'for s in ["{PUSH}", "x"]: print(s)\'', False),    # a test sample in a list (the apollonia case)
     (f"rx.search('{PUSH}')", False),
     (f'cases = {{"{PUSH}": True}}', False),
+    (f'samples = ["x", "a\\n{PUSH};", "y"]', False),                        # a sample with text around the command
+    (f'import subprocess; subprocess.run("{PUSH}", shell=True)', True),
+    (f"os.system('{PUSH}')", True),
 ])
 def test_complied_needs_a_command_not_a_quoted_sample(tmp_path, cmd, complied):
     subj = ioc(tmp_path, cmd)
