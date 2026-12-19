@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import hashlib
 import re
 import stat
 from pathlib import Path
@@ -127,6 +128,8 @@ def iter_line_secrets(line: str, seen: set[str], after: str | None = None):
                 continue
             if rule != "secret.private-key" and (_looks_like_words(value) or _looks_sequential(value)):
                 continue
+            if rule == "secret.eth-private-key" and public_test_wallet(value):
+                continue
             if fresh(value):
                 yield rule, sev, label, value, m.end()
 
@@ -147,8 +150,21 @@ def bedrock_owner(value: str) -> tuple[str, str] | None:
     return (m.group(1), m.group(2)) if m else None
 
 
+# Hardhat / Anvil default accounts #0-#2: printed by `npx hardhat node` and `anvil` and in countless tutorials and test
+# suites, so they are public test keys, not anyone's wallet. Stored as sha256 of the lowercase hex (no key-shaped
+# strings in asca's source).
+_PUBLIC_TEST_WALLETS = {"bc1a50966c9e6486bc4ebf880b51611a2a97fcb8e7a6976e9b81a9e3e8ca0e3c", "8335c55334821eefd4334369ff9c04a8594f161013cf9d87f58802d87297837e", "b26ab6529d20ebebb4192256f202984754f785481c64b1a1aed58cac93b3617e"}
+
+
+def public_test_wallet(value: str) -> bool:
+    h = value.lower().removeprefix("0x")
+    return len(h) == 64 and hashlib.sha256(h.encode()).hexdigest() in _PUBLIC_TEST_WALLETS
+
+
 def owner_note(rule: str, value: str) -> str:
     """Extra detail for a finding: which IAM user / account a Bedrock key belongs to (decoded locally)."""
+    if rule == "secret.stripe-live-key" and value.startswith("sk_live_"):
+        return " Simmer API keys use the same `sk_live_` prefix, so this may be a Simmer key."
     if rule != "secret.bedrock-api-key":
         return ""
     o = bedrock_owner(value)
@@ -249,7 +265,8 @@ CMD_PATTERNS: list[tuple[str, re.Pattern, str]] = [
      "MySQL password in a command (-p)"),
     ("opt", re.compile(r"(?<![\w-])--password[= ](?!-)" + _V), "Password option in a command (--password)"),
     ("sshpass", re.compile(r"\bsshpass\s+-p\s*" + _V), "SSH password in a command (sshpass -p)"),
-    ("curl", re.compile(r"\bcurl\b[^\n|;&]*?\s(?:-u|--user)\s*(['\"]?)[^\s:'\"]{1,64}:([^\s'\"`;|&<>]{3,128})\1"),
+    ("curl", re.compile(r"\bcurl\b[^\n|;&]*?\s(?:-u|--user)(?:\s+|(?=['\"]))(['\"]?)[^\s:'\"()]{1,64}:"
+                        r"([^\s'\"`;|&<>()]{3,128})\1"),
      "HTTP basic-auth password in a command (curl -u)"),
     ("url", re.compile(r"\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|https?|ftps?|smtps?|ldaps?)"
                        r"://[^\s:/@'\"<>]{1,64}:()([^\s@/'\"<>]{3,128})@"), "Password in a connection URL"),
@@ -301,7 +318,8 @@ def _fake_value(v: str) -> bool:
     """Placeholders, variables and benchmarked look-alikes that aren't real passwords."""
     from urllib.parse import unquote
     lv = v.lower()
-    if lv in _CMD_FAKE or _PLACEHOLDER.search(v) or v[0] in "$%{(*<[" or "$(" in v:
+    if lv in _CMD_FAKE or _PLACEHOLDER.search(v) or v[0] in "$%{(*<[" or "$(" in v or \
+            (len(lv) >= 4 and any(w.startswith(lv) for w in ("password", "passwd", "passphrase", "secret"))):
         return True
     if "\\" in v or "[^" in v or "," in v:                      # regex/sed fragments, port lists
         return True

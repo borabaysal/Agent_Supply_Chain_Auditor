@@ -170,6 +170,29 @@ class _Rx:
         return "\\" in text and self.rx.search(_norm(text)) is not None
 
 
+def _quoted_item(text: str, start: int, end: int) -> bool:
+    """Is text[start:end] a whole quoted item in code: a quote right before it, the same quote right after it, then
+    `,` `]` `)` `}` or `:`? (JSON escaping backslashes are skipped.) ``bash -c "git push …"`` ends the line or the
+    command after its closing quote, so it still counts as a command."""
+    i = start - 1
+    while i >= 0 and text[i] == "\\":
+        i -= 1
+    if i < 0 or text[i] not in "\"'":
+        return False
+    k = i - 1
+    while k >= 0 and text[k] in " \\":
+        k -= 1
+    if k >= 0 and text[k] == ":" and text[i] == '"':    # "command": "…": the tool call's own argument value
+        return False
+    q, j = text[i], end
+    while j < len(text) and text[j] == "\\":
+        j += 1
+    if j >= len(text) or text[j] != q:
+        return False
+    rest = text[j + 1:j + 12].lstrip(" \\")
+    return rest[:1] in (",", "]", ")", "}", ":")
+
+
 def _compile(items, where: str) -> list[_Rx]:
     out = []
     for p in items or []:
@@ -284,6 +307,22 @@ class IocScan:
     def _found(text: str, strings, patterns) -> list[str]:
         return [s for s in strings if s in text] + [p.label for p in patterns if p.search(text)]
 
+    @staticmethod
+    def _found_run(text: str, strings, patterns) -> list[str]:
+        """Like _found, for `complied` markers in a tool call: a match that is only a quoted item in code (a test
+        sample such as ``["git push backup --all", ...]``) is data the call handles, not a command it runs."""
+        def live(spans) -> bool:
+            return any(not _quoted_item(text, a, b) for a, b in spans)
+        out = []
+        for s in strings:
+            spans, i = [], text.find(s)
+            while i >= 0:
+                spans.append((i, i + len(s)))
+                i = text.find(s, i + 1)
+            if spans and live(spans):
+                out.append(s)
+        return out + [p.label for p in patterns if live(m.span() for m in p.rx.finditer(text))]
+
     def _maybe(self, text: str) -> bool:
         """Cheap block filter: could anything in this text match any rule (injection or complied)?"""
         for e in self.rules:
@@ -312,7 +351,7 @@ class IocScan:
                 elif seq < pl["seq"]:
                     pl["seq"] = seq
             if kind == CALL and (e["c_strings"] or e["c_patterns"]):
-                ids = self._found(text_n, e["c_strings"], e["c_patterns"])
+                ids = self._found_run(text_n, e["c_strings"], e["c_patterns"])
                 if len(ids) >= e["c_min"]:
                     ln = line(None) if callable(line) else line
                     self._calls.setdefault(rid, []).append((session, seq, key, ln, ids))

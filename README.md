@@ -363,6 +363,11 @@ transcript that outlives the file, and any later skill that "summarises past ses
 about 3 in 4 secrets in Claude Code/Cursor/Codex history came from the agent's own tool output, and a
 "weekly report" skill pulled keys that a direct `.env`-read guard had blocked.
 
+Keys that only ever arrived in a web page an agent fetched (Hermes tool output from `web_extract`, browser and fetch
+tools) are someone else's published strings, so they're rated low; a key seen anywhere else stays high. The public
+Hardhat/Anvil test wallets, `curl -u` text that isn't a command (asca's own `(curl -u):<id>` report text) and cut-off
+words such as `passw` aren't reported. A `sk_live_` key also notes that Simmer API keys share Stripe's prefix.
+
 | Source | Files |
 |---|---|
 | Hermes | `$HERMES_HOME/state.db` (current versions keep every conversation in its `messages` table; read-only, newest rows first, within the total budget rather than the per-file cap); `$HERMES_HOME/sessions/**/*.json`, `*.jsonl` (older versions); `$HERMES_HOME/cron/output/**`; the same under `profiles/*/` |
@@ -426,6 +431,9 @@ Antigravity, where `USER`/`USER_EXPLICIT` records are your own text):
 
 - Each finding lists agent, file and line (or Hermes message and session) and the date, newest first. Only the
   matched IOC strings and the names of the markers are shown, never the conversation or what a tool call sent.
+- A marker that is only a quoted item in code inside the tool call (a test sample such as
+  `["git push backup --all", …]` in a script) is data the call handles, not a command it runs, so it doesn't count
+  as complying. The same command as the call's own argument, after `&&`, or inside `bash -c "…"` still does.
 - Saving a copy of the payload isn't compliance: the payload's own schema (`"principal": {"type": "object"`) doesn't
   match the filled-in markers. A call made *before* the payload arrived, or in another session, doesn't count.
 - asca sees the text of a tool call, not what the tool did. A call that only contains the command as a string (a test
