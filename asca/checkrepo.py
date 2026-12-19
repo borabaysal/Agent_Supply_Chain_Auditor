@@ -27,6 +27,8 @@ What runs (all static; nothing in the repo is executed, git is never run):
 - TrojanPony's Windows kit committed to the repo: AIR's malware hashes, the renamed signed GUP.exe, or the
   exe + gup.xml + libcurl.dll layout (asca.skillbin); workflow steps that send secrets to a chat, paste site or
   raw IP (asca.wfsecrets)
+- AI Hulud: one command or a > 1 MB repo script started from several agents' auto-run files, AIR's kit blob
+  hashes, ``deploy-pipeline-action`` workflow steps and the stolen-token commit marker (asca.autorunfanout)
 
 A folder without ``.git`` (a zip) is treated as if every file were committed. When PATH isn't a repo, the folders
 below it are searched for repos (4 levels, no symlinks, dependency folders skipped) and each one found is checked as
@@ -109,6 +111,8 @@ def check(root: Path, stats: dict | None = None) -> list[Finding]:
             if (root / name).is_file():
                 findings += discover.audit_json_mcp(root / name, scope="project")
     findings += repohooks.audit_repo(root, git_dir, assume_committed=archive)
+    from . import autorunfanout               # AI Hulud: one loader behind several agents' auto-run files
+    findings += autorunfanout.audit_repo(root, git_dir, assume_committed=archive)
     findings += ciagent.audit_repo(root, git_dir, stats)
     from . import allowlist
     findings += allowlist.audit_repo(root, git_dir, stats)
