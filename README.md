@@ -995,8 +995,9 @@ code, `$ ` prompts), not inside a sentence, an `echo` string or a comment.
 | `skill.unpinned-install`: a PyPI/npm/crate/gem/Go install with no exact version | low (never gated) |
 
 **The list.** Bloom's [affected-skills.csv](https://github.com/bloom-security/project-dibs/tree/main/skill-rotsquatting)
-has no licence, so asca doesn't ship a copy. Download it to the state folder once (an explicit network call;
-`scan` itself stays offline), or pass any file in the same format:
+has no licence, so asca doesn't ship a copy, and you should check Bloom's terms before redistributing yours.
+Download it to the state folder once for your own scans (an explicit network call; `scan` itself stays offline), or
+pass any file in the same format:
 
 ```bash
 asca-skills update-rotsquat-list                           # -> ~/.local/state/asca/skills/rotsquat-list.csv

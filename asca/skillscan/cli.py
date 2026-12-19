@@ -87,7 +87,14 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--timeout", type=float, default=180.0)
 
     rl = sub.add_parser("update-rotsquat-list",
-                        help="download Bloom Security's skill-rotsquatting list (Project Dibs) to the state folder")
+                        help="download Bloom Security's skill-rotsquatting list (Project Dibs) to the state folder "
+                             "for your own scans. asca doesn't bundle it: the list has no licence, so check Bloom's "
+                             "terms before redistributing it",
+                        description="Download Bloom Security's skill-rotsquatting list (Project Dibs, affected-skills.csv) "
+                                    "to the state folder, where `asca-skills scan` picks it up. This makes a network call "
+                                    "only when you run it; scan stays offline. asca doesn't "
+                                    "bundle the list: it has no licence, so check Bloom's terms before redistributing "
+                                    "your copy.")
     rl.add_argument("--timeout", type=float, default=60.0)
     rl.add_argument("-o", "--output", type=Path, help="where to write it (default <state>/rotsquat-list.csv)")
     return p
@@ -167,6 +174,9 @@ def run(argv: list[str] | None = None) -> int:
     if args.quarantine and not gate_rules:
         print("asca-skills: --quarantine needs --gate (which rules should block?)", file=sys.stderr)
         return 2
+    # The rotsquatting list is optional and not bundled (Bloom's CSV has no licence). Without it, scan stays fully
+    # offline and skill.dangling-reference degrades on purpose to what needs no list: the `@anthropic/` look-alike
+    # npm scope, plus skill.unpinned-install. A list passed with --rotsquat-list must load, or the scan exits 2.
     rotsquat = None
     list_path = args.rotsquat_list or (state / ROTSQUAT_FILE)
     try:
