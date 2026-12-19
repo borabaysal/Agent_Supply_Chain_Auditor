@@ -34,6 +34,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
+from . import fsutil
 from .model import Finding, Severity
 
 SYSTEM_DB = Path("/Library/Application Support/com.apple.TCC/TCC.db")
@@ -85,8 +86,15 @@ def classify(client: str, client_type: int) -> tuple[str, str] | None:
 
 def read_db(path: Path) -> tuple[list[dict] | None, str]:
     """(allowed rows or None, error). Read-only URI; immutable fallback when the WAL can't be created."""
-    if not path.exists():
+    # Path.exists() raises PermissionError on Python 3.10/3.11 when the folder is protected (it returns False from
+    # 3.12 on), and the system TCC folder is protected without Full Disk Access. Missing = nothing to read;
+    # not allowed to look = unreadable, reported low like any other read failure.
+    try:
+        path.stat()
+    except (FileNotFoundError, NotADirectoryError):
         return [], ""
+    except OSError as exc:
+        return None, f"not allowed to read it ({exc.strerror or exc})"
     last = ""
     for q in ("?mode=ro", "?mode=ro&immutable=1"):
         try:
@@ -154,7 +162,12 @@ def orphan_findings(grants: list[dict], installed: set[str]) -> tuple[list[Findi
             continue
         c, t = g["client"], g["client_type"]
         if t == 1 or c.startswith("/"):
-            if Path(c).exists():
+            try:
+                Path(c).stat()
+                continue
+            except (FileNotFoundError, NotADirectoryError):
+                pass
+            except OSError:               # can't look (protected folder): don't call an app missing
                 continue
         elif c.startswith("com.apple.") or c in installed:
             continue
@@ -219,7 +232,7 @@ def audit(stats: dict, *, home: Path | None = None, system_db: Path = SYSTEM_DB,
             grants += [{**r, "db": label} for r in rows]
     grants += [{**r, "db": "MDM profile"} for r in read_mdm(mdm_plist)]
     stats["tcc_read"] = [lbl for lbl, db in (("system", system_db), ("user", user_db))
-                         if lbl not in {u[0] for u in unreadable} and db.exists()]
+                         if lbl not in {u[0] for u in unreadable} and fsutil.exists(db)]
     if stats["tcc_read"]:
         stats["tcc_note"] = "asca could read TCC.db, so the app that launched it has Full Disk Access"
     for label, db, err in unreadable:

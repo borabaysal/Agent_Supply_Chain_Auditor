@@ -98,6 +98,7 @@ class _Secret:
     example_files: set = field(default_factory=set)
     by_root: dict = field(default_factory=dict)        # root label -> (root path, set of files)
     note: str = ""                                    # e.g. the IAM user a Bedrock key belongs to
+    web_only: bool = True                             # every copy came from a fetched web page (tool output)
 
 
 @dataclass
@@ -268,13 +269,19 @@ def scan_line(raw: str, following: str = ""):
             yield rule, label, identity, value
 
 
-def _record(found: dict, root: Root, where: str, rule: str, label: str, identity: str, value: str, fname: str):
+# Tools whose output is someone else's web page: a key in there was published by a stranger, not leaked by you.
+_WEB_TOOL = re.compile(r"(?i)web|browser|fetch|crawl|scrape|http_get|url")
+
+
+def _record(found: dict, root: Root, where: str, rule: str, label: str, identity: str, value: str, fname: str,
+            web: bool = False):
     h = hashlib.sha256(identity.encode("utf-8", "replace")).hexdigest()
     s = found.get(h)
     if s is None:
         preview = "(private key block; no preview)" if rule == "secret.private-key" else redact(value)
         s = found[h] = _Secret(rule, label, preview, root, note=secrets.owner_note(rule, value))
     s.count += 1
+    s.web_only = s.web_only and web
     s.files.add(fname)
     s.roots.add(root.agent)
     s.by_root.setdefault(root.agent, (root.path, set()))[1].add(fname)
@@ -401,9 +408,10 @@ def _scan_hermes_db(path: Path, root: Root, budget: Budget, found: dict) -> None
         extra = ", tool_calls" if "tool_calls" in cols else ", NULL"
         extra += ", timestamp" if "timestamp" in cols else ", NULL"
         extra += ", session_id" if "session_id" in cols else ", NULL"
+        extra += ", tool_name" if "tool_name" in cols else ", NULL"
         cap = max(0, budget.total_bytes - budget.used_bytes)
         read = 0
-        for mid, role, content, calls, ts, sid in con.execute(
+        for mid, role, content, calls, ts, sid, tool in con.execute(
                 f"SELECT id, role, content{extra} FROM messages ORDER BY id DESC"):
             text = "\n".join(x for x in (content, calls) if isinstance(x, str))
             if not text:
@@ -426,7 +434,8 @@ def _scan_hermes_db(path: Path, root: Root, budget: Budget, found: dict) -> None
                 for i, ln in enumerate(rows, 1):
                     following = "\n".join(rows[i:i + 6]) if "PRIVATE KEY" in ln else ""
                     for rule, label, ident, val in scan_line(unescape(ln), following):
-                        _record(found, root, f"{where}:{i}", rule, label, ident, val, str(path))
+                        _record(found, root, f"{where}:{i}", rule, label, ident, val, str(path),
+                                web=role == "tool" and isinstance(tool, str) and bool(_WEB_TOOL.search(tool)))
         budget.used_bytes += read
     finally:
         con.close()
@@ -616,6 +625,10 @@ def audit(roots: list[Root], stats: dict, budget: Budget | None = None,
         stats["session_agent_config_edits"] = se.calls
     for h, s in sorted(found.items(), key=lambda kv: (kv[1].root.agent, kv[1].label, kv[0])):
         sev = secrets.RULE_SEVERITY.get(s.rule, Severity.HIGH)
+        web = (" Every copy came from a web page an agent fetched, so it's someone else's published key, not yours; "
+               "rated low.") if s.web_only else ""
+        if s.web_only:
+            sev = min(sev, Severity.LOW)
         out.append(Finding(
             rule=RULE, category="secrets", severity=sev,
             title=f"{s.label} saved in agent session history",
@@ -623,7 +636,7 @@ def audit(roots: list[Root], stats: dict, budget: Budget | None = None,
             detail=(f"{s.preview} appears {s.count} time(s) in {len(s.files)} transcript file(s) "
                     f"({', '.join(sorted(s.roots))}). Examples: {', '.join(s.examples)}. Usually the agent's own "
                     f"tool output (it read a .env or printed a config); any later skill or agent that reads past "
-                    f"sessions gets the key.{s.note}"),
+                    f"sessions gets the key.{s.note}{web}"),
             remediation=REMEDIATION))
         if collect is not None:
             collect.append({"label": s.label, "hash": h, "preview": s.preview,
