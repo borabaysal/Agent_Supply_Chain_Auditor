@@ -15,6 +15,7 @@ from .. import yamlmini
 from ..model import Finding, Severity
 from . import bytecode
 from . import charset as CS
+from . import refs
 from . import rules as R
 from .lookalike import Matcher
 from .official import Official
@@ -565,12 +566,34 @@ def _skill_files(skill: Skill):
             yield p
 
 
-def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher, *, charset: bool = True) -> list[Finding]:
+def _ref_text(p: Path) -> str | None:
+    """A skill file's text for the reference extractor (asca.skillscan.refs); None for binaries/unreadable."""
+    if p.suffix.lower() in CS.BINARY_SUFFIXES:
+        return None
+    try:
+        with open(p, "rb") as fh:
+            raw = fh.read(MAX_FILE_BYTES)
+    except OSError:
+        return None
+    if b"\x00" in raw[:8192] or any(raw.startswith(m) for m in _BINARY_MAGIC):
+        return None
+    return raw.decode("utf-8", "replace")
+
+
+def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher, *, charset: bool = True,
+               dangling: bool = True, rotsquat: "refs.Snapshot | None" = None) -> list[Finding]:
+    """All checks for one skill. `dangling` (default on) adds skill.dangling-reference / skill.unpinned-install
+    from the install and fetch commands in the skill's files; `rotsquat` is the optional rotsquatting list."""
     findings: list[Finding] = []
     hits: list[_Hit] = []
     runs_things = False
+    texts: list[tuple[Path, str]] = []
     for p in _skill_files(skill):
         hits.extend(scan_file(p, official, charset=charset))
+        if dangling:
+            t = _ref_text(p)
+            if t is not None:
+                texts.append((p, t))
         if not runs_things:
             try:
                 runs_things = bool(R.EXEC_SIGNAL.search(p.read_bytes()[:MAX_FILE_BYTES].decode("utf-8", "replace")))
@@ -632,6 +655,8 @@ def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher, *, cha
             f.detail += f" Severity lowered ({why})."
         findings.append(f)
     findings += name_findings(skill, skills_matcher, official)
+    if dangling:     # not lowered for official/security skills: a claimable name is just as claimable there
+        findings += refs.findings(skill.name, texts, rotsquat)
     return findings
 
 
