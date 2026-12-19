@@ -4,6 +4,7 @@
                                    plus installed plugins, MCP servers and packages for look-alike names
   asca-skills check-name NAME      is NAME official, a look-alike, or unknown? (before you install it)
   asca-skills update-official      refresh the official list from the live Hermes/OpenClaw sources
+  asca-skills update-rotsquat-list download Bloom's skill-rotsquatting list (names nobody owns) for `scan`
 
   asca-skills restore NAME         put a quarantined skill back
   asca-skills gates                list the gate presets
@@ -24,8 +25,10 @@ from pathlib import Path
 from .. import __version__, discover, report
 from ..cli import _default_home, _default_install, _previous_state, apply_baseline
 from ..model import Finding, Report, Severity
-from . import apps, gate, official, scan
+from . import apps, gate, official, refs, scan
 from .. import fsutil
+
+ROTSQUAT_FILE = "rotsquat-list.csv"
 
 
 def _state_dir() -> Path:
@@ -47,6 +50,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-charset", action="store_true",
                    help="skip charset smuggling checks (UTF-16/GBK files, mojibake, 'decode as GBK, ignore errors'); "
                         "files with NUL bytes are then skipped as before")
+    s.add_argument("--no-dangling-refs", action="store_true",
+                   help="skip skill.dangling-reference / skill.unpinned-install (the names a skill's install and "
+                        "fetch commands point at)")
+    s.add_argument("--rotsquat-list", type=Path, metavar="CSV",
+                   help="rotsquatting list in Bloom's Project Dibs CSV format (default: <state>/rotsquat-list.csv "
+                        "if present; get it with `asca-skills update-rotsquat-list`)")
     s.add_argument("--site-packages", type=Path, action="append", default=[], metavar="DIR",
                    help="extra Python site-packages dir to check for look-alike packages (repeatable)")
     s.add_argument("--fail-on", default="high")
@@ -76,6 +85,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     u = sub.add_parser("update-official", help="refresh the official list from live sources")
     u.add_argument("--timeout", type=float, default=180.0)
+
+    rl = sub.add_parser("update-rotsquat-list",
+                        help="download Bloom Security's skill-rotsquatting list (Project Dibs) to the state folder")
+    rl.add_argument("--timeout", type=float, default=60.0)
+    rl.add_argument("-o", "--output", type=Path, help="where to write it (default <state>/rotsquat-list.csv)")
     return p
 
 
@@ -100,6 +114,16 @@ def run(argv: list[str] | None = None) -> int:
         ok, msg = gate.restore(args.name, args.quarantine)
         print(f"asca-skills: {msg}", file=sys.stdout if ok else sys.stderr)
         return 0 if ok else 2
+
+    if args.cmd == "update-rotsquat-list":
+        out = args.output or state / ROTSQUAT_FILE
+        try:
+            n = refs.fetch_bloom_csv(out, timeout=args.timeout)
+        except (OSError, ValueError) as exc:
+            print(f"asca-skills: couldn't download the rotsquatting list: {exc}", file=sys.stderr)
+            return 2
+        print(f"asca-skills: wrote {out}: {n} rows from {refs.BLOOM_CSV_URL}")
+        return 0
 
     if args.cmd == "update-official":
         state.mkdir(parents=True, exist_ok=True)
@@ -143,6 +167,18 @@ def run(argv: list[str] | None = None) -> int:
     if args.quarantine and not gate_rules:
         print("asca-skills: --quarantine needs --gate (which rules should block?)", file=sys.stderr)
         return 2
+    rotsquat = None
+    list_path = args.rotsquat_list or (state / ROTSQUAT_FILE)
+    try:
+        have_list = bool(args.rotsquat_list) or list_path.is_file()
+    except OSError:
+        have_list = False
+    if not args.no_dangling_refs and have_list:
+        try:
+            rotsquat = refs.load_snapshot(list_path)
+        except (OSError, ValueError, UnicodeDecodeError) as exc:
+            print(f"asca-skills: cannot read rotsquatting list: {exc}", file=sys.stderr)
+            return 2
     if args.paths:
         roots = []
         for p in args.paths:
@@ -159,11 +195,14 @@ def run(argv: list[str] | None = None) -> int:
     findings: list[Finding] = []
     owner: dict[str, scan.Skill] = {}
     for sk in skills:
-        for f in scan.scan_skill(sk, o, mm.skills, charset=not args.no_charset):
+        for f in scan.scan_skill(sk, o, mm.skills, charset=not args.no_charset,
+                                 dangling=not args.no_dangling_refs, rotsquat=rotsquat):
             owner[f.fingerprint] = sk
             findings.append(f)
     stats = {"skills_scanned": len(skills), "skill_roots": len(roots),
              "official_skills": len(o.skills), "official_plugins": len(o.plugins)}
+    if rotsquat is not None:
+        stats["rotsquat_list_names"] = len(rotsquat.entries)
     if not args.no_apps:
         if home:
             findings += apps.check_hermes_plugins(home, mm)

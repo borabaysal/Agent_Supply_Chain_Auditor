@@ -851,6 +851,7 @@ python3 -m asca.skillscan scan                       # auto-discovers Hermes, Op
 python3 -m asca.skillscan scan ./skills ~/Downloads/new-skill --no-apps
 python3 -m asca.skillscan check-name openclaw-core   # before you install something
 python3 -m asca.skillscan update-official            # refresh the official list from live sources
+python3 -m asca.skillscan update-rotsquat-list       # optional: Bloom's list of names skills install that nobody owns
 ```
 
 **Look-alike names.** Skill, plugin, MCP-server, package and app names are compared with an
@@ -884,6 +885,8 @@ official list:
 | bytecode (PyCache Trap) | `__pycache__/*.pyc` that Python would run instead of the visible source: a cache whose header matches the `.py` (or an unchecked hash-based cache) but whose code differs (`skill.bytecode-mismatch`, high) · a `.pyc` with no `.py` beside it, which `import` runs directly (`skill.bytecode-sourceless`, high) · orphan, foreign-version or malformed caches (`skill.bundled-bytecode`, low/medium) |
 
 - **Credential access plus an outbound sink in the same skill is critical** (the stealer shape).
+- **Install and fetch commands that point at names nobody owns** (`skill.dangling-reference`, skill rotsquatting;
+  on by default, `--no-dangling-refs` to skip): see [Skills that install names nobody owns](#skills-that-install-names-nobody-owns-skilldangling-reference).
 - **Oversight-loosening** ([arXiv 2610.37734](https://arxiv.org/abs/2610.37734): about 1 in 17 skills carry such a directive, and open-source scanners catch at most 46%):
   - Medium by default.
   - High when it's a concrete flag (`--no-verify` and the others) or sits in a script, *and* the skill also runs shell, `sudo` or package installs.
@@ -940,8 +943,8 @@ asca-skills restore <name> --quarantine ~/.local/state/asca/quarantine        # 
 
 | Preset | Blocks |
 |---|---|
-| `default` | near-certain signals only: hidden Unicode-tag instructions, base64 that decodes to commands, decode-and-run, credential access + outbound sink in one skill, fake password dialogs, Gatekeeper/Defender tampering, reverse shells, plugins impersonating a catalog entry, bytecode that runs different code than its source |
-| `strict` | `default` plus the ClawHavoc delivery tricks (password-protected archives, "run what's in this zip", capture services), keychain dumps, browser/wallet theft, concealment and override injections, bytecode with no source, and look-alike names at high or above |
+| `default` | near-certain signals only: hidden Unicode-tag instructions, base64 that decodes to commands, decode-and-run, credential access + outbound sink in one skill, fake password dialogs, Gatekeeper/Defender tampering, reverse shells, plugins impersonating a catalog entry, bytecode that runs different code than its source, installs of a name anyone can register today (`skill.dangling-reference`, high) |
+| `strict` | `default` plus the ClawHavoc delivery tricks (password-protected archives, "run what's in this zip", capture services), keychain dumps, browser/wallet theft, concealment and override injections, bytecode with no source, look-alike names at high or above, and owner-controlled or vendor-look-alike-scope installs (`skill.dangling-reference:medium`) |
 
 - **Context still applies:** a gate rule blocks only at high severity or above unless you add a
   suffix such as `:medium`. Quoted examples and security docs still only warn.
@@ -954,6 +957,51 @@ asca-skills restore <name> --quarantine ~/.local/state/asca/quarantine        # 
 
 Exit codes for `asca-skills scan`: 0 PASS, 1 FAIL (warnings at or above `--fail-on`), 2 error,
 **3 BLOCKED** (a gated finding; takes precedence).
+
+### Skills that install names nobody owns (`skill.dangling-reference`)
+
+A skill says `pip install X`, `npx -y Y`, `git clone https://github.com/o/r` or `docker run Z`, and agents run
+it on every machine it reaches. When X, Y, `o` or Z was deleted, renamed or never registered, whoever registers
+it first decides what those agents install. Bloom Security calls this
+[skill rotsquatting](https://bloom.security/blog/skill-rotsquatting) (Project Dibs, December 2026): 2,692 names
+in public skills that anyone can register, referenced by 5,183 skills, and 549 skills referencing packages under
+the npm scope `@anthropic/`, which isn't Anthropic's (Anthropic publishes under `@anthropic-ai/`).
+
+`asca-skills scan` reads every file in each skill folder as text (nothing is run or fetched) and extracts the names
+that install and fetch commands resolve: pip / `uv pip` / `uv add` / `uv tool install` / uvx (incl. `--from`) /
+pipx, npm / npx / pnpm (incl. `dlx`) / yarn / bun / bunx, `git clone` and GitHub URLs, raw.githubusercontent,
+GitHub Pages, jsDelivr and unpkg, `docker pull/run`, `brew tap/install`, `cargo install`, `gem install`,
+`go install`, `--install-extension`, Deno `npm:`/`jsr:` specifiers and MCP launch configs
+(`"command": "npx", "args": [...]`). Commands count where a shell statement starts (code fences, scripts, inline
+code, `$ ` prompts), not inside a sentence, an `echo` string or a comment.
+
+| Finding | Severity |
+|---|---|
+| Name is `Registerable` in the rotsquatting list | high (in `--gate default`) |
+| Name is `Owner-controlled` (only the parent account/scope/tap owner can create it; fails for everyone today) | medium (in `--gate strict`) |
+| npm package under `@anthropic/` (a vendor look-alike scope) | medium (in `--gate strict`) |
+| Name is `Protected by Bloom` (Bloom holds an inert placeholder there now) | low |
+| `skill.unpinned-install`: a PyPI/npm/crate/gem/Go install with no exact version | low (never gated) |
+
+**The list.** Bloom's [affected-skills.csv](https://github.com/bloom-security/project-dibs/tree/main/skill-rotsquatting)
+has no licence, so asca doesn't ship a copy. Download it to the state folder once (an explicit network call;
+`scan` itself stays offline), or pass any file in the same format:
+
+```bash
+asca-skills update-rotsquat-list                           # -> ~/.local/state/asca/skills/rotsquat-list.csv
+asca-skills scan --rotsquat-list ./affected-skills.csv     # or your own list (same columns)
+```
+
+Without a list, only the `@anthropic/` scope and unpinned installs are reported. Matching uses Bloom's columns
+`Reference Status`, `Rotted Reference Type` and `Rotted Reference Name`; a GitHub URL also matches a listed
+*account* (Bloom's largest cluster: 337 skills point at one deleted GitHub account).
+
+- **Measured** (list of 2026-12-19, 11,830 rows): on the 45 skills in a real Hermes skills folder, 1 high (a
+  GitHub link to an account that was renamed; the old name is free) and 53 low unpinned installs; on Hermes' 43
+  bundled skills, 0 high/medium and 22 low; on 135 archived skills, 0 high/medium and 122 low.
+- **Limits:** no registry lookups (a name that rotted after the list was published isn't caught); Python
+  `subprocess` argument lists and Dockerfile `FROM` lines aren't read; only the main `asca-skills` scan runs it
+  (the `asca` audit doesn't scan skill folders).
 
 ### Unpatched AI coding extensions (on by default; `--no-ide-extensions` to skip)
 
