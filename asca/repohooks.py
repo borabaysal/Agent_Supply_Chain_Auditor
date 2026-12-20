@@ -210,23 +210,28 @@ def _cursor_hooks(path: Path, doc: dict, committed: bool) -> list[Finding]:
     return out
 
 
+def task_command(t: dict) -> str:
+    """The command line a VS Code task runs: ``command`` + ``args`` of the task and its osx/linux/windows parts."""
+    parts = []
+    for scope in (t, t.get("osx"), t.get("linux"), t.get("windows")):
+        if isinstance(scope, dict):
+            c = scope.get("command")
+            if isinstance(c, str):
+                parts.append(c)
+            elif isinstance(c, dict) and isinstance(c.get("value"), str):
+                parts.append(c["value"])
+            parts += [a if isinstance(a, str) else str((a or {}).get("value", "")) for a in scope.get("args") or []
+                      if isinstance(a, (str, dict))]
+    return " ".join(p for p in parts if p) or "(no command)"
+
+
 def _vscode_tasks(path: Path, doc: dict, committed: bool) -> list[Finding]:
     out = []
     tasks = doc.get("tasks")
     for i, t in enumerate(tasks if isinstance(tasks, list) else []):
         if not isinstance(t, dict) or (t.get("runOptions") or {}).get("runOn") != "folderOpen":
             continue
-        parts = []
-        for scope in (t, t.get("osx"), t.get("linux"), t.get("windows")):
-            if isinstance(scope, dict):
-                c = scope.get("command")
-                if isinstance(c, str):
-                    parts.append(c)
-                elif isinstance(c, dict) and isinstance(c.get("value"), str):
-                    parts.append(c["value"])
-                parts += [a if isinstance(a, str) else str((a or {}).get("value", "")) for a in scope.get("args") or []
-                          if isinstance(a, (str, dict))]
-        cmd = " ".join(p for p in parts if p) or "(no command)"
+        cmd = task_command(t)
         out.append(_cmd_finding(f"tasks[{i}]", path, f"task \"{t.get('label', i)}\" on folder open", cmd, committed,
                                 "VS Code/Cursor"))
     return out
