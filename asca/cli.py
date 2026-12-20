@@ -159,6 +159,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip checking .github/workflows for coding agents that anyone can trigger")
     p.add_argument("--no-repo-hooks", action="store_true",
                    help="skip repo-supplied agent hooks (.claude/settings.json, .cursor/hooks.json, folder-open tasks)")
+    p.add_argument("--no-agent-autorun-fanout", action="store_true",
+                   help="skip AI Hulud checks: one command or a >1 MB repo script started from several agent "
+                        "auto-run files, AIR's kit hashes, deploy-pipeline-action steps and the commit marker in "
+                        "--repos, and ~/.cheopis / CHEOPIS_BUN_CACHE on this machine")
     p.add_argument("--github-token-scopes", action="store_true",
                    help="ONLINE: look up the scopes of GitHub tokens found locally (one HTTPS request per token, "
                         "sent only to that token's own GitHub host)")
@@ -451,6 +455,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             findings += _guard(githistory.audit_repo)(r, discover.resolve_git_dir(r), gh_budget, stats)
         if not args.no_repo_hooks:
             findings += _guard(repohooks.audit_repo)(r, discover.resolve_git_dir(r))
+        if not args.no_agent_autorun_fanout:   # AI Hulud (AIR, 10 Dec 2026): one loader behind several auto-run files
+            from . import autorunfanout
+            findings += _guard(autorunfanout.audit_repo)(r, discover.resolve_git_dir(r))
         if not args.no_ci_agents:
             findings += _guard(ciagent.audit_repo)(r, discover.resolve_git_dir(r), stats)
         if not args.no_agent_allowlist:
@@ -600,6 +607,10 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             if mcpsdk_global_npm() else []
         findings += _guard(knownmal.audit)(Path.home(), stats, env=env_or_none, sites=ksites, npm_roots=kroots,
                                    root=None if args.home_only else Path("/"))
+
+    if not args.no_agent_autorun_fanout:      # AI Hulud's loader runtime on this machine (AIR's host indicators)
+        from . import hostmalware
+        findings += _guard(hostmalware.audit_hulud)(Path.home(), env=env_or_none)
 
     if not args.no_vite:                      # the Vite kits' SSH key, sudoers file and dropped files (Lupovis)
         from . import devserver
