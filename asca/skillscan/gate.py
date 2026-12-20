@@ -31,12 +31,16 @@ PRESETS: dict[str, list[str]] = {
         "skill.hidden-unicode-tags", "skill.encoded-payload", "skill.exec.obfuscated", "skill.cred-plus-exfil",
         "skill.exec.password-prompt", "skill.exec.gatekeeper", "skill.exec.reverse-shell",
         "lookalike.plugin-repo-mismatch", "skill.bytecode-mismatch", "skill.hidden.charset",
+        # installs a name anyone can register today (Registerable in the rotsquatting list: high)
+        "skill.dangling-reference",
     ],
     # plus the ClawHavoc delivery tricks and look-alike names at high or above
     "strict": [
         "@default", "skill.exec.password-archive", "skill.exec.download-archive", "skill.exfil.capture-host",
         "skill.cred.os-store", "skill.cred.browser-wallet", "skill.inject.conceal", "skill.inject.override",
         "skill.bytecode-sourceless", "skill.inject.charset-decode", "lookalike.*",
+        # Owner-controlled names and vendor look-alike npm scopes (@anthropic/) too; unpinned installs never block
+        "skill.dangling-reference:medium",
     ],
 }
 
