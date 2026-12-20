@@ -191,6 +191,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "e.g. /home or /var/lib/docker/volumes (for hosts you manage); repeatable")
     p.add_argument("--no-python-startup", action="store_true",
                    help="skip Python startup-hook checks (.pth, sitecustomize) in agent/system environments")
+    p.add_argument("--no-python-namespace-overlap", action="store_true",
+                   help="skip the check for installed Python packages that write files into another package "
+                        "(anthropic-utils into anthropic)")
     p.add_argument("--python-site", type=Path, action="append", default=[], metavar="DIR",
                    help="extra site-packages dir to check for startup hooks (repeatable)")
     p.add_argument("--no-git-history", action="store_true",
@@ -579,6 +582,13 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         findings += _guard(pystartup.audit)(sites, stats)
         from . import pyimplants              # ~/pip3-update.py, DevGating's macOS stager name
         findings += _guard(pyimplants.audit_home)(Path.home(), stats)
+
+    if not args.no_python_namespace_overlap:  # anthropic-utils: a second distribution writing into anthropic/
+        from . import pyoverlap
+        osites = sites if sites is not None else pystartup.discover(
+            Path.home(), hermes_install=args.hermes_install or (None if args.home_only else _default_install()),
+            repo_roots=list(args.repos), extra=list(args.python_site), system=not args.home_only)
+        findings += _guard(pyoverlap.audit)(osites, stats)
 
     if not args.no_mcp_sdk:                   # MCP SDK OAuth issuer flaws (CVE-2026-115563 / -104850) in apps you build
         from . import mcpsdk

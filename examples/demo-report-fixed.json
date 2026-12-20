@@ -75,6 +75,7 @@
     "ide_app_files": 0,
     "python_sites": 1,
     "python_dists": 0,
+    "python_overlap_dists": 0,
     "mcp_sdk_installs": 0,
     "known_malicious_cache_entries": 0,
     "known_malicious_findings": 0,
