@@ -74,7 +74,9 @@ def _load(p: Path):
 
 
 def _reroot(p: Path, root: Path) -> Path:
-    return Path(root, *p.parts[1:]) if p.is_absolute() and str(root) != os.sep else p
+    if str(root) == os.sep or p.drive:
+        return p
+    return Path(root, *p.parts[1:]) if p.root else p
 
 
 def targets(home: Path, env: dict, root: Path | None, platform: str) -> list[tuple[str, Path, str]]:
@@ -86,7 +88,7 @@ def targets(home: Path, env: dict, root: Path | None, platform: str) -> list[tup
         if scope == "managed":
             if root is None:
                 continue
-            p = _reroot(p, root) if p.is_absolute() and not re.match(r"^[A-Za-z]:", str(p)) else p
+            p = _reroot(p, root)
         out.append((client, p, scope))
     if root is not None:
         for c, p, s in list(out):

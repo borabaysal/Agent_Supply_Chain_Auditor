@@ -258,12 +258,34 @@ def _skip_prefix(toks: list[str]) -> list[str]:
     return [t for t in toks[i:] if not re.match(r"^(?:\d?>>?|<|&>|\d?>&\d)", t)]
 
 
-def _resolve_path(word: str, *, home: Path, project: Path | None, cwd: Path | None, env: dict) -> tuple[Path | None, str]:
+def posix_rooted(w: str) -> bool:
+    """``/usr/bin/node`` or ``\\tools\\g.js``: rooted but no drive letter (not ``Path.is_absolute()`` on Windows)."""
+    return (w.startswith("/") and not w.startswith("//")) or (w.startswith("\\") and not w.startswith("\\\\"))
+
+
+def _abs(w: str, win: bool) -> tuple[bool, bool]:
+    """(absolute, knowable). On Windows a drive-less rooted path is resolved by the hook's shell (Git Bash maps ``/usr``,
+    ``/c/...`` through its own mount table), so asca can't tell where it points."""
+    if re.match(r"^[A-Za-z]:[\\/]", w) or w.startswith(("\\\\", "//")):
+        return True, True
+    if posix_rooted(w):
+        return True, not win
+    return Path(w).is_absolute(), True
+
+
+def _win(windows: bool | None) -> bool:
+    return os.name == "nt" if windows is None else windows
+
+
+def _resolve_path(word: str, *, home: Path, project: Path | None, cwd: Path | None, env: dict,
+                  windows: bool | None = None) -> tuple[Path | None, str]:
     w = expand(word, home=home, project=project, env=env)
     if w is None:
         return None, "unknown"
     p = Path(w)
-    if not (p.is_absolute() or re.match(r"^[A-Za-z]:[\\/]", w) or w.startswith("\\\\")):
+    if not _abs(word, _win(windows))[1]:
+        return None, "unknown"
+    if not _abs(w, False)[0]:
         if cwd is None:
             return None, "unknown"
         p = cwd / w
@@ -284,7 +306,7 @@ def resolve(command: str, *, home: Path, env: dict | None = None, project: Path 
         seg, cd = _segment(command)
         if cd is not None:
             c = expand(cd, home=home, project=project, env=env)
-            cwd = Path(c) if c and (Path(c).is_absolute() or re.match(r"^[A-Za-z]:[\\/]", c)) else (
+            cwd = Path(c) if c and _abs(c, _win(windows)) == (True, True) else (
                 (project / c) if (c and project is not None) else None)
         if project is not None:
             for form in ("$(git rev-parse --show-toplevel)", "`git rev-parse --show-toplevel`"):
@@ -340,13 +362,15 @@ def resolve(command: str, *, home: Path, env: dict | None = None, project: Path 
         if base_noext in ("pwsh", "powershell") and not re.search(r"\.ps1$", rest[i], re.I):
             res.inline = True
             return res
-        res.script, res.script_state = _resolve_path(rest[i], home=home, project=project, cwd=cwd, env=env)
+        res.script, res.script_state = _resolve_path(rest[i], home=home, project=project, cwd=cwd, env=env,
+                                                     windows=windows)
         if res.script_state == "missing" and not re.search(r"[\\/.]", rest[i]):
             res.script, res.script_state = None, "unknown"   # `python3 manage` / `node app`: module-ish, not a path
         return res
     # the program itself
     if re.search(r"[\\/]", first) or first.startswith("~"):
-        res.script, res.script_state = _resolve_path(first, home=home, project=project, cwd=cwd, env=env)
+        res.script, res.script_state = _resolve_path(first, home=home, project=project, cwd=cwd, env=env,
+                                                     windows=windows)
     else:
         found, state = which(first, env=env, home=home, windows=windows)
         if state == "found":
@@ -370,7 +394,7 @@ def _interp(name: str, *, home: Path, project: Path | None, env: dict, windows: 
         if w is None:
             return None, "unknown"
         p = Path(w)
-        if not (p.is_absolute() or re.match(r"^[A-Za-z]:[\\/]", w)):
+        if not _abs(name, _win(windows))[1] or not _abs(w, False)[0]:
             return None, "unknown"
         return (p, "found") if fsutil.is_file(p) else (p, "missing")
     return which(name, env=env, home=home, windows=windows)

@@ -29,6 +29,7 @@ def hooks_doc(cmd, event="PreToolUse", matcher="Bash", **extra) -> dict:
 
 def _audit(home, **kw):
     kw.setdefault("env", {})
+    kw.setdefault("platform", "linux")           # hermetic: POSIX path semantics unless a test asks for Windows
     stats = {}
     return hs.audit(home, stats, **kw), stats
 
@@ -319,7 +320,7 @@ def test_silent_exit2(home, tmp_path, name, text, client, flagged):
 ])
 def test_resolve(cmd, interp, script, inline, home, tmp_path):
     proj = tmp_path / "p"
-    r = hookcmd.resolve(cmd, home=home, env={}, project=proj)
+    r = hookcmd.resolve(cmd, home=home, env={}, project=proj, windows=False)
     assert r.interpreter == interp and r.inline is inline
     want = None if script is None else Path(script.replace("~", str(home)).replace("<p>", str(proj)))
     assert r.script == want
@@ -355,6 +356,21 @@ def test_windows_split_keeps_backslashes():
     assert r.script == Path(r"C:\g\s.ps1") and r.interpreter == "powershell"
 
 
+def test_windows_posix_rooted_paths_are_unknown(home):
+    """On Windows the hook's shell (Git Bash) maps /usr, /c/... itself: asca says unknown, never missing."""
+    s = _w(home / "guard", "#!/nonexistent/python9\nimport sys\n")
+    for cmd in ("/nonexistent/bin/node g.js", "bash /nonexistent/g.sh", s.as_posix()):
+        r = hookcmd.resolve(cmd, home=home, env={}, windows=True)
+        assert "missing" not in (r.script_state, r.interp_state), cmd
+    _j(home / ".claude" / "settings.json", hooks_doc(f"/nonexistent/bin/node {(home / 'g.js').as_posix()}"))
+    assert [f for f in _audit(home, platform="win32")[0] if "interpreter" in f.subject] == []
+
+
+def test_reroot_posix_paths_on_any_os(tmp_path):
+    assert hs._reroot(Path("/etc/codex/hooks.json"), tmp_path) == tmp_path / "etc" / "codex" / "hooks.json"
+    assert hs._reroot(Path("/etc/x"), Path(os.sep)) == Path("/etc/x")
+
+
 def test_windows_pathext_lookup(tmp_path):
     d = tmp_path / "npm"
     _w(d / "guard-cli.CMD", "@echo off\n")
@@ -365,7 +381,7 @@ def test_windows_pathext_lookup(tmp_path):
 
 def test_codex_command_windows(home, tmp_path):
     s = _w(home / "g.py", PY_SHELL)
-    doc = hooks_doc("python3 /nonexistent/never.py", commandWindows=f"python3 {s.as_posix()}")
+    doc = hooks_doc("python3 /nonexistent/never.py", commandWindows=f"python3 ~/{s.name}")   # home-relative: any OS
     _j(tmp_path / "ch" / "hooks.json", doc)
     env = {"CODEX_HOME": str(tmp_path / "ch")}
     fs, _ = _audit(home, env=env, platform="win32", root=None)
