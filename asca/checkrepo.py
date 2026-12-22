@@ -47,6 +47,7 @@ import os
 import re
 import socket
 import sys
+import time
 from html import escape
 from pathlib import Path
 
@@ -242,8 +243,11 @@ def run(argv: list[str]) -> int:
     p.add_argument("path", type=Path)
     p.add_argument("--fail-on", default="medium", help="severity that makes the verdict 'don't open' (default medium)")
     p.add_argument("--json", action="store_true", help="print findings as JSON (same as --format json)")
-    p.add_argument("--format", choices=("text", "json", "sarif"), default="text",
-                   help="stdout format (sarif: SARIF 2.1.0 for code scanning, paths relative to PATH)")
+    p.add_argument("--format", choices=("text", "json", "sarif", "ndjson"), default="text",
+                   help="stdout format (sarif: SARIF 2.1.0 for code scanning, paths relative to PATH; ndjson: one "
+                        "JSON line per finding + a summary line, for SIEMs)")
+    p.add_argument("--ocsf", action="store_true",
+                   help="with --format ndjson: each line is an OCSF Detection Finding (class 2004), no summary line")
     p.add_argument("--telegram", choices=["never", "always"], default="never", help="send the verdict to Telegram")
     p.add_argument("--telegram-chat")
     p.add_argument("--env-file", type=Path)
@@ -255,6 +259,10 @@ def run(argv: list[str]) -> int:
     p.add_argument("--known-lure-hosts", type=Path, action="append", default=[], metavar="FILE",
                    help="extra fake-recruiter clone hosts, one per line (# comments); repeatable")
     args = p.parse_args(argv)
+    started = time.time()
+    if args.ocsf and ("json" if args.json else args.format) != "ndjson":
+        print("asca check-repo: --ocsf needs --format ndjson", file=sys.stderr)
+        return 2
     root = args.path.expanduser()
     if not root.is_dir():
         print(f"asca check-repo: {root} is not a folder", file=sys.stderr)
@@ -277,7 +285,7 @@ def run(argv: list[str]) -> int:
     if fmt == "sarif":
         from . import sarif
         print(json.dumps(sarif.to_sarif(findings, root=root.resolve(), command="asca check-repo"), indent=1))
-    elif fmt == "json":
+    elif fmt in ("json", "ndjson"):
         out = {"tool": "asca check-repo", "version": __version__, "path": str(root), "ok": ok, "verdict": line,
                "findings": [f.to_dict() for f in findings]}
         if not info["is_repo"]:                 # keys added only for non-repo folders: repo output is unchanged
@@ -286,7 +294,13 @@ def run(argv: list[str]) -> int:
             out["truncated"] = info["truncated"]
             for d, f in zip(out["findings"], findings):
                 d["repo"] = info["repo_of"].get(f.fingerprint, "")
-        print(json.dumps(out, indent=1))
+        if fmt == "json":
+            print(json.dumps(out, indent=1))
+        else:                                   # NDJSON from the same document: same order, same fields
+            from . import ndjson
+            out.update(result="PASS" if ok else "FAIL", fail_on=fail_on.name.lower())
+            ndjson.write(ndjson.render(out, host=args.host_label, started=started, ended=time.time(),
+                                       ocsf=args.ocsf, extra={"path": str(root), "verdict": line}))
     else:
         print(line)
         if head:

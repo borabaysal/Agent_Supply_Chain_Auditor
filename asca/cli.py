@@ -257,8 +257,11 @@ def build_parser() -> argparse.ArgumentParser:
                         "reported again")
     p.add_argument("-o", "--output", type=Path, default=Path("asca-report"),
                    help="output path prefix; writes PREFIX.md and PREFIX.json (default: ./asca-report)")
-    p.add_argument("--format", choices=("text", "json", "sarif", "none"), default="text",
-                   help="stdout format (sarif: SARIF 2.1.0 for code scanning; see asca/sarif.py)")
+    p.add_argument("--format", choices=("text", "json", "sarif", "ndjson", "none"), default="text",
+                   help="stdout format (sarif: SARIF 2.1.0 for code scanning; see asca/sarif.py. ndjson: one JSON "
+                        "line per finding + a summary line, for SIEMs: `asca --format ndjson >> asca.ndjson`)")
+    p.add_argument("--ocsf", action="store_true",
+                   help="with --format ndjson: each line is an OCSF Detection Finding (class 2004), no summary line")
     p.add_argument("--telegram", choices=("never", "fail", "always", "change"), default="never",
                    help="send a Telegram alert: never | fail (only on FAIL) | always | change (when result or "
                         "failing set differs from the previous run)")
@@ -333,6 +336,9 @@ def run(argv: list[str] | None = None) -> int:
         args.org_domains = parse_org_domains(args.org_domain)
     except ValueError as exc:
         print(f"asca: {exc}", file=sys.stderr)
+        return 2
+    if args.ocsf and args.format != "ndjson":
+        print("asca: --ocsf needs --format ndjson", file=sys.stderr)
         return 2
 
     from . import progress
@@ -797,6 +803,12 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         root = args.repos[0].expanduser() if len(args.repos) == 1 and args.repos[0].expanduser().is_dir() else None
         sys.stdout.write(json.dumps(sarif.to_sarif(findings, root=root, command="asca", owners=owner_cols),
                                     indent=1) + "\n")
+    elif args.format == "ndjson":             # built from the --format json document: same order, same redaction
+        from . import ndjson
+        ended = time.time()
+        ndjson.write(ndjson.render(json.loads(report.to_json(rep)), host=args.host_label, ocsf=args.ocsf,
+                                   started=ended - (time.monotonic() - started), ended=ended,
+                                   baseline_used=bool(args.baseline)))
     elif args.format == "text":
         _print_summary(rep, md_path, json_path, took=time.monotonic() - started)
 
@@ -822,11 +834,12 @@ def _maybe_alert(args, rep: Report, md_path: Path, prev) -> int:
     mode = args.telegram
     if mode == "never" or (mode == "fail" and rep.passed):
         return 0
+    status_out = sys.stderr if getattr(args, "format", "") == "ndjson" else sys.stdout   # keep NDJSON stdout pure
     if mode == "change":
         now = ("PASS" if rep.passed else "FAIL", frozenset(f.fingerprint for f in rep.failing),
                frozenset(f.fingerprint for f in rep.findings if f.baseline == "expired"))   # an expiry is a change
         if prev == now:
-            print("asca: telegram: result unchanged since last run; no alert")
+            print("asca: telegram: result unchanged since last run; no alert", file=status_out)
             return 0
     token, chat = report.resolve_telegram(args.telegram_chat, args.env_file)
     if not token or not chat:
@@ -835,7 +848,7 @@ def _maybe_alert(args, rep: Report, md_path: Path, prev) -> int:
         return 2
     text = report.telegram_text(rep, host=args.host_label, report_path=str(md_path.resolve()))
     ok, desc = report.send_telegram(text, token=token, chat_id=chat)
-    print(f"asca: telegram: {desc}", file=sys.stderr if not ok else sys.stdout)
+    print(f"asca: telegram: {desc}", file=sys.stderr if not ok else status_out)
     return 0 if ok else 2
 
 

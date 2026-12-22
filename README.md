@@ -209,11 +209,14 @@ asca --mcp-config ./some/mcp.json      # extra MCP client config
 asca --fail-on critical                # threshold: info|low|medium|high|critical (default high)
 asca -o reports/2026-10-05             # writes reports/2026-10-05.md and .json
 asca --format json                     # machine-readable on stdout
+asca --format ndjson >> asca.ndjson   # one line per finding + a summary line, for SIEMs (--ocsf: OCSF)
 asca --no-session-history              # skip transcript scanning (on by default)
 asca --session-budget-mb 4096          # read more history per run (default 1024 MiB, newest first)
 asca --model-hash-budget-mb 20000      # verify more cached model weights per run (default 2048 MiB)
 asca --instructions-dir ~/shared       # also look for stray AGENTS.md/CLAUDE.md here
 ```
+
+Output formats, NDJSON/OCSF fields and SIEM forwarding: [Output formats](#output-formats-text-json-sarif-ndjson-for-siems).
 
 ### Agents on this host (every run)
 
@@ -251,6 +254,58 @@ tip: --repos is your whole home folder; this can take minutes. Point it at your 
 before starting it.
 
 Exit codes: `0` PASS · `1` FAIL · `2` usage/config/alert-delivery error.
+
+### Output formats (text, JSON, SARIF, NDJSON for SIEMs)
+
+`--format` picks what goes to stdout; the `.md` and `.json` report files are written either way. `asca`,
+`asca check-repo` and `asca-skills scan` take the same values (`asca-skills` has no `sarif`, `check-repo` no `none`):
+
+| `--format` | stdout |
+|---|---|
+| `text` (default) | the summary you read in a terminal |
+| `json` | the full report document (findings, counts, agents, stats) |
+| `sarif` | SARIF 2.1.0 for code scanning ([In CI: SARIF and the GitHub Action](#in-ci-sarif-and-the-github-action)) |
+| `ndjson` | one JSON object per line: a `finding` line per finding, then one `summary` line |
+| `ndjson --ocsf` | one [OCSF Detection Finding](https://schema.ocsf.io/1.10.0/classes/detection_finding) per line, no summary line |
+| `none` | nothing (reports and alerts only) |
+
+**NDJSON** is for SIEMs and log forwarders: UTF-8, one compact object per line, every line ends in `\n` (also on
+Windows, also when stdout is redirected), so a file that runs append to is a valid stream. Finding lines come in the
+same order as `--format json` and *are* the JSON finding objects (same keys, same values, same redaction: secrets only
+as the masked preview, never raw), with `type: "finding"`, `time` (scan end, ISO 8601 UTC), `host` (`--host-label`),
+`asca_version` and `tool` in front, plus `baseline`: `null` without `--baseline`, else `new` / `suppressed` /
+`expired`. The `summary` line carries `host`, `asca_version`, `scan_start`, `scan_end`, `duration_s`, `result`
+(PASS/FAIL per `--fail-on`), `fail_on`, `findings`, `counts` per severity, `suppressed`, and the baseline numbers
+(`baseline_entries`, `baseline_expired`, `baseline_no_review_date`) when a baseline was used (`check-repo` adds `path`
+and `verdict`, `asca-skills` adds `blocked`). Under `--format ndjson`, Telegram status messages go to stderr so the
+stream stays pure. Exit codes don't change.
+
+```text
+{"type":"finding","time":"2026-12-22T07:00:12.481Z","host":"build-01","asca_version":"0.16.0","tool":"agent-supply-chain-auditor","rule":"git.fsmonitor","category":"repo-config","severity":"critical","title":"core.fsmonitor names a program git runs on every index refresh","location":"/home/demo/work/take-home/.git/config:3","subject":"core.fsmonitor",…,"fingerprint":"03f141d7baaf4472","baseline":null}
+{"type":"summary","time":"2026-12-22T07:00:12.481Z","host":"build-01","asca_version":"0.16.0","tool":"agent-supply-chain-auditor","scan_start":"2026-12-22T07:00:11.196Z","scan_end":"2026-12-22T07:00:12.481Z","duration_s":1.285,"result":"FAIL","fail_on":"high","findings":16,"counts":{"critical":2,"high":9,"medium":4,"low":0,"info":1,"suppressed":0},"suppressed":0,"baseline":false}
+```
+
+**`--ocsf`** maps each finding to the OCSF Detection Finding class, schema version 1.10.0 (`asca/ndjson.py`
+records the version and schema URL): `class_uid` 2004, `category_uid` 2 (Findings), `activity_id` 1 (Create),
+`type_uid` 200401, `severity_id` info=1, low=2, medium=3, high=4, critical=5, `status_id` 1 New (3 Suppressed for
+a finding your baseline accepts; an expired acceptance is New again with a `status_detail`), `time` in epoch
+milliseconds, `metadata.product` `{name: "asca", vendor_name, version}`, `metadata.version` = the OCSF version,
+`finding_info` `{uid: fingerprint, title, desc: detail, types: [rule]}`, `device.hostname`, `resources[0].name` =
+location, `remediation.desc`, and the remaining asca fields under `unmapped`. There's no summary line under `--ocsf`,
+so every line is the same OCSF class; use plain `--format ndjson` or the JSON report for the run result.
+
+asca has no network code for this: run it from your scheduler and let the agent you already have ship the file.
+
+```bash
+asca --format ndjson --host-label "$(hostname)" >> /var/log/asca/asca.ndjson           # asca-native lines
+asca --format ndjson --ocsf >> /var/log/asca/asca-ocsf.ndjson                           # OCSF Detection Findings
+asca check-repo ~/Downloads/take-home --format ndjson >> /var/log/asca/check-repo.ndjson
+```
+
+- **Splunk Universal Forwarder:** `[monitor:///var/log/asca/asca.ndjson]` with `sourcetype = _json` in `inputs.conf`.
+- **Elastic Agent / Filebeat:** a `filestream` input on the file with the `ndjson` parser (`parsers: - ndjson: {target: ""}`).
+- **Fluent Bit:** `[INPUT] Name tail, Path /var/log/asca/*.ndjson, Parser json`.
+- **Azure Monitor Agent:** a Data Collection Rule with a custom JSON log source on `/var/log/asca/*.ndjson`.
 
 ### Accepting a risk (baseline)
 
