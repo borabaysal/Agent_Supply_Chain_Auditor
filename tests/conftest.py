@@ -279,6 +279,15 @@ def _no_host_agent_extras(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_localappdata(monkeypatch):
+    """host.leaderboardcoup reads %LOCALAPPDATA% on Windows: tests see only their own home unless they pass env."""
+    from asca import hostmalware
+    real = hostmalware.audit_leaderboardcoup
+    monkeypatch.setattr(hostmalware, "audit_leaderboardcoup",
+                        lambda home, env=None: real(home, env={} if env is None else env))
+
+
+@pytest.fixture(autouse=True)
 def _no_host_apps_in_discovery(monkeypatch):
     """The "agents on this host" section reads /Applications; tests see only apps they plant in their home."""
     from asca import discovery

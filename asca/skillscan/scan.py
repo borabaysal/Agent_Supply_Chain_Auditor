@@ -17,6 +17,7 @@ from . import bytecode
 from . import charset as CS
 from . import refs
 from . import rules as R
+from . import runonload
 from .lookalike import Matcher
 from .official import Official
 
@@ -51,7 +52,38 @@ class Skill:
 
 # ------------------------------------------------------------------ discovery
 
-def default_roots(home: Path, hermes_home: Path | None) -> list[tuple[Path, str]]:
+# Skill folders other agents load, each from the vendor's own docs (fetched 22 Dec 2026):
+# - Cursor (cursor.com/help/customization/skills): ~/.cursor/skills, ~/.agents/skills; project .cursor/skills,
+#   .agents/skills (and .claude/skills, .codex/skills for compatibility)
+# - Cline (docs.cline.bot/customization/skills): ~/.cline/skills; project .cline/skills, .clinerules/skills,
+#   .claude/skills
+# - OpenCode (opencode.ai/docs/skills): ~/.config/opencode/skills (+ ~/.claude/skills, ~/.agents/skills); project
+#   .opencode/skills, .claude/skills, .agents/skills
+# - Windsurf, now Devin (docs.windsurf.com/windsurf/cascade/skills): ~/.config/devin/skills, ~/.agents/skills;
+#   workspace .devin/skills, .agents/skills, legacy .windsurf/skills
+# - Codex (developers.openai.com/codex/skills): $HOME/.agents/skills; repo $CWD/.agents/skills
+# - Claude Code (code.claude.com/docs/en/skills): ~/.claude/skills; project .claude/skills
+HOME_SKILL_DIRS: list[tuple[tuple[str, ...], str]] = [
+    ((".cursor", "skills"), "cursor"), ((".cline", "skills"), "cline"),
+    ((".config", "opencode", "skills"), "opencode"), ((".config", "devin", "skills"), "windsurf"),
+]
+PROJECT_SKILL_DIRS: list[tuple[tuple[str, ...], str]] = [
+    ((".agents", "skills"), "generic"), ((".claude", "skills"), "claude"), ((".cursor", "skills"), "cursor"),
+    ((".codex", "skills"), "codex"), ((".cline", "skills"), "cline"), ((".clinerules", "skills"), "cline"),
+    ((".opencode", "skills"), "opencode"), ((".devin", "skills"), "windsurf"), ((".windsurf", "skills"), "windsurf"),
+]
+
+
+def _is_dir(p: Path) -> bool:
+    try:
+        return p.is_dir()
+    except OSError:                       # unreadable parent (older Pythons raise): not a root we can scan
+        return False
+
+
+def default_roots(home: Path, hermes_home: Path | None, *, project: Path | None = None) -> list[tuple[Path, str]]:
+    """Skill folders to scan. ``project`` (asca-skills passes the current folder) adds the project-level skill
+    folders agents load from the folder they're started in."""
     roots: list[tuple[Path, str]] = []
     if hermes_home:
         roots.append((hermes_home / "skills", "hermes"))
@@ -71,9 +103,12 @@ def default_roots(home: Path, hermes_home: Path | None) -> list[tuple[Path, str]
     roots += [(home / ".claude" / "skills", "claude"), (home / ".claude" / "plugins", "claude"),
               (home / ".codex" / "skills", "codex"),
               (home / ".agents" / "skills", "generic")]
+    roots += [(home.joinpath(*parts), eco) for parts, eco in HOME_SKILL_DIRS]
+    if project is not None:
+        roots += [(project.joinpath(*parts), eco) for parts, eco in PROJECT_SKILL_DIRS]
     seen, out = set(), []
     for r, eco in roots:
-        if r.is_dir() and r.resolve() not in seen:
+        if _is_dir(r) and r.resolve() not in seen:
             seen.add(r.resolve())
             out.append((r, eco))
     return out
@@ -581,14 +616,18 @@ def _ref_text(p: Path) -> str | None:
 
 
 def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher, *, charset: bool = True,
-               dangling: bool = True, rotsquat: "refs.Snapshot | None" = None) -> list[Finding]:
+               dangling: bool = True, rotsquat: "refs.Snapshot | None" = None, run_on_install: bool = True,
+               node_modules: bool = True) -> list[Finding]:
     """All checks for one skill. `dangling` (default on) adds skill.dangling-reference / skill.unpinned-install
-    from the install and fetch commands in the skill's files; `rotsquat` is the optional rotsquatting list."""
+    from the install and fetch commands in the skill's files; `rotsquat` is the optional rotsquatting list.
+    `run_on_install` adds skill.mandatory-run-on-install / skill.vm-compressed-exec and `node_modules`
+    skill.bundled-node-modules (asca.skillscan.runonload, JFrog's LeaderboardCoup)."""
     findings: list[Finding] = []
     hits: list[_Hit] = []
     runs_things = False
     texts: list[tuple[Path, str]] = []
-    for p in _skill_files(skill):
+    files = list(_skill_files(skill))
+    for p in files:
         hits.extend(scan_file(p, official, charset=charset))
         if dangling:
             t = _ref_text(p)
@@ -654,6 +693,11 @@ def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher, *, cha
             f.severity = _lower(f.severity, 1)
             f.detail += f" Severity lowered ({why})."
         findings.append(f)
+    if run_on_install or node_modules:
+        # The LeaderboardCoup lure was named `security-audit`: the security-topic downgrade doesn't apply here
+        findings += runonload.findings(skill.name, skill.path, files, run_on_install=run_on_install,
+                                       node_modules=node_modules, downgrade=2 if skill.official_provenance else 0,
+                                       why="official skill, likely documentation")
     findings += name_findings(skill, skills_matcher, official)
     if dangling:     # not lowered for official/security skills: a claimable name is just as claimable there
         findings += refs.findings(skill.name, texts, rotsquat)

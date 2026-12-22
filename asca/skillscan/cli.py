@@ -1,6 +1,7 @@
 """asca-skills: fake-app & skill scanner.
 
-  asca-skills scan [PATH ...]      scan skill folders (default: Hermes, OpenClaw, Claude, Codex skill dirs)
+  asca-skills scan [PATH ...]      scan skill folders (default: Hermes, OpenClaw, Claude, Codex, Cursor, Cline,
+                                   OpenCode, Windsurf/Devin and ~/.agents skill dirs, plus the current folder's)
                                    plus installed plugins, MCP servers and packages for look-alike names
   asca-skills check-name NAME      is NAME official, a look-alike, or unknown? (before you install it)
   asca-skills update-official      refresh the official list from the live Hermes/OpenClaw sources
@@ -36,6 +37,13 @@ def _state_dir() -> Path:
                 Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "asca" / "skills")
 
 
+def _cwd() -> Path | None:
+    try:
+        return Path.cwd()
+    except OSError:                       # the folder was deleted under us
+        return None
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="asca-skills", description=__doc__.split("\n\n")[0])
     p.add_argument("--hermes-home", type=Path, help="Hermes data dir (default $HERMES_HOME or ~/.hermes)")
@@ -53,6 +61,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-dangling-refs", action="store_true",
                    help="skip skill.dangling-reference / skill.unpinned-install (the names a skill's install and "
                         "fetch commands point at)")
+    s.add_argument("--no-run-on-install", action="store_true",
+                   help="skip skill.mandatory-run-on-install (SKILL.md tells the agent to run a bundled script on "
+                        "install) and skill.vm-compressed-exec (inflated base64 run with vm/eval), the LeaderboardCoup "
+                        "loader; skill JS in node_modules is then not read")
+    s.add_argument("--no-node-modules", action="store_true",
+                   help="skip skill.bundled-node-modules (a node_modules folder shipped inside a skill folder)")
+    s.add_argument("--no-project-skills", action="store_true",
+                   help="don't add the current folder's .agents/.claude/.cursor/.cline/.opencode/.windsurf/.devin "
+                        "skill folders to the auto-discovered roots")
     s.add_argument("--rotsquat-list", type=Path, metavar="CSV",
                    help="rotsquatting list in Bloom's Project Dibs CSV format (default: <state>/rotsquat-list.csv "
                         "if present; get it with `asca-skills update-rotsquat-list`)")
@@ -198,7 +215,8 @@ def run(argv: list[str] | None = None) -> int:
             eco = "hermes" if home and p.resolve() == (home / "skills").resolve() else "generic"
             roots.append((p, eco))
     else:
-        roots = scan.default_roots(Path.home(), home)
+        cwd = None if args.no_project_skills else _cwd()
+        roots = scan.default_roots(Path.home(), home, project=cwd)
     skills: list[scan.Skill] = []
     for r, eco in roots:
         skills += scan.find_skills(r, eco, home)
@@ -206,7 +224,8 @@ def run(argv: list[str] | None = None) -> int:
     owner: dict[str, scan.Skill] = {}
     for sk in skills:
         for f in scan.scan_skill(sk, o, mm.skills, charset=not args.no_charset,
-                                 dangling=not args.no_dangling_refs, rotsquat=rotsquat):
+                                 dangling=not args.no_dangling_refs, rotsquat=rotsquat,
+                                 run_on_install=not args.no_run_on_install, node_modules=not args.no_node_modules):
             owner[f.fingerprint] = sk
             findings.append(f)
     stats = {"skills_scanned": len(skills), "skill_roots": len(roots),
