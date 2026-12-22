@@ -111,6 +111,8 @@ def check(root: Path, stats: dict | None = None) -> list[Finding]:
             if (root / name).is_file():
                 findings += discover.audit_json_mcp(root / name, scope="project")
     findings += repohooks.audit_repo(root, git_dir, assume_committed=archive)
+    from . import hooksafety                  # guard scripts that eval tool input / fail open; dead guard hooks
+    findings += hooksafety.audit_repo(root, stats=stats)
     from . import autorunfanout               # AI Hulud: one loader behind several agents' auto-run files
     findings += autorunfanout.audit_repo(root, git_dir, assume_committed=archive)
     findings += ciagent.audit_repo(root, git_dir, stats)
