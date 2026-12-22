@@ -47,6 +47,21 @@ token is stored anywhere: PyPI trusts this repository's workflow through OpenID 
 A version number can't be reused on PyPI, even after you delete it there. If something fails after the TestPyPI
 step, fix it, bump to the next version and tag again.
 
+## Refreshing the malware-advisory snapshot
+
+`asca/data/mal_advisories.json` (the `--no-mal-snapshot` check) is data, refreshed by hand before a release or when a
+malicious agent package is in the news:
+
+1. From a worktree of `main`: `GITHUB_TOKEN=<read-only token> python3 scripts/refresh_mal_advisories.py`. It streams
+   OSV's `npm` and `PyPI` `all.zip` exports (about 225 MB and 40 MB in Dec 2026; refused above 1 GiB), keeps the
+   `MAL-*` records whose package name matches the agent token list in the script (`AGENT_TOKENS`), then pages through
+   GitHub's `GET /advisories?type=malware` for both ecosystems (about 25 minutes with a token; skipped without one).
+   With zips you already downloaded: `--from-dir DIR` (`DIR/npm.zip`, `DIR/PyPI.zip`).
+2. Check the summary line it prints (count per ecosystem, file size; keep it under 1 MB) and `git diff --stat`. The
+   header names the generated date, sources, licences (Apache-2.0 for OpenSSF data, CC-BY-4.0 for GitHub's) and the
+   attribution text; keep the README's Attribution line in step if a source changes.
+3. Run `tests/test_mal_advisory_snapshot.py` and regenerate the demo reports, then open a PR with the counts.
+
 ## Checking a release
 
 - PyPI shows the attestations on each file's page ("Provenance").

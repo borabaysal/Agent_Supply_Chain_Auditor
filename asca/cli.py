@@ -155,10 +155,15 @@ def build_parser() -> argparse.ArgumentParser:
                         "(CVE-2026-140097) and the marks its exploit kits leave on this machine")
     p.add_argument("--no-known-malicious", action="store_true",
                    help="skip known-malicious MCP server releases (zotero-mcp-server 0.18.1/0.18.2) in launch lines, "
-                        "installs and uv's cache, and the marks their droppers leave")
+                        "installs and uv's cache, and the marks their droppers leave (and the malware-advisory "
+                        "snapshot)")
     p.add_argument("--known-malicious", type=Path, action="append", default=[], metavar="FILE",
                    help="extra known-malicious packages/images (JSON with \"packages\" and/or \"images\"); "
                         "repeatable")
+    p.add_argument("--no-mal-snapshot", action="store_true",
+                   help="don't compare installed packages, npm/npx/bun/uv caches and MCP launch lines with asca's "
+                        "bundled snapshot of published malware advisories (OSV MAL-*, GitHub malware) for "
+                        "agent-related packages")
     p.add_argument("--known-archived", type=Path, metavar="FILE",
                    help="extra MCP server packages to treat as archived/unmaintained (one per line)")
     p.add_argument("--no-ci-agents", action="store_true",
@@ -389,6 +394,7 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             return 2
     from . import knownmal
     knownmal.ENABLED = not args.no_known_malicious
+    knownmal.SNAPSHOT = not args.no_mal_snapshot
     models.TEMPLATE_AGENT = not args.no_model_templates
     try:
         knownmal.EXTRA[:] = [e for f in args.known_malicious for e in knownmal.load_file(f)]

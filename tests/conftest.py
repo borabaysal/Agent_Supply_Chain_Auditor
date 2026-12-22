@@ -202,6 +202,7 @@ def _no_host_known_malicious(monkeypatch, tmp_path_factory):
 
     monkeypatch.setattr(knownmal, "audit", isolated)
     monkeypatch.setattr(knownmal, "ENABLED", True)
+    monkeypatch.setattr(knownmal, "SNAPSHOT", True)
     monkeypatch.setattr(knownmal, "EXTRA", [])
 
 
