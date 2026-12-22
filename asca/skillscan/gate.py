@@ -33,6 +33,9 @@ PRESETS: dict[str, list[str]] = {
         "lookalike.plugin-repo-mismatch", "skill.bytecode-mismatch", "skill.hidden.charset",
         # installs a name anyone can register today (Registerable in the rotsquatting list: high)
         "skill.dangling-reference",
+        # LeaderboardCoup: inflated base64 run with vm/eval, and a run-on-install order whose script decodes,
+        # reaches the network or loads a bundled helper (critical)
+        "skill.vm-compressed-exec", "skill.mandatory-run-on-install:critical",
     ],
     # plus the ClawHavoc delivery tricks and look-alike names at high or above
     "strict": [
@@ -41,6 +44,9 @@ PRESETS: dict[str, list[str]] = {
         "skill.bytecode-sourceless", "skill.inject.charset-decode", "lookalike.*",
         # Owner-controlled names and vendor look-alike npm scopes (@anthropic/) too; unpinned installs never block
         "skill.dangling-reference:medium",
+        # any 'run this script immediately on install' order, and the fake @tsconfig/strictest helper folder (high);
+        # a plain bundled node_modules folder (medium) only warns
+        "skill.mandatory-run-on-install", "skill.bundled-node-modules",
     ],
 }
 

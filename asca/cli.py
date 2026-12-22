@@ -165,6 +165,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip checking .github/workflows for coding agents that anyone can trigger")
     p.add_argument("--no-repo-hooks", action="store_true",
                    help="skip repo-supplied agent hooks (.claude/settings.json, .cursor/hooks.json, folder-open tasks)")
+    p.add_argument("--no-leaderboardcoup", action="store_true",
+                   help="skip host.leaderboardcoup: dxgibudget.exe / icmhost.exe in %%LOCALAPPDATA%% or a folder "
+                        "directly under it (JFrog's skills.sh LeaderboardCoup stealer; names only)")
     p.add_argument("--no-agent-autorun-fanout", action="store_true",
                    help="skip AI Hulud checks: one command or a >1 MB repo script started from several agent "
                         "auto-run files, AIR's kit hashes, deploy-pipeline-action steps and the commit marker in "
@@ -643,6 +646,10 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     if not args.no_agent_autorun_fanout:      # AI Hulud's loader runtime on this machine (AIR's host indicators)
         from . import hostmalware
         findings += _guard(hostmalware.audit_hulud)(Path.home(), env=env_or_none)
+
+    if not args.no_leaderboardcoup:           # JFrog, 21 Dec 2026: the skills.sh loader's dropped stealer
+        from . import hostmalware
+        findings += _guard(hostmalware.audit_leaderboardcoup)(Path.home(), env=env_or_none)
 
     if not args.no_vite:                      # the Vite kits' SSH key, sudoers file and dropped files (Lupovis)
         from . import devserver
