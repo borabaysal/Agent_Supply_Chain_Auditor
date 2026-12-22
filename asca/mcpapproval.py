@@ -46,9 +46,11 @@ _REACH = {"shell": "can run shell commands", "filesystem": "can read and write f
 # ------------------------------------------------------------------------------------------------ helpers
 def _load_json(path: Path):
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")      # a BOM from a Windows editor isn't a parse error
     except (OSError, UnicodeDecodeError):
         return None
+    if not text.strip():
+        return {}                                          # empty settings file: no approvals, not unreadable
     try:
         return json.loads(text)
     except ValueError:

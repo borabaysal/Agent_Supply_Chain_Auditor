@@ -60,7 +60,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 
 - **It never runs `git`.** Running `git status` inside a hostile repo is exactly how GitSpawn fires, so `.git/config` is parsed as text. A test (`test_never_invokes_git`) blocks process spawning and asserts the payload never runs.
 - **It never prints secrets.** Findings show a 4-char prefix, the length, and a short SHA-256 tag, so you can tell *which* key leaked without the report becoming a leak itself. Reports are written `0600`.
-- **It fails closed.** An unparseable lock file or config produces a HIGH `scanner.parse-error` finding instead of a silent pass.
+- **It fails closed.** An unparseable lock file or config produces a HIGH `scanner.parse-error` finding instead of a silent pass. An empty MCP config (0 bytes or whitespace, which Antigravity creates before you add a server) means no servers, and a UTF-8 BOM at the start of a file is ignored; neither is a parse error.
 - **A folder it isn't allowed to read doesn't stop it.** If the OS refuses a path (a protected system folder such as
   macOS's TCC database without Full Disk Access, a file another user owns), that check reports a low
   `scanner.check-skipped` (or its own "couldn't read" finding) and the other checks still run.
