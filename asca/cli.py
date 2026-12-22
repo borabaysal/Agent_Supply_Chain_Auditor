@@ -124,6 +124,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip checking whether agent guard hooks (Snyk Agent Guard, Numbat, SideGuard, Sage) load: "
                         "Claude Code managed-source precedence, disableAllHooks, allowManagedHooksOnly, and Cursor "
                         "hooks without failClosed")
+    p.add_argument("--no-hook-script-safety", action="store_true",
+                   help="skip reading guard hook scripts for code that evals tool input or exits 0 when input parsing "
+                        "fails (agent.hook-script-unsafe, arXiv 2612.22175)")
+    p.add_argument("--no-guard-hook-dead", action="store_true",
+                   help="skip pre-tool hooks whose script or interpreter is missing, Codex/Qwen comma matchers and "
+                        "silent exit 2 (agent.guard-hook-dead, arXiv 2612.16477)")
     p.add_argument("--no-mops", action="store_true",
                    help="skip the Mops bot's install folder, registry values and scheduled tasks (Windows), whose "
                         "stealer copies the .claude, .codex and .gemini folders")
@@ -164,6 +170,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip checking .github/workflows for coding agents that anyone can trigger")
     p.add_argument("--no-repo-hooks", action="store_true",
                    help="skip repo-supplied agent hooks (.claude/settings.json, .cursor/hooks.json, folder-open tasks)")
+    p.add_argument("--no-leaderboardcoup", action="store_true",
+                   help="skip host.leaderboardcoup: dxgibudget.exe / icmhost.exe in %%LOCALAPPDATA%% or a folder "
+                        "directly under it (JFrog's skills.sh LeaderboardCoup stealer; names only)")
     p.add_argument("--no-agent-autorun-fanout", action="store_true",
                    help="skip AI Hulud checks: one command or a >1 MB repo script started from several agent "
                         "auto-run files, AIR's kit hashes, deploy-pipeline-action steps and the commit marker in "
@@ -476,6 +485,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             findings += _guard(githistory.audit_repo)(r, discover.resolve_git_dir(r), gh_budget, stats)
         if not args.no_repo_hooks:
             findings += _guard(repohooks.audit_repo)(r, discover.resolve_git_dir(r))
+            if not (args.no_hook_script_safety and args.no_guard_hook_dead):
+                from . import hooksafety
+                findings += _guard(hooksafety.audit_repo)(r, env=env_or_none, stats=stats,
+                                                          script_safety=not args.no_hook_script_safety,
+                                                          dead=not args.no_guard_hook_dead)
         if not args.no_agent_autorun_fanout:   # AI Hulud (AIR, 10 Dec 2026): one loader behind several auto-run files
             from . import autorunfanout
             findings += _guard(autorunfanout.audit_repo)(r, discover.resolve_git_dir(r))
@@ -575,6 +589,12 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         findings += _guard(guardhook.audit)(Path.home(), stats, env=env_or_none,
                                     root=None if args.home_only else Path("/"),
                                     registry={} if args.home_only or os.name != "nt" else None)
+    if not (args.no_hook_script_safety and args.no_guard_hook_dead):   # arXiv 2612.22175 / 2612.16477
+        from . import hooksafety
+        findings += _guard(hooksafety.audit)(Path.home(), stats, env=env_or_none,
+                                             root=None if args.home_only else Path("/"),
+                                             script_safety=not args.no_hook_script_safety,
+                                             dead=not args.no_guard_hook_dead)
     if not args.no_permission_hooks:          # arXiv 2611.32195: a permission answer can delete deny rules
         findings += _guard(permhooks.audit)(Path.home(), stats, env=env_or_none)
     if not args.no_opencode:
@@ -632,6 +652,10 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     if not args.no_agent_autorun_fanout:      # AI Hulud's loader runtime on this machine (AIR's host indicators)
         from . import hostmalware
         findings += _guard(hostmalware.audit_hulud)(Path.home(), env=env_or_none)
+
+    if not args.no_leaderboardcoup:           # JFrog, 21 Dec 2026: the skills.sh loader's dropped stealer
+        from . import hostmalware
+        findings += _guard(hostmalware.audit_leaderboardcoup)(Path.home(), env=env_or_none)
 
     if not args.no_vite:                      # the Vite kits' SSH key, sudoers file and dropped files (Lupovis)
         from . import devserver

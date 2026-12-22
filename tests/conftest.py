@@ -145,6 +145,29 @@ def _no_host_guard_hooks(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_hook_safety(monkeypatch, tmp_path_factory):
+    """agent.hook-script-unsafe / agent.guard-hook-dead read /etc/codex, /etc/qwen-code, managed Claude/Cursor/Gemini
+    settings and look interpreters up on the process PATH: tests see an empty root, no PATH and no real home unless they
+    pass their own."""
+    from asca import hooksafety
+    real, real_repo = hooksafety.audit, hooksafety.audit_repo
+    empty = tmp_path_factory.mktemp("no-host-root-hooksafety")
+
+    def isolated(home, stats, *, env=None, root=None, platform=None, script_safety=True, dead=True):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, stats, env={} if env is None else env, root=empty if root == pathlib.Path("/") else root,
+                    platform=platform, script_safety=script_safety, dead=dead)
+
+    def isolated_repo(repo, *, home=None, env=None, stats=None, script_safety=True, dead=True):
+        return real_repo(repo, home=home, env={} if env is None else env, stats=stats, script_safety=script_safety,
+                         dead=dead)
+
+    monkeypatch.setattr(hooksafety, "audit", isolated)
+    monkeypatch.setattr(hooksafety, "audit_repo", isolated_repo)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_plugin_spoof(monkeypatch, tmp_path_factory):
     """plugin.manifest-name-spoof reads the Hermes install's version and bundled plugins/ (the CLI finds /opt/hermes
     on its own): tests see only an install they planted under the pytest temp dir."""
@@ -284,6 +307,15 @@ def _no_host_agent_extras(monkeypatch):
     real_host = mcplocal.host_audit
     monkeypatch.setattr(mcplocal, "host_audit", lambda env=None, registry=None: [] if env is None else real_host(
         env, registry=registry or (lambda dll: [])))
+
+
+@pytest.fixture(autouse=True)
+def _no_host_localappdata(monkeypatch):
+    """host.leaderboardcoup reads %LOCALAPPDATA% on Windows: tests see only their own home unless they pass env."""
+    from asca import hostmalware
+    real = hostmalware.audit_leaderboardcoup
+    monkeypatch.setattr(hostmalware, "audit_leaderboardcoup",
+                        lambda home, env=None: real(home, env={} if env is None else env))
 
 
 @pytest.fixture(autouse=True)
