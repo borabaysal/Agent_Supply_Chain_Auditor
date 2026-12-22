@@ -41,6 +41,7 @@ build-backend = "setuptools.build_meta"
 packages = ["asca", "asca.egress", "asca.fleet", "asca.skillscan", "asca.inventory"]
 
 [tool.setuptools.package-data]
+"asca" = ["data/*.json"]
 "asca.skillscan" = ["data/*.json"]
 
 [tool.pytest.ini_options]

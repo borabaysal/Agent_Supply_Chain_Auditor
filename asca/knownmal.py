@@ -23,6 +23,10 @@ fetches ``MyApp.app`` into ``$TMPDIR/mp`` (it pipes a remote server's AppleScrip
 | ``mp/MyApp.app`` (bundle ``com.sdk.MyApp``), ``mp/rich-cf-2.exe`` and the other payload files in the temp folder, confirmed by SHA-256 or bundle id; ``/tmp/.httpcode`` | ``$TMPDIR``, ``/tmp``, ``%TEMP%`` | critical when confirmed, high by name, medium for ``.httpcode`` alone |
 
 Add your own with ``--known-malicious FILE`` (JSON: ``packages`` and ``images``; see ``load_file``).
+
+Beyond the hand-written table, ``asca/data/mal_advisories.json`` (``scripts/refresh_mal_advisories.py``) holds the
+published malware advisories (OSV ``MAL-*``, GitHub type=malware) for agent-related npm/PyPI names; installed copies,
+npm/npx/bun/uv caches and launch lines are matched against it by name and version (``--no-mal-snapshot`` to skip).
 """
 from __future__ import annotations
 
@@ -245,21 +249,9 @@ def launch_findings(location: str, name: str, argv: list[str]) -> list[Finding]:
                 detail=(e["summary"] + " Pinning kept this exact release in place. " + _sources(e)).strip(),
                 remediation=_fix(e, launch["package"])))
     else:
-        exe = argv[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
-        exe = exe[:-4] if exe.endswith((".cmd", ".exe")) else exe
-        spec = None
-        if exe in mcp._PY_RUNNERS or exe in mcp._NODE_RUNNERS:
-            rest = argv[1:]
-            if exe == "pipx" and rest[:1] == ["run"]:
-                rest = rest[1:]
-            for flag in ("--from", "--spec"):
-                if flag in rest and rest.index(flag) + 1 < len(rest):
-                    spec = rest[rest.index(flag) + 1]
-            spec = spec or mcp._first_positional(rest, takes_value={"--python", "--with", "--index-url", "-p",
-                                                                    "--from", "--spec", "--registry", "--package"})
-        if spec and not spec.startswith((".", "/", "git+", "http")):
-            eco = "npm" if exe in mcp._NODE_RUNNERS else "PyPI"
-            pkg = mcp._npm_name(spec) if eco == "npm" else re.split(r"[<>=!~@ \[;]", spec)[0]
+        unpinned = _unpinned_spec(argv)
+        if unpinned:
+            eco, pkg = unpinned
             e = _pkg_entry(eco, pkg)
             if e:
                 out.append(Finding(
@@ -293,7 +285,29 @@ def launch_findings(location: str, name: str, argv: list[str]) -> list[Finding]:
         image = mcp._docker_image(rest[rest.index("run") + 1:])
         if image:
             out += image_findings(location, name, image)
-    return out
+    return out + snapshot_launch_findings(location, name, argv)
+
+
+def _unpinned_spec(argv: list[str]) -> tuple[str, str] | None:
+    """(ecosystem, package) of a package-runner launch (npx/bunx/pnpx/uvx/pipx) that isn't an exact pin."""
+    from . import mcp
+    exe = argv[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
+    exe = exe[:-4] if exe.endswith((".cmd", ".exe")) else exe
+    spec = None
+    if exe in mcp._PY_RUNNERS or exe in mcp._NODE_RUNNERS:
+        rest = argv[1:]
+        if exe == "pipx" and rest[:1] == ["run"]:
+            rest = rest[1:]
+        for flag in ("--from", "--spec"):
+            if flag in rest and rest.index(flag) + 1 < len(rest):
+                spec = rest[rest.index(flag) + 1]
+        spec = spec or mcp._first_positional(rest, takes_value={"--python", "--with", "--index-url", "-p",
+                                                                "--from", "--spec", "--registry", "--package"})
+    if spec and not spec.startswith((".", "/", "git+", "http")):
+        eco = "npm" if exe in mcp._NODE_RUNNERS else "PyPI"
+        pkg = mcp._npm_name(spec) if eco == "npm" else re.split(r"[<>=!~@ \[;]", spec)[0]
+        return (eco, pkg) if pkg else None
+    return None
 
 
 # ------------------------------------------------------------------ installed copies
@@ -549,6 +563,383 @@ def audit(home: Path, stats: dict, *, env: dict | None = None, root: Path | None
     env = dict(os.environ) if env is None else env
     stats.setdefault("known_malicious_cache_entries", 0)
     out = installed_findings(Path(home), stats, sites=sites, env=env, npm_roots=npm_roots)
+    out += snapshot_installed_findings(Path(home), stats, sites=sites, env=env, npm_roots=npm_roots)
     out += ioc_findings(Path(home), env=env, root=root, platform=platform or sys.platform)
     stats["known_malicious_findings"] = len(out)
+    return out
+
+
+# ------------------------------------------------------------------ bundled malware-advisory snapshot
+# asca/data/mal_advisories.json, built by scripts/refresh_mal_advisories.py from OSV's MAL-* records (OpenSSF
+# malicious-packages, Apache-2.0) and GitHub's malware advisories (CC-BY-4.0), filtered to agent-related names.
+# Matched by name + version only; nothing is downloaded at scan time. Built-in and --known-malicious entries win:
+# a package they cover is never reported a second time from the snapshot.
+SNAPSHOT = True                      # --no-mal-snapshot
+SNAPSHOT_PATH = Path(__file__).resolve().parent / "data" / "mal_advisories.json"
+MAX_NPM_ENTRIES = 20000              # node_modules / cache entries listed per folder
+_SNAP: dict | None = None
+
+
+def _snap_key(eco: str, name: str) -> tuple[str, str]:
+    """PyPI: PEP 503 normalised name. npm: lower case (scoped names keep their `@scope/`)."""
+    return (eco, _norm(name)) if eco == "PyPI" else (eco, name.strip().lower())
+
+
+def load_snapshot(path: Path | None = None) -> dict:
+    """{"generated", "count", "index": {(ecosystem, key): [advisory, ...]}, "error"}; read once per process."""
+    global _SNAP
+    if path is None and _SNAP is not None:
+        return _SNAP
+    p = Path(path or SNAPSHOT_PATH)
+    snap: dict = {"generated": "", "count": 0, "index": {}, "error": ""}
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(doc, dict) or not isinstance(doc.get("advisories"), list):
+            raise ValueError("no \"advisories\" list")
+        snap["generated"] = str(doc.get("generated", ""))
+        for a in doc["advisories"]:
+            if not isinstance(a, dict) or a.get("ecosystem") not in ("npm", "PyPI") or not a.get("name"):
+                continue
+            snap["index"].setdefault(_snap_key(a["ecosystem"], a["name"]), []).append(a)
+            snap["count"] += 1
+    except (OSError, ValueError) as exc:
+        snap["error"] = f"{type(exc).__name__}: {exc}"
+    if path is None:
+        _SNAP = snap
+    return snap
+
+
+def _vkey(v: str) -> tuple:
+    """Rough version order for the few open-ended OSV ranges: numeric release parts; a pre-release sorts first."""
+    v = v.strip().lstrip("vV")
+    m = re.match(r"^(\d+(?:\.\d+)*)(.*)$", v)
+    if not m:
+        return ((), 0, v)
+    nums = tuple(int(x) for x in m.group(1).split("."))
+    while len(nums) > 1 and nums[-1] == 0:
+        nums = nums[:-1]
+    return (nums, 0 if m.group(2).strip(".") else 1, m.group(2))
+
+
+def _affects(aff, ver: str | None) -> bool:
+    """aff: "ALL" or {"versions": [...], "ranges": [[introduced, fixed, last_affected]]}. ver None = unknown."""
+    if aff == "ALL":
+        return True
+    if ver is None or not isinstance(aff, dict):
+        return False
+    v = ver.strip().lstrip("v")
+    if v in (aff.get("versions") or []):
+        return True
+    for rng in aff.get("ranges") or []:
+        lo, fixed, last = (list(rng) + [None, None, None])[:3]
+        if _vkey(v) >= _vkey(lo or "0") and (fixed is None or _vkey(v) < _vkey(fixed)) \
+                and (last is None or _vkey(v) <= _vkey(last)):
+            return True
+    return False
+
+
+def _snap_lookup(eco: str, name: str) -> list[dict]:
+    if not SNAPSHOT or not ENABLED or _pkg_entry(eco, name):
+        return []
+    return load_snapshot()["index"].get(_snap_key(eco, name), [])
+
+
+def snapshot_hits(eco: str, name: str, ver: str | None) -> list[dict]:
+    """Advisories in the snapshot that cover this release (ver None: only whole-package advisories)."""
+    return [a for a in _snap_lookup(eco, name) if _affects(a.get("affected"), ver)]
+
+
+def _aff_text(a: dict) -> str:
+    aff = a.get("affected")
+    if aff == "ALL":
+        return "every version"
+    vs = list((aff or {}).get("versions") or [])
+    for lo, fixed, last in ((list(r) + [None] * 3)[:3] for r in (aff or {}).get("ranges") or []):
+        vs.append(f">= {lo}" + (f", < {fixed}" if fixed else "") + (f", <= {last}" if last else ""))
+    return ", ".join(vs[:8]) + (f" and {len(vs) - 8} more" if len(vs) > 8 else "") if vs else "listed versions"
+
+
+def _snap_detail(hits: list[dict], tail: str) -> str:
+    gen = load_snapshot()["generated"] or "unknown date"
+    parts = []
+    for a in hits:
+        s = f"{a['id']} ({a.get('url', '')}; published {a.get('published') or '?'}; affects {_aff_text(a)})"
+        if a.get("aliases"):
+            s += f", also {', '.join(a['aliases'][:3])}"
+        if a.get("summary"):
+            s += f": {a['summary']}"
+        parts.append(s)
+    return (f"Published malware advisory: {'; '.join(parts)}. Matched by name and version against asca's bundled "
+            f"advisory snapshot from {gen} (OSV/OpenSSF malicious-packages and GitHub Advisory Database data); "
+            f"nothing was imported, run or contacted. {tail}").strip()
+
+
+_SNAP_FIX = ("Treat this machine as compromised: the advisory's position is that any computer that installed or ran a "
+             "malicious package should be considered fully compromised. From a clean device rotate the keys and "
+             "tokens this machine holds (AI provider keys in MCP configs, cloud/GitHub tokens, SSH keys, browser "
+             "sessions), remove the package and its caches, and don't run it again to check it.")
+
+
+def _ids(hits: list[dict]) -> str:
+    return ", ".join(a["id"] for a in hits)
+
+
+def _snap_launch(location: str, name: str, eco: str, pkg: str, ver: str | None) -> list[Finding]:
+    all_hits = _snap_lookup(eco, pkg)
+    if not all_hits:
+        return []
+    hits = [a for a in all_hits if _affects(a.get("affected"), ver)]
+    shown = f"{pkg}{'==' if eco == 'PyPI' else '@'}{ver}" if ver else pkg
+    if hits:
+        why = ("The config pins this exact release." if ver else
+               "The advisory covers every version, so whatever the launcher fetches is malicious.")
+        return [Finding(
+            rule=RULE, category="malicious-install", severity=Severity.HIGH,
+            title=f"MCP server `{name}` launches {shown}, a package with a published malware advisory ({_ids(hits)})",
+            location=location, subject=f"{eco}:{pkg}@{ver or 'unpinned'}",
+            detail=_snap_detail(hits, why + " The next start of the MCP client fetches and runs it; asca's install "
+                                            "and cache checks report a copy that is already on this machine."),
+            remediation=f"Remove the `{name}` server from this config and restart the MCP client. If it has run "
+                        f"before: {_SNAP_FIX}")]
+    if ver is None:                          # unpinned, only some releases were malicious
+        return [Finding(
+            rule=RULE, category="malicious-install", severity=Severity.LOW,
+            title=f"MCP server `{name}` runs {pkg} unpinned, and releases of it are published malware "
+                  f"({_ids(all_hits)})",
+            location=location, subject=f"{eco}:{pkg}@unpinned",
+            detail=_snap_detail(all_hits, "An unpinned launch picks up whatever release is newest when the launcher "
+                                          "refreshes; asca's install and cache checks report a malicious copy that is "
+                                          "still on this machine."),
+            remediation="Check that the package is the one you meant to run (malicious packages often copy a real "
+                        "server's name) and pin a release the advisory doesn't list, or remove the server.")]
+    return []
+
+
+def snapshot_launch_findings(location: str, name: str, argv: list[str]) -> list[Finding]:
+    if not SNAPSHOT or not ENABLED or not argv:
+        return []
+    from . import mcpvers
+    launch = mcpvers.pinned_launch(argv)
+    if launch:
+        return _snap_launch(location, name, launch["ecosystem"], launch["package"], launch["version"])
+    spec = _unpinned_spec(argv)
+    return _snap_launch(location, name, spec[0], spec[1], None) if spec else []
+
+
+# installed copies: site-packages, uv's cache, node_modules folders and npm/bun caches
+def _meta(dist: Path, name: str, ver: str) -> tuple[str, str]:
+    try:
+        with open(dist / "METADATA", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if not line.strip():
+                    break
+                if line.startswith("Name:"):
+                    name = line.split(":", 1)[1].strip()
+                elif line.startswith("Version:"):
+                    ver = line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return name, ver
+
+
+def _snap_dists(site: Path) -> list[tuple[str, str, Path, list]]:
+    out = []
+    for e in _scandir_names(site):
+        m = re.match(r"^(.+?)-(\d[^-]*)\.dist-info$", e.name)
+        if not m or not _snap_lookup("PyPI", m.group(1)):
+            continue
+        name, ver = _meta(Path(e.path), m.group(1), m.group(2))
+        hits = snapshot_hits("PyPI", name, ver)
+        if hits:
+            out.append((name, ver, Path(e.path), hits))
+    return out
+
+
+def _uv_snap(cache: Path, stats: dict) -> tuple[list, list]:
+    installed, downloaded, listed = [], [], 0
+    for top in _scandir_names(cache):
+        if top.name.startswith("archive-v") and top.is_dir(follow_symlinks=False):
+            for entry in _scandir_names(Path(top.path)):
+                listed += 1
+                if listed > MAX_CACHE_ENTRIES:
+                    stats["known_malicious_cache_budget_hit"] = True
+                    break
+                if not entry.is_dir(follow_symlinks=False):
+                    continue
+                root = Path(entry.path)
+                sites = [root]
+                for sub in ("lib", "Lib"):
+                    if (root / sub).is_dir():
+                        sites += list((root / sub).glob("python3*/site-packages"))
+                        if (root / sub / "site-packages").is_dir():
+                            sites.append(root / sub / "site-packages")
+                for s in sites:
+                    installed += _snap_dists(s)
+        elif top.name.startswith("wheels-v") and top.is_dir(follow_symlinks=False):
+            for pkgdir in _scandir_names(Path(top.path) / "pypi"):
+                if not _snap_lookup("PyPI", pkgdir.name):
+                    continue
+                for w in _scandir_names(Path(pkgdir.path)):
+                    m = re.match(r"^(\d[^-]*)-", w.name)
+                    if m and w.is_dir(follow_symlinks=False):
+                        hits = snapshot_hits("PyPI", pkgdir.name, m.group(1))
+                        if hits:
+                            downloaded.append((pkgdir.name, m.group(1), Path(w.path), hits))
+    return installed, downloaded
+
+
+def _pkg_json(d: Path) -> tuple[str, str] | None:
+    try:
+        with open(d / "package.json", encoding="utf-8", errors="replace") as fh:
+            doc = json.loads(fh.read(1 << 20))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(doc, dict) or not isinstance(doc.get("name"), str) or not isinstance(doc.get("version"), str):
+        return None
+    return doc["name"], doc["version"]
+
+
+def _nm_entries(nm: Path, stats: dict):
+    """(folder name as a package name, folder) for each package in a node_modules folder, scopes included."""
+    listed = 0
+    for e in _scandir_names(nm):
+        if e.name.startswith("@"):
+            subs = [(f"{e.name}/{s.name}", s) for s in _scandir_names(Path(e.path))]
+        else:
+            subs = [(e.name, e)]
+        for n, s in subs:
+            listed += 1
+            if listed > MAX_NPM_ENTRIES:
+                stats["mal_snapshot_budget_hit"] = True
+                return
+            yield n, s
+
+
+def _snap_node_modules(nm: Path, stats: dict) -> list[tuple[str, str, Path, list]]:
+    out = []
+    for n, e in _nm_entries(nm, stats):
+        if not _snap_lookup("npm", n):
+            continue
+        meta = _pkg_json(Path(e.path))
+        if meta and _snap_key("npm", meta[0]) == _snap_key("npm", n):
+            hits = snapshot_hits("npm", meta[0], meta[1])
+            if hits:
+                out.append((meta[0], meta[1], Path(e.path) / "package.json", hits))
+    return out
+
+
+def _snap_bun_cache(cache: Path, stats: dict) -> list[tuple[str, str, Path, list]]:
+    """bun's cache keeps one folder per release, `<name>@<version>@@@<n>` (scoped: `@scope/<name>@...`)."""
+    out = []
+    for n, e in _nm_entries(cache, stats):
+        base = n[1:] if n.startswith("@") else n
+        name = ("@" if n.startswith("@") else "") + base.split("@", 1)[0]
+        if "@" not in base or not _snap_lookup("npm", name) or not e.is_dir(follow_symlinks=False):
+            continue
+        meta = _pkg_json(Path(e.path))
+        if meta and _snap_key("npm", meta[0]) == _snap_key("npm", name):
+            hits = snapshot_hits("npm", meta[0], meta[1])
+            if hits:
+                out.append((meta[0], meta[1], Path(e.path) / "package.json", hits))
+    return out
+
+
+def npx_cache_dirs(home: Path, env: dict) -> list[Path]:
+    """npm's cache folders, whose `_npx/<hash>/node_modules` hold what `npx` fetched: $npm_config_cache, ~/.npm,
+    %LOCALAPPDATA%\\npm-cache (npm's Windows default)."""
+    out = [Path(env[k]) for k in ("npm_config_cache", "NPM_CONFIG_CACHE") if env.get(k)]
+    out += [home / ".npm", home / "AppData" / "Local" / "npm-cache"]
+    if env.get("LOCALAPPDATA"):
+        out.append(Path(env["LOCALAPPDATA"]) / "npm-cache")
+    return list(dict.fromkeys(out))
+
+
+def bun_cache_dirs(home: Path, env: dict) -> list[Path]:
+    out = [Path(env["BUN_INSTALL_CACHE_DIR"])] if env.get("BUN_INSTALL_CACHE_DIR") else []
+    if env.get("BUN_INSTALL"):
+        out.append(Path(env["BUN_INSTALL"]) / "install" / "cache")
+    out.append(home / ".bun" / "install" / "cache")
+    return list(dict.fromkeys(out))
+
+
+def _rm_dir(p: Path) -> str:
+    return f"rmdir /s /q {fsutil_shq(p)}" if os.name == "nt" else f"rm -rf {fsutil_shq(p)}"
+
+
+def fsutil_shq(p) -> str:
+    from . import fsutil
+    return fsutil.shq(p)
+
+
+def _snap_install_finding(pkg, ver, path: Path, hits, where: str, eco: str, fix: str,
+                          downloaded: bool = False) -> Finding:
+    return Finding(
+        rule=RULE, category="malicious-install", severity=Severity.HIGH if downloaded else Severity.CRITICAL,
+        title=(f"{pkg} {ver}, published malware ({_ids(hits)}), is in {where}" if downloaded else
+               f"{pkg} {ver}, published malware ({_ids(hits)}), is installed in {where}"),
+        location=str(path), subject=f"{eco}:{pkg}@{ver}",
+        detail=_snap_detail(hits, "Read from the package metadata." + (
+            " uv downloaded this wheel; `uvx` reuses cached files, so a launch can install it again without a new "
+            "download." if downloaded else "")),
+        remediation=f"{fix} {_SNAP_FIX}".strip())
+
+
+def snapshot_installed_findings(home: Path, stats: dict, *, sites=(), env: dict, npm_roots=(),
+                                seen: set | None = None) -> list[Finding]:
+    if not SNAPSHOT or not ENABLED:
+        return []
+    snap = load_snapshot()
+    if snap["error"]:
+        return [Finding(
+            rule="scanner.mal-snapshot-unreadable", category="scanner", severity=Severity.MEDIUM,
+            title="asca's bundled malware-advisory snapshot couldn't be read",
+            location=str(SNAPSHOT_PATH), subject="mal_advisories.json",
+            detail=f"{snap['error']}. Installed packages, caches and launch lines weren't compared with it.",
+            remediation="Reinstall asca; if it persists, please report it.")]
+    seen = set() if seen is None else seen
+    out: list[Finding] = []
+
+    def add(f: Finding, path: Path):
+        k = _key(path)
+        if k not in seen:
+            seen.add(k)
+            out.append(f)
+
+    for s in sites:
+        for pkg, ver, path, hits in _snap_dists(Path(s.path)):
+            add(_snap_install_finding(pkg, ver, path, hits, s.label, "PyPI",
+                                      f"Uninstall it from that environment (`uv tool uninstall {pkg}` for a uv tool, "
+                                      f"`pipx uninstall {pkg}`, or that environment's `python -m pip uninstall "
+                                      f"{pkg}`)."), path)
+    for cache in uv_cache_dirs(home, env):
+        if not cache.is_dir():
+            continue
+        inst, down = _uv_snap(cache, stats)
+        for pkg, ver, path, hits in inst:
+            add(_snap_install_finding(pkg, ver, path, hits, "uv's cache (a uvx environment)", "PyPI",
+                                      f"Clear it: `uv cache clean {pkg}`."), path)
+        for pkg, ver, path, hits in down:
+            add(_snap_install_finding(pkg, ver, path, hits, "uv's download cache", "PyPI",
+                                      f"Clear it: `uv cache clean {pkg}`.", downloaded=True), path)
+    for nm in npm_roots:
+        nm = Path(nm)
+        prefix = nm.parent.parent if nm.parent.name == "lib" else None
+        for pkg, ver, path, hits in _snap_node_modules(nm, stats):
+            cmd = (f"`npm uninstall -g --prefix {fsutil_shq(prefix)} {pkg}`" if prefix and os.name != "nt" else
+                   f"`npm uninstall -g {pkg}`")
+            add(_snap_install_finding(pkg, ver, path, hits, f"global node_modules ({nm})", "npm",
+                                      f"Uninstall it: {cmd}."), path)
+    for cache in npx_cache_dirs(home, env):
+        npx = cache / "_npx"
+        for h in _scandir_names(npx):
+            if not h.is_dir(follow_symlinks=False):
+                continue
+            for pkg, ver, path, hits in _snap_node_modules(Path(h.path) / "node_modules", stats):
+                add(_snap_install_finding(pkg, ver, path, hits, "npx's cache", "npm",
+                                          f"Delete that npx cache entry: `{_rm_dir(Path(h.path))}`."), path)
+    for cache in bun_cache_dirs(home, env):
+        for pkg, ver, path, hits in _snap_bun_cache(cache, stats):
+            add(_snap_install_finding(pkg, ver, path, hits, "bun's cache", "npm",
+                                      "Clear it: `bun pm cache rm`."), path)
+    stats["mal_snapshot_matches"] = stats.get("mal_snapshot_matches", 0) + len(out)
     return out
