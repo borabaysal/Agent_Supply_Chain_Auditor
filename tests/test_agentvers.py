@@ -218,7 +218,9 @@ def test_desktop_folder_without_app_dirs_is_not_an_install(tmp_path):
 ])
 def test_install_method_from_path(where, how, upgrade, remove):
     m = A.install_method(str(Path(where)))
-    assert (m["how"].replace("\\", "/"), m["upgrade"], m["remove"]) == (how, upgrade, remove)
+    # The prefix is a real local path, printed in the OS's own form (backslashes on Windows) and shell-quoted.
+    slash = lambda t: t.replace("\\", "/")
+    assert (slash(m["how"]), slash(m["upgrade"]), slash(m["remove"])) == (how, upgrade, remove)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX npm layout")
