@@ -20,6 +20,13 @@ _REAL_HERMES = os.environ.get("HERMES_HOME")   # likewise for the Hermes home
 
 
 @pytest.fixture(autouse=True)
+def _no_host_jetbrains(monkeypatch):
+    """System-wide JetBrains roots (/Applications, /opt, /snap, Program Files) are never read in tests."""
+    from asca import jetbrains
+    monkeypatch.setattr(jetbrains, "HOST_ROOTS", False)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_tcc(monkeypatch):
     monkeypatch.setattr(tcc, "ENABLED", False)
 

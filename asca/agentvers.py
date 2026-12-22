@@ -395,8 +395,12 @@ def install_method(where: str) -> dict:
         i = len(parts) - 1 - parts[::-1].index("node_modules")
         pkg = "/".join(parts[i + 1:-1])
         if pkg:
-            return {"how": f"npm in {Path(*parts[:i + 1])}", "upgrade": f"npm install -g {pkg}@latest",
-                    "remove": f"npm uninstall -g {pkg}"}
+            # `npm -g` acts on the ACTIVE Node's prefix. With nvm/fnm/volta or a custom prefix the old copy usually
+            # lives under another Node (…/node/v18.20.8/lib/node_modules), so a plain `npm uninstall -g` would
+            # remove the newer copy instead. On the POSIX layout (<prefix>/lib/node_modules) name the prefix.
+            pre = f" --prefix {fsutil.shq(Path(*parts[:i - 1]))}" if i >= 2 and parts[i - 1] == "lib" else ""
+            return {"how": f"npm in {Path(*parts[:i + 1])}", "upgrade": f"npm install -g{pre} {pkg}@latest",
+                    "remove": f"npm uninstall -g{pre} {pkg}"}
     if len(parts) >= 2 and parts[-2] == "versions" and "claude" in parts[-3:-2]:
         return {"how": "Claude Code native installer", "upgrade": "claude update", "remove": ""}
     return {}

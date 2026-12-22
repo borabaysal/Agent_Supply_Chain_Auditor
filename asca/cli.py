@@ -168,6 +168,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip AI Hulud checks: one command or a >1 MB repo script started from several agent "
                         "auto-run files, AIR's kit hashes, deploy-pipeline-action steps and the commit marker in "
                         "--repos, and ~/.cheopis / CHEOPIS_BUN_CACHE on this machine")
+    p.add_argument("--no-known-lure-remote", action="store_true",
+                   help="skip --repos repos cloned from hosts an FBI alert names as fake-recruiter clone sources "
+                        "(CITA Lab, I-121726-PSA)")
+    p.add_argument("--known-lure-hosts", type=Path, action="append", default=[], metavar="FILE",
+                   help="extra fake-recruiter clone hosts, one per line (# comments); repeatable")
     p.add_argument("--github-token-scopes", action="store_true",
                    help="ONLINE: look up the scopes of GitHub tokens found locally (one HTTPS request per token, "
                         "sent only to that token's own GitHub host)")
@@ -175,6 +180,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip Docker Sandboxes (sbx) version and credential approvals (CVE-2026-136998)")
     p.add_argument("--no-ide-extensions", action="store_true",
                    help="skip known-vulnerable AI coding extensions in VS Code/Cursor/Windsurf (e.g. Bito)")
+    p.add_argument("--no-jetbrains", action="store_true",
+                   help="skip JetBrains IDE versions with fixed AI/agent/MCP flaws (e.g. Rider CVE-2026-152690)")
     p.add_argument("--no-dev-credentials", action="store_true",
                    help="skip developer credential files (.npmrc, .pypirc, pip.conf, .netrc, Docker, Azure CLI, "
                         "Hugging Face, .git-credentials)")
@@ -385,6 +392,12 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     except (OSError, ValueError) as exc:
         print(f"asca: cannot read --known-malicious: {exc}", file=sys.stderr)
         return 2
+    from . import lurehosts
+    try:
+        lure_table = {} if args.no_known_lure_remote else lurehosts.hosts(args.known_lure_hosts)
+    except lurehosts.HostsFileError as exc:
+        print(f"asca: --known-lure-hosts: {exc}", file=sys.stderr)
+        return 2
 
     home = None if args.no_hermes else (args.hermes_home or _default_home())
     if args.home_only and not args.hermes_home:   # $HERMES_HOME may point outside home: only ~/.hermes counts
@@ -457,6 +470,8 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     for n, r in enumerate(repos, 1):
         progress.phase("checking repos", f"{n}/{len(repos)}")
         findings += _guard(discover.audit_repo)(r)
+        if lure_table:                  # FBI I-121726-PSA: take-home repos cloned from CITA Lab's git hosts
+            findings += _guard(lurehosts.audit_repo)(r, discover.resolve_git_dir(r), lure_table)
         if not args.no_git_history:
             findings += _guard(githistory.audit_repo)(r, discover.resolve_git_dir(r), gh_budget, stats)
         if not args.no_repo_hooks:
@@ -637,6 +652,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     if not args.no_ide_extensions:            # AI coding extensions with unpatched flaws (Bito, Akamai Dec 2026)
         from . import ideext
         findings += _guard(ideext.audit)(Path.home(), stats)
+
+    if not args.no_jetbrains:                 # JetBrains IDEs (Rider Claude Code hook migration, CVE-2026-152690)
+        from . import jetbrains
+        findings += _guard(jetbrains.audit)(Path.home(), stats, env=env_or_none, repos=repos,
+                                            system=not args.home_only)
 
     if not args.no_sbx:                       # Docker Sandboxes credential approvals (CVE-2026-136998)
         from . import sbx

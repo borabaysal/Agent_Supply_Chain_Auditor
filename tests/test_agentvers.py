@@ -210,14 +210,33 @@ def test_desktop_folder_without_app_dirs_is_not_an_install(tmp_path):
     ("/usr/local/Cellar/block-goose-cli/1.10.0_1", "Homebrew formula", "brew upgrade block-goose-cli",
      "brew uninstall block-goose-cli"),
     ("/usr/local/lib/node_modules/@openai/codex/package.json", "npm in /usr/local/lib/node_modules",
-     "npm install -g @openai/codex@latest", "npm uninstall -g @openai/codex"),
+     "npm install -g --prefix /usr/local @openai/codex@latest", "npm uninstall -g --prefix /usr/local @openai/codex"),
     ("/home/u/.npm-global/lib/node_modules/opencode-ai/package.json", "npm in /home/u/.npm-global/lib/node_modules",
-     "npm install -g opencode-ai@latest", "npm uninstall -g opencode-ai"),
+     "npm install -g --prefix /home/u/.npm-global opencode-ai@latest",
+     "npm uninstall -g --prefix /home/u/.npm-global opencode-ai"),
     ("/home/u/.local/share/claude/versions/2.1.10", "Claude Code native installer", "claude update", ""),
 ])
 def test_install_method_from_path(where, how, upgrade, remove):
     m = A.install_method(str(Path(where)))
-    assert (m["how"].replace("\\", "/"), m["upgrade"], m["remove"]) == (how, upgrade, remove)
+    # The prefix is a real local path, printed in the OS's own form (backslashes on Windows) and shell-quoted.
+    slash = lambda t: t.replace("\\", "/")
+    assert (slash(m["how"]), slash(m["upgrade"]), slash(m["remove"])) == (how, upgrade, remove)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX npm layout")
+def test_second_npm_copy_under_another_node_names_its_prefix(tmp_path):
+    """apollonia: Claude Code 2.1.197 under nvm's Node 18 next to 2.1.353 under Node 22. A plain `npm uninstall -g`
+    runs against the active Node (22) and would remove the copy the user keeps."""
+    old = tmp_path / "my home" / ".nvm/versions/node/v18.20.8"
+    m = A.install_method(str(old / "lib/node_modules/@anthropic-ai/claude-code/package.json"))
+    q = "'" + str(old) + "'"
+    assert m["remove"] == f"npm uninstall -g --prefix {q} @anthropic-ai/claude-code"
+    assert m["upgrade"] == f"npm install -g --prefix {q} @anthropic-ai/claude-code@latest"
+
+
+def test_windows_npm_layout_has_no_prefix():
+    m = A.install_method(str(Path("C:/Users/u/AppData/Roaming/npm/node_modules/@openai/codex/package.json")))
+    assert m["remove"] == "npm uninstall -g @openai/codex"
 
 
 def test_install_method_unknown():

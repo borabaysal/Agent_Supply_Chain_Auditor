@@ -126,8 +126,15 @@ class UnsupportedFormat(ValueError):
 
 
 def load_mcp_doc(path: Path):
-    """Parse an MCP client config: JSON (most clients), JSONC (VS Code), or TOML (Codex CLI)."""
-    text = path.read_text(encoding="utf-8")
+    """Parse an MCP client config: JSON (most clients), JSONC (VS Code), or TOML (Codex CLI).
+
+    An empty or whitespace-only file means "no servers yet" (Antigravity creates a 0-byte
+    ``~/.gemini/config/mcp_config.json`` before any server is added), so it returns ``{}``; a leading UTF-8 BOM
+    (Windows editors) is ignored. Real broken content (truncated, garbage) still raises: that's the fail-closed
+    tamper signal."""
+    text = path.read_text(encoding="utf-8-sig")
+    if not text.strip():
+        return {}
     if path.suffix in (".yaml", ".yml"):
         from . import yamlmini
         doc = yamlmini.load(text)

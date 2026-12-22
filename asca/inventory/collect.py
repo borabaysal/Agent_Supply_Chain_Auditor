@@ -63,7 +63,9 @@ class Collected:
 
 
 def _read_json(p: Path):
-    return json.loads(p.read_text(encoding="utf-8", errors="replace"))
+    """JSON from an app/agent file; empty or whitespace-only means "nothing yet" ({}), a UTF-8 BOM is ignored."""
+    text = p.read_text(encoding="utf-8-sig", errors="replace")
+    return json.loads(text) if text.strip() else {}
 
 
 def _vkey(v: str) -> tuple:
