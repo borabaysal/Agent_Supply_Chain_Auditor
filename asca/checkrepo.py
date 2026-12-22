@@ -7,6 +7,8 @@ you open it, and prints one verdict.
 
 What runs (all static; nothing in the repo is executed, git is never run):
 - git config that runs programs (``core.fsmonitor``, hooks, filters …) and project MCP configs
+- remotes, submodules, FETCH_HEAD and the clone log pointing at hosts an FBI alert names as fake-recruiter clone
+  sources (CITA Lab, I-121726-PSA; asca.lurehosts)
 - IDE / agent hooks that run on open (``.vscode/tasks.json`` folderOpen, ``.claude/settings.json``,
   ``.cursor/hooks.json``, ``.gemini/settings.json``) and saved allow rules
 - agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, .github/copilot-instructions.md,
@@ -99,7 +101,8 @@ def audit_instructions(root: Path) -> list[Finding]:
     return out
 
 
-def check(root: Path, stats: dict | None = None) -> list[Finding]:
+def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = None) -> list[Finding]:
+    """lure_hosts: repo.known-lure-remote's host table (None = the built-in one, {} = off)."""
     stats = stats if stats is not None else {}
     git_dir = discover.resolve_git_dir(root)
     archive = git_dir is None
@@ -131,6 +134,8 @@ def check(root: Path, stats: dict | None = None) -> list[Finding]:
     findings += traceexport.audit_repo(root)
     from . import dochidden                  # CopyPasta: agent instructions hidden in README/LICENSE comments
     findings += dochidden.audit_repo(root, git_dir, assume_committed=archive)
+    from . import lurehosts                   # FBI I-121726-PSA: cloned from CITA Lab's fake-recruiter git hosts
+    findings += lurehosts.audit_repo(root, git_dir, lure_hosts)
     uniq: dict[str, Finding] = {}
     for f in findings:
         uniq.setdefault(f.fingerprint, f)
@@ -167,10 +172,11 @@ def nested_repos(root: Path, *, depth: int = NEST_DEPTH, budget: int = NEST_DIRS
     return found, False
 
 
-def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None) -> tuple[list[Finding], dict]:
+def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None,
+               lure_hosts: dict | None = None) -> tuple[list[Finding], dict]:
     """check() on PATH and, when PATH isn't a repo, on every repo below it. Returns (findings, info) with
     info = {"is_repo", "repos": [relative paths], "truncated", "repo_of": {fingerprint: relative repo}}."""
-    findings = check(root, stats)
+    findings = check(root, stats, lure_hosts=lure_hosts)
     info = {"is_repo": discover.resolve_git_dir(root) is not None, "repos": [], "truncated": False, "repo_of": {},
             "recursed": recurse}
     if info["is_repo"] or not recurse:
@@ -180,7 +186,7 @@ def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None) -
     for repo in repos:
         rel = repo.relative_to(root).as_posix()
         info["repos"].append(rel)
-        for f in check(repo, stats):
+        for f in check(repo, stats, lure_hosts=lure_hosts):
             key = (f.rule, f.location)
             if key in seen:                     # the top-level pass already read this file
                 info["repo_of"].setdefault(f.fingerprint, rel)
@@ -242,6 +248,10 @@ def run(argv: list[str]) -> int:
     p.add_argument("--host-label", default=socket.gethostname())
     p.add_argument("--no-recurse", action="store_true",
                    help="when PATH isn't a repo, check its files only, not the repos inside it")
+    p.add_argument("--no-known-lure-remote", action="store_true",
+                   help="skip repos cloned from hosts an FBI alert names as fake-recruiter clone sources")
+    p.add_argument("--known-lure-hosts", type=Path, action="append", default=[], metavar="FILE",
+                   help="extra fake-recruiter clone hosts, one per line (# comments); repeatable")
     args = p.parse_args(argv)
     root = args.path.expanduser()
     if not root.is_dir():
@@ -252,7 +262,13 @@ def run(argv: list[str]) -> int:
     except ValueError as exc:
         print(f"asca check-repo: {exc}", file=sys.stderr)
         return 2
-    findings, info = check_tree(root.resolve(), recurse=not args.no_recurse)
+    from . import lurehosts
+    try:
+        lure = {} if args.no_known_lure_remote else lurehosts.hosts(args.known_lure_hosts)
+    except lurehosts.HostsFileError as exc:
+        print(f"asca check-repo: --known-lure-hosts: {exc}", file=sys.stderr)
+        return 2
+    findings, info = check_tree(root.resolve(), recurse=not args.no_recurse, lure_hosts=lure)
     ok, line = verdict(findings, fail_on, info)
     head = header(root, info)
     fmt = "json" if args.json else args.format
