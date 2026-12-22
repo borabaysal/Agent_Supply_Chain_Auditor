@@ -170,6 +170,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip Docker Sandboxes (sbx) version and credential approvals (CVE-2026-136998)")
     p.add_argument("--no-ide-extensions", action="store_true",
                    help="skip known-vulnerable AI coding extensions in VS Code/Cursor/Windsurf (e.g. Bito)")
+    p.add_argument("--no-jetbrains", action="store_true",
+                   help="skip JetBrains IDE versions with fixed AI/agent/MCP flaws (e.g. Rider CVE-2026-152690)")
     p.add_argument("--no-dev-credentials", action="store_true",
                    help="skip developer credential files (.npmrc, .pypirc, pip.conf, .netrc, Docker, Azure CLI, "
                         "Hugging Face, .git-credentials)")
@@ -631,6 +633,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     if not args.no_ide_extensions:            # AI coding extensions with unpatched flaws (Bito, Akamai Dec 2026)
         from . import ideext
         findings += _guard(ideext.audit)(Path.home(), stats)
+
+    if not args.no_jetbrains:                 # JetBrains IDEs (Rider Claude Code hook migration, CVE-2026-152690)
+        from . import jetbrains
+        findings += _guard(jetbrains.audit)(Path.home(), stats, env=env_or_none, repos=repos,
+                                            system=not args.home_only)
 
     if not args.no_sbx:                       # Docker Sandboxes credential approvals (CVE-2026-136998)
         from . import sbx
