@@ -42,7 +42,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | Category | Checks |
 |---|---|
 | **Pinning** | Hermes Skills Hub installs with no upstream commit pin · skill taps that track a branch · plugins checked out on a moving branch · MCP servers launched with `npx`/`bunx`/`uvx`/`pipx` without an exact version · `docker run` images without `@sha256:` digest · `git+https://` installs without a commit SHA · skills that tell the agent to `curl … \| sh` · remote MCP servers (reported as *info*, since they can't be pinned) · [plugin checkouts with a branch named like a commit hash, or moved off their pin (Plugin4Shell)](#plugin-checkouts-that-arent-on-their-pinned-commit-plugin4shell) · [Hermes plugins whose dashboard manifest claims another plugin's name (GHSA-rfch-f32v-386j)](#hermes-plugins-whose-dashboard-manifest-claims-another-plugins-name-ghsa-rfch-f32v-386j) |
-| **Repo config** (GitSpawn) | `core.fsmonitor` set to a program (**critical**, see [CVE-2026-71963](https://www.rapid7.com/db/vulnerabilities/cve-2026-71963/) for Hermes, CVE-2026-19592 for Codex, CVE-2026-72718 for goose), plus every other git key that names a program: `core.hooksPath`, `core.sshCommand`, `core.askPass`, `core.pager`/`pager.*`, `core.editor`, `diff.external`, `diff.*.textconv`, `filter.*.{clean,smudge,process}`, `merge.*.driver`, `credential.helper` (non-builtin), `protocol.ext.allow`, `include.path`/`includeIf`, `!` aliases, `gpg.program`, and Git LFS's own program keys `lfs.extension.<n>.clean`/`.smudge`, `lfs.customtransfer.<n>.path` and `lfs.standaloneTransferAgent` (**critical** in a repo: [GHSA-6663-fm5v-gqm5](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5), a read-only `git status` runs them when Git LFS is installed; medium in your global config, where custom transfer agents are normal), and hooks defined in config, `hook.<name>.command` with `hook.<name>.event` (**critical** in a repo: Git 2.54+ runs them even with `core.hooksPath` at `/dev/null`, and `git status` fires `post-index-change`, [GHSA-j4hr-p3xr-v32q](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-j4hr-p3xr-v32q); medium in your global config, low when `enabled = false`). Files the repo config includes (`include.path`, `includeIf`) and each submodule's config, includes and hooks under `.git/modules` are read too (an included file outside the repo is graded like your global config) · active (non-`.sample`) git hooks · linked worktrees/submodules (`.git` files) · project `.mcp.json` / `.cursor/mcp.json` / `.vscode/mcp.json` / `.gemini/settings.json` / `opencode.json(c)` / `.opencode/opencode.json(c)` MCP servers that ship with a repo · [coding agents in `.github/workflows` that anyone can trigger](#coding-agents-in-github-workflows-that-anyone-can-trigger-on-by-default---no-ci-agents-to-skip) · [npm install hooks and workflow steps that dump secrets (wfx)](#install-hooks-and-secret-dumping-workflow-steps-wfx-on-by-default---no-install-hooks-to-skip) · [one loader behind several agent auto-run files (AI Hulud)](#one-loader-behind-several-agent-auto-run-files-ai-hulud-on-by-default---no-agent-autorun-fanout-to-skip) · [repos cloned from the FBI-named CITA Lab fake-recruiter git hosts](#repos-cloned-from-fake-recruiter-hosts-repoknown-lure-remote-on-by-default---no-known-lure-remote-to-skip) |
+| **Repo config** (GitSpawn) | `core.fsmonitor` set to a program (**critical**, see [CVE-2026-71963](https://www.rapid7.com/db/vulnerabilities/cve-2026-71963/) for Hermes, CVE-2026-19592 for Codex, CVE-2026-72718 for goose), plus every other git key that names a program: `core.hooksPath`, `core.sshCommand`, `core.askPass`, `core.pager`/`pager.*`, `core.editor`, `diff.external`, `diff.*.textconv`, `filter.*.{clean,smudge,process}`, `merge.*.driver`, `credential.helper` (non-builtin), `protocol.ext.allow`, `include.path`/`includeIf`, `!` aliases, `gpg.program`, and Git LFS's own program keys `lfs.extension.<n>.clean`/`.smudge`, `lfs.customtransfer.<n>.path` and `lfs.standaloneTransferAgent` (**critical** in a repo: [GHSA-6663-fm5v-gqm5](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5), a read-only `git status` runs them when Git LFS is installed; medium in your global config, where custom transfer agents are normal), and hooks defined in config, `hook.<name>.command` with `hook.<name>.event` (**critical** in a repo: Git 2.54+ runs them even with `core.hooksPath` at `/dev/null`, and `git status` fires `post-index-change`, [GHSA-j4hr-p3xr-v32q](https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-j4hr-p3xr-v32q); medium in your global config, low when `enabled = false`). Files the repo config includes (`include.path`, `includeIf`) and each submodule's config, includes and hooks under `.git/modules` are read too (an included file outside the repo is graded like your global config) · active (non-`.sample`) git hooks · linked worktrees/submodules (`.git` files) · project `.mcp.json` / `.cursor/mcp.json` / `.vscode/mcp.json` / `.gemini/settings.json` / `opencode.json(c)` / `.opencode/opencode.json(c)` MCP servers that ship with a repo · [coding agents in `.github/workflows` that anyone can trigger](#coding-agents-in-github-workflows-that-anyone-can-trigger-on-by-default---no-ci-agents-to-skip) · [privileged `workflow_run` jobs that check out and run a fork PR's code](#privileged-workflows-that-run-a-fork-pull-requests-code-on-by-default---no-workflow-run-fork-checkout-to-skip) · [npm install hooks and workflow steps that dump secrets (wfx)](#install-hooks-and-secret-dumping-workflow-steps-wfx-on-by-default---no-install-hooks-to-skip) · [one loader behind several agent auto-run files (AI Hulud)](#one-loader-behind-several-agent-auto-run-files-ai-hulud-on-by-default---no-agent-autorun-fanout-to-skip) · [repos cloned from the FBI-named CITA Lab fake-recruiter git hosts](#repos-cloned-from-fake-recruiter-hosts-repoknown-lure-remote-on-by-default---no-known-lure-remote-to-skip) |
 | **Exposed keys** | Literal API keys in agent config, cron jobs, memories, skills, plugins, scripts and MCP `env`/`headers` (Anthropic, OpenAI, OpenRouter, Cynos, GitHub, Slack, Telegram, AWS, Amazon Bedrock API keys, Google, Stripe, HF, HCP Terraform / Terraform Enterprise API tokens, wallet private keys, PEM keys, generic `api_key=` assignments) · tokens embedded in git remote URLs and MCP URLs · credential files (`.env`, `auth.json`, `.git-credentials`, `config.yaml`, MCP OAuth tokens) readable by group/other · made-up keys are ignored (`sk-abcdef…123456`, `sk-proj-000…`, repeated text; none of 1,000,000 random keys looked made up), and keys in test code (`tests/`, `fixtures/`, `test_*.py`, `*_test.go`, `*.test.ts`, `*.spec.js`) are reported low with a note to rotate them if they're real |
 | **Session history** | Literal keys saved in agents' transcripts: Hermes `sessions/*.json(l)` and `cron/output/**` (incl. `profiles/*`), Claude Code `~/.claude/projects/**/*.jsonl`, Codex `~/.codex/sessions/**/*.jsonl` and `history.jsonl`, Antigravity `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`, Cursor chat rows in `state.vscdb`, Meta Muse's chat caches · transcript files/dirs that group/other can actually reach and read · [agent tool calls that edited the agent's own settings, hooks, deny rules or ignore files](#did-an-agent-rewrite-its-own-guardrails-sessionagent-self-config-edit-on-by-default---no-self-config-edit-to-skip). See [Session history](#session-history-secretsession-history). |
 | **Git history** | Keys deleted from the files but still in `.git/objects` of `--repos` repos (loose objects and packfiles, read as bytes, git never runs): HIGH when a remote-tracking branch has the commit, MEDIUM when it was never pushed or the repo has no remote. [Details](#secrets-still-in-git-history-secretgit-history) |
@@ -1484,6 +1484,72 @@ with a PR-head checkout. claude-code-action's own `issue-triage.yml` example is 
 YAML reader now resolves anchors and aliases (`&steps` / `*steps`), which real workflows use to
 share steps between jobs. Over 2,069 YAML files the reader parsed 33 more than before and lost none;
 the 15 whose result changed differ only where an anchor is now resolved.
+
+### Privileged workflows that run a fork pull request's code (on by default; `--no-workflow-run-fork-checkout` to skip)
+
+`repo.workflow-run-fork-checkout`. A `workflow_run` workflow starts when another workflow finishes and runs in the
+base repository's context, with its secrets and a token that can write, even when the run that triggered it came from
+a fork. GitHub added it so an unprivileged `pull_request` workflow can build untrusted code and a privileged follow-up
+can post the results; [GitHub Security Lab](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/)
+warns that "if the artifacts were, for example, binaries built from an untrusted PR, it would be a security
+vulnerability to run them in the privileged `workflow_run` workflow context". On 18 Dec 2026 that is how Gemini CLI
+lost its Gemini API key: its `Testing: E2E (Chained)` workflow read the fork's repository and commit from the
+`Trigger E2E` artifact, checked them out and ran `npm run test:always_passing_evals` with `GEMINI_API_KEY` in the step
+environment; the pull request had pointed that script at a stealer
+([SafeDep](https://safedep.io/blog/fork-pull-request-secret-theft-gemini-cli-supabase),
+[StepSecurity](https://www.stepsecurity.io/blog/massimotest2028-pull-request-ci-attack)). Genesis's `Nyx Plugin`
+workflow ran a fork's Python build backend through `uv pip install` the same way, with a private repository checked out
+beside it.
+
+asca reads every `.github/workflows/*.yml|yaml` (and local reusable workflows they call) as text and never runs
+anything. A job is reported when it
+
+1. checks out the triggering pull request's head: `actions/checkout` whose `ref:` / `repository:` comes from
+   `github.event.workflow_run.head_sha`, `head_branch`, `head_repository.*`, `pull_requests[*].head.*`, or from a value
+   an artifact fed (`actions/download-artifact`, `dawidd6/action-download-artifact`, `gh run download` → a step output,
+   `$GITHUB_ENV` or job output → `needs.*.outputs`), or runs `git checkout`/`switch`/`reset --hard`/`clone` or
+   `gh pr checkout` with such a value (a bare `git fetch` counts only once a later checkout puts it in the tree), and
+2. then runs code from that checkout in a later step or the same `run:`: `npm`/`pnpm`/`yarn`/`bun` installs and
+   scripts (not `--ignore-scripts` or `-g`), `npx`, `pip install .`/`-e`/`-r`, `uv sync|run|build`, `poetry`, `tox`,
+   `pytest`, `python`/`node` of a repo file, `make`/`cmake`, `./script`, `bash script.sh`, `bundle exec`,
+   `cargo build|test`, `go generate|test|run`, Gradle/Maven, `dotnet`, `composer`, `pre-commit run`, `docker build`, or
+   an action from the checkout (`uses: ./…`). When the head goes into a `path:` folder, only steps that work in that
+   folder count; scripts from another checkout beside it (the base branch's helpers) don't.
+
+`pull_request_target` jobs that check out the PR head and run its code are reported by this rule too
+([GitHub's insecure example](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/)),
+unless the job runs a coding agent: [`repo.ci-agent-untrusted-trigger`](#coding-agents-in-github-workflows-that-anyone-can-trigger-on-by-default---no-ci-agents-to-skip)
+already reports those.
+
+| Finding | Severity |
+|---|---|
+| Head checkout followed by code, with secrets other than `GITHUB_TOKEN` in reach (workflow/job `env`, the `env`/`with:` of the code step or any later step, a checkout `token:` left on disk, `secrets: inherit` into a local reusable workflow, a private repo checked out with a secret beside it) or a token that can write (write scopes, `write-all`, `id-token: write`, or no `permissions` anywhere) | 🟧 high |
+| The same in a read-only job with no secrets | 🟨 medium |
+| One level lower for each: the job (or a job it needs) only runs for same-repo heads (`head_repository.full_name == github.repository`, `head_repository.fork == false`), for OWNER/MEMBER/COLLABORATOR, or behind a maintainer label; `actions/checkout` v7+ does the checkout without `allow-unsafe-pr-checkout: true` (v7 refuses fork PR code on these triggers). Uncommitted workflows are one level lower too | down to 🟦 low |
+
+Not reported: checkouts of the default branch; jobs that only download artifacts and comment (Security Lab's
+`CommentPR.yml`, `EnricoMi/publish-unit-test-result-action`); a job whose `if:` requires
+`github.event.workflow_run.event == 'push'`; and a `workflow_run` whose triggering workflows (found by `name:` in the
+same folder, following `workflow_run` chains) only run on `push`, `schedule`, `workflow_dispatch`, `release` and
+other events forks can't cause. A check on the run title (`display_title`) is not a gate: the Genesis attacker edited
+the PR title to begin with `Ready` to pass one (StepSecurity).
+
+Fix: don't check out or run the PR's code in the privileged job. Build and test it in the `pull_request` workflow and
+hand only results to the `workflow_run` workflow; treat artifact contents as untrusted data (never a repository, ref or
+SHA for a checkout) and download them to `RUNNER_TEMP`; keep secrets in a separate job that never runs PR code; gate
+anything that must build the head on `head_repository.full_name == github.repository`; rotate every secret a job like
+this could read if it already ran on a fork PR.
+
+**Benchmark (Dec 2026):** 540 public workflow files from GitHub code search (60 each for nine queries) and, for the 320 repos behind
+the `workflow_run` queries, their whole `.github/workflows` folder (2,719 files, so triggering workflows resolve). Safe
+shapes stay quiet: 0 of 60 `publish-unit-test-result-action` follow-ups, 0 of 60 `actions/labeler` and 0 of 60
+Dependabot `pull_request_target` workflows; 1 of 60 Codecov follow-ups (ydb, which does build the PR head, behind an
+`ok-to-test` label: medium). In the 320 full folders, 38 repos get 67 findings (29 high, 30 medium, 8 low); each
+checks out the head of a run that a fork pull request can start (the triggering workflow has `pull_request`, or the
+job is `pull_request_target`) and then builds or runs it. Gemini CLI's `chained_e2e.yml` at `053ce27` gives high on
+the four jobs that check out the artifact-fed commit (the `evals` job's checkout is line 315, the line SafeDep quotes),
+and Genesis's `nyx_plugin.yml` gives high. 0 findings on 18 local checkouts, asca included (its own
+`workflow_run` retry workflow checks out the default branch).
 
 ### Install hooks and secret-dumping workflow steps (wfx) (on by default; `--no-install-hooks` to skip)
 
