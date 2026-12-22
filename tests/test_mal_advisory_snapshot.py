@@ -139,7 +139,25 @@ def test_global_node_modules_scoped_and_name_checked(tmp_path, fake):
     subj = sorted(f.subject for f in fs)
     assert subj == ["npm:@bad/claude-helper@3.1.4", "npm:evil-mcp@1.0.9", "npm:range-agent@99.1.0"]
     assert all(f.severity == Severity.CRITICAL for f in fs)
-    assert any("--prefix" in f.remediation for f in fs)
+    assert all("npm uninstall -g" in f.remediation for f in fs)
+
+
+@pytest.mark.parametrize("windows,nm,env,want", [
+    (False, "/home/u/.nvm/versions/node/v22.1.0/lib/node_modules", {}, "--prefix"),
+    (False, "/usr/local/lib/node_modules", {}, "--prefix"),
+    (False, "/home/u/.bun/install/global/node_modules", {}, None),
+    (True, "C:/Users/u/AppData/Roaming/npm/node_modules", {"APPDATA": "C:/Users/u/AppData/Roaming"}, None),
+    (True, "C:/Users/u/AppData/Roaming/nvm/v20.11.0/node_modules", {"APPDATA": "C:/Users/u/AppData/Roaming"},
+     "--prefix"),
+])
+def test_npm_uninstall_command_follows_the_prefix_layout(windows, nm, env, want):
+    cmd = knownmal.npm_uninstall_cmd(Path(nm), "evil-mcp", windows=windows, env=env)
+    assert cmd.startswith("npm uninstall -g") and cmd.endswith(" evil-mcp")
+    if want is None:
+        assert cmd == "npm uninstall -g evil-mcp"
+    else:
+        prefix = Path(nm).parent if windows else Path(nm).parent.parent
+        assert want in cmd and str(prefix) in cmd.replace("'", "").replace('"', "")
 
 
 def test_unaffected_npm_versions_are_quiet(tmp_path, fake):

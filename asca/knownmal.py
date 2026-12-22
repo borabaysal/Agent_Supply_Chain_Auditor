@@ -871,6 +871,24 @@ def fsutil_shq(p) -> str:
     return fsutil.shq(p)
 
 
+def npm_uninstall_cmd(nm: Path, pkg: str, *, windows: bool, env: dict) -> str:
+    """`npm uninstall -g` aimed at the prefix that owns this global node_modules (`npm -g` otherwise acts on the
+    active Node, which with nvm is another copy). POSIX prefixes keep packages in `<prefix>/lib/node_modules`; Windows
+    ones in `<prefix>\\node_modules` (npm's default `%APPDATA%\\npm`, nvm-windows `%APPDATA%\\nvm\\v*`, a zip install)."""
+    nm = Path(nm)
+    if nm.name.lower() != "node_modules":
+        return f"npm uninstall -g {pkg}"
+    if windows:
+        prefix = nm.parent
+        default = Path(env["APPDATA"]) / "npm" if env.get("APPDATA") else None
+        if default is not None and str(prefix).rstrip("\\/").lower() == str(default).rstrip("\\/").lower():
+            return f"npm uninstall -g {pkg}"
+        return f"npm uninstall -g --prefix {fsutil_shq(prefix)} {pkg}"
+    if nm.parent.name == "lib":
+        return f"npm uninstall -g --prefix {fsutil_shq(nm.parent.parent)} {pkg}"
+    return f"npm uninstall -g {pkg}"
+
+
 def _snap_install_finding(pkg, ver, path: Path, hits, where: str, eco: str, fix: str,
                           downloaded: bool = False) -> Finding:
     return Finding(
@@ -923,12 +941,10 @@ def snapshot_installed_findings(home: Path, stats: dict, *, sites=(), env: dict,
                                       f"Clear it: `uv cache clean {pkg}`.", downloaded=True), path)
     for nm in npm_roots:
         nm = Path(nm)
-        prefix = nm.parent.parent if nm.parent.name == "lib" else None
         for pkg, ver, path, hits in _snap_node_modules(nm, stats):
-            cmd = (f"`npm uninstall -g --prefix {fsutil_shq(prefix)} {pkg}`" if prefix and os.name != "nt" else
-                   f"`npm uninstall -g {pkg}`")
+            cmd = npm_uninstall_cmd(nm, pkg, windows=os.name == "nt", env=env)
             add(_snap_install_finding(pkg, ver, path, hits, f"global node_modules ({nm})", "npm",
-                                      f"Uninstall it: {cmd}."), path)
+                                      f"Uninstall it: `{cmd}`."), path)
     for cache in npx_cache_dirs(home, env):
         npx = cache / "_npx"
         for h in _scandir_names(npx):
