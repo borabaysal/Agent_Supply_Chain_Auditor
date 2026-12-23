@@ -20,6 +20,7 @@ import json
 import os
 import socket
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -79,7 +80,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--baseline", type=Path, help="JSON file of accepted fingerprints (same format as asca)")
     s.add_argument("--write-baseline", type=Path, metavar="FILE")
     s.add_argument("-o", "--output", type=Path, help="report prefix (default <state>/skills-latest)")
-    s.add_argument("--format", choices=("text", "json", "none"), default="text")
+    s.add_argument("--format", choices=("text", "json", "ndjson", "none"), default="text",
+                   help="stdout format (ndjson: one JSON line per finding + a summary line, for SIEMs)")
+    s.add_argument("--ocsf", action="store_true",
+                   help="with --format ndjson: each line is an OCSF Detection Finding (class 2004), no summary line")
     s.add_argument("--telegram", choices=("never", "fail", "always", "change"), default="never")
     s.add_argument("--telegram-chat")
     s.add_argument("--env-file", type=Path)
@@ -182,6 +186,10 @@ def run(argv: list[str] | None = None) -> int:
         return rc
 
     # ---- scan
+    started = time.time()
+    if args.ocsf and args.format != "ndjson":
+        print("asca-skills: --ocsf needs --format ndjson", file=sys.stderr)
+        return 2
     try:
         fail_on = Severity.parse(args.fail_on)
         gate_rules = gate.parse(args.gate)
@@ -315,6 +323,12 @@ def run(argv: list[str] | None = None) -> int:
             pass
     if args.format == "json":
         sys.stdout.write(report.to_json(rep))
+    elif args.format == "ndjson":             # built from the --format json document: same order, same redaction
+        from .. import ndjson
+        doc = json.loads(report.to_json(rep))
+        doc["tool"] = "asca-skills"
+        ndjson.write(ndjson.render(doc, host=args.host_label, started=started, ended=time.time(), ocsf=args.ocsf,
+                                   baseline_used=bool(args.baseline), extra={"blocked": len(blocked)}))
     elif args.format == "text":
         c = rep.counts()
         print(f"asca-skills: {'PASS' if rep.passed else 'FAIL'} · {len(skills)} skills in {len(roots)} folders · "
