@@ -168,6 +168,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="extra MCP server packages to treat as archived/unmaintained (one per line)")
     p.add_argument("--no-ci-agents", action="store_true",
                    help="skip checking .github/workflows for coding agents that anyone can trigger")
+    p.add_argument("--no-workflow-run-fork-checkout", action="store_true",
+                   help="skip repo.workflow-run-fork-checkout: workflow_run / pull_request_target jobs that check out a "
+                        "fork pull request's code and run it with secrets or a write token")
     p.add_argument("--no-repo-hooks", action="store_true",
                    help="skip repo-supplied agent hooks (.claude/settings.json, .cursor/hooks.json, folder-open tasks)")
     p.add_argument("--no-leaderboardcoup", action="store_true",
@@ -501,6 +504,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             findings += _guard(autorunfanout.audit_repo)(r, discover.resolve_git_dir(r))
         if not args.no_ci_agents:
             findings += _guard(ciagent.audit_repo)(r, discover.resolve_git_dir(r), stats)
+        if not args.no_workflow_run_fork_checkout:   # Gemini CLI's key theft (SafeDep, StepSecurity, Dec 2026)
+            from . import wfrunfork
+            findings += _guard(wfrunfork.audit_repo)(r, discover.resolve_git_dir(r))
         if not args.no_agent_allowlist:
             findings += _guard(allowlist.audit_repo)(r, discover.resolve_git_dir(r), stats)
         if not args.no_symlinks:

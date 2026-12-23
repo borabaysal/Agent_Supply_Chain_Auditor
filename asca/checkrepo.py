@@ -102,8 +102,10 @@ def audit_instructions(root: Path) -> list[Finding]:
     return out
 
 
-def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = None) -> list[Finding]:
-    """lure_hosts: repo.known-lure-remote's host table (None = the built-in one, {} = off)."""
+def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = None,
+          workflow_run_fork_checkout: bool = True) -> list[Finding]:
+    """lure_hosts: repo.known-lure-remote's host table (None = the built-in one, {} = off).
+    workflow_run_fork_checkout: run repo.workflow-run-fork-checkout (``--no-workflow-run-fork-checkout`` = False)."""
     stats = stats if stats is not None else {}
     git_dir = discover.resolve_git_dir(root)
     archive = git_dir is None
@@ -120,6 +122,9 @@ def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = No
     from . import autorunfanout               # AI Hulud: one loader behind several agents' auto-run files
     findings += autorunfanout.audit_repo(root, git_dir, assume_committed=archive)
     findings += ciagent.audit_repo(root, git_dir, stats)
+    if workflow_run_fork_checkout:            # privileged workflow_run jobs that run a fork PR's code (Gemini CLI)
+        from . import wfrunfork
+        findings += wfrunfork.audit_repo(root, git_dir, assume_committed=archive)
     from . import allowlist
     findings += allowlist.audit_repo(root, git_dir, stats)
     findings += symlinks.audit_tree(root, git_dir=git_dir, stats=stats, assume_committed=archive)
@@ -176,10 +181,10 @@ def nested_repos(root: Path, *, depth: int = NEST_DEPTH, budget: int = NEST_DIRS
 
 
 def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None,
-               lure_hosts: dict | None = None) -> tuple[list[Finding], dict]:
+               lure_hosts: dict | None = None, workflow_run_fork_checkout: bool = True) -> tuple[list[Finding], dict]:
     """check() on PATH and, when PATH isn't a repo, on every repo below it. Returns (findings, info) with
     info = {"is_repo", "repos": [relative paths], "truncated", "repo_of": {fingerprint: relative repo}}."""
-    findings = check(root, stats, lure_hosts=lure_hosts)
+    findings = check(root, stats, lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout)
     info = {"is_repo": discover.resolve_git_dir(root) is not None, "repos": [], "truncated": False, "repo_of": {},
             "recursed": recurse}
     if info["is_repo"] or not recurse:
@@ -189,7 +194,7 @@ def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None,
     for repo in repos:
         rel = repo.relative_to(root).as_posix()
         info["repos"].append(rel)
-        for f in check(repo, stats, lure_hosts=lure_hosts):
+        for f in check(repo, stats, lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout):
             key = (f.rule, f.location)
             if key in seen:                     # the top-level pass already read this file
                 info["repo_of"].setdefault(f.fingerprint, rel)
@@ -258,6 +263,8 @@ def run(argv: list[str]) -> int:
                    help="skip repos cloned from hosts an FBI alert names as fake-recruiter clone sources")
     p.add_argument("--known-lure-hosts", type=Path, action="append", default=[], metavar="FILE",
                    help="extra fake-recruiter clone hosts, one per line (# comments); repeatable")
+    p.add_argument("--no-workflow-run-fork-checkout", action="store_true",
+                   help="skip workflow_run / pull_request_target jobs that check out a fork pull request's code and run it")
     args = p.parse_args(argv)
     started = time.time()
     if args.ocsf and ("json" if args.json else args.format) != "ndjson":
@@ -278,7 +285,8 @@ def run(argv: list[str]) -> int:
     except lurehosts.HostsFileError as exc:
         print(f"asca check-repo: --known-lure-hosts: {exc}", file=sys.stderr)
         return 2
-    findings, info = check_tree(root.resolve(), recurse=not args.no_recurse, lure_hosts=lure)
+    findings, info = check_tree(root.resolve(), recurse=not args.no_recurse, lure_hosts=lure,
+                                workflow_run_fork_checkout=not args.no_workflow_run_fork_checkout)
     ok, line = verdict(findings, fail_on, info)
     head = header(root, info)
     fmt = "json" if args.json else args.format
