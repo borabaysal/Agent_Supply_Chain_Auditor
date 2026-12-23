@@ -17,6 +17,13 @@ FAKE_OR = "sk-or-v1-" + "a" * 64
 FAKE_ADMIN = "sk-ant-admin01-" + "b" * 80
 
 
+@pytest.fixture(autouse=True)
+def _no_real_keys(monkeypatch):
+    """The CLI also reads keys from the environment: a developer's or runner's real key must never reach a test."""
+    for n in spend.WANT:
+        monkeypatch.delenv(n, raising=False)
+
+
 def test_judge():
     assert spend.judge(5, [1, 1], None, factor=3, min_usd=2, max_daily=None)[0] is None          # learning
     assert spend.judge(50, [1, 1], None, factor=3, min_usd=2, max_daily=20)[0] == Severity.HIGH  # ceiling while learning

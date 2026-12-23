@@ -25,7 +25,9 @@ STEPS: dict[str, str] = {
                           "then check Usage for spend you don't recognise."),
     "OpenAI-style API key": ("OpenAI (sk-…): revoke it at https://platform.openai.com/api-keys and create a new one; check "
                              "Usage. Other providers that use sk- keys (DeepSeek, Moonshot …) have the same page in "
-                             "their console."),
+                             "their console. For OpenAI, give the new key a hard spend limit (API keys → edit the key "
+                             "→ Monthly spend limit → Set hard limit): only a hard limit stops a stolen key's burst. "
+                             "`asca spend --caps` (needs OPENAI_ADMIN_KEY) lists every key without one."),
     "OpenRouter API key": ("OpenRouter: delete it at https://openrouter.ai/settings/keys, create a new key with a credit "
                            "limit, and check Activity."),
     "Cynos API key": ("Cynos (Averlon): delete it under API keys at https://app.cynos.averlon.ai/ and create a new "

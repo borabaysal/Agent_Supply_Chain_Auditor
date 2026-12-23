@@ -54,7 +54,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Browser** | [Chromium extensions that can drive your tabs and talk to a local program, and native-messaging hosts](#browser-extensions-and-native-messaging-hosts-on-by-default---no-browser-extensions-to-skip) (Meta Muse) |
 | **Workspace** | Symlinks that lead out of a repo or the agent home, high when they point at credentials (CVE-2026-103916) · Docker Sandboxes credential approvals that can send a key elsewhere (CVE-2026-136998) · MCP servers that are archived and will never be patched (MCPhantom) |
 | **Identity & access** | [`asca access`](#what-can-each-agent-reach-asca-access): which credentials each agent uses or can read (long-lived, short-lived or unknown, with expiry; names only) · [`asca kill-switch`](#cutting-an-agent-off-a-plan-asca-kill-switch): a plan-only runbook to cut one agent off (revoke, contain, verify) · [filesystem, shell, database and browser MCP servers loaded in every session](#powerful-mcp-servers-loaded-in-every-session-mcpbroad-scope) · [owners and review dates for agents and MCP servers](#who-owns-each-agent-and-mcp-server---owners-asca-owners) (optional file) · [which account each agent is signed in with: company or personal](#company-or-personal-login-per-agent-agentaccount-type-on-by-default---no-agent-account-to-skip) (email domain only; `--org-domain`) |
-| **Response** | [`asca spend`](#stolen-key-spend-tripwire-asca-spend-opt-in-online): hourly spend tripwire for stolen OpenRouter and Anthropic keys · Provider-specific steps on every leaked-key finding, plus a local blast-radius card for AWS keys (profile, long-lived or temporary, assumable roles) · a dashboard card per leaked key: every copy across agents, days exposed, and whether it's still your live key · [`asca github-check`](#were-your-github-repos-hit-by-wfx-asca-github-check-opt-in-online) for wfx traces on GitHub |
+| **Response** | [`asca spend`](#stolen-key-spend-tripwire-asca-spend-opt-in-online): hourly spend tripwire for stolen OpenRouter, Anthropic and OpenAI keys, plus an OpenAI hard-spend-limit audit per key and project · Provider-specific steps on every leaked-key finding, plus a local blast-radius card for AWS keys (profile, long-lived or temporary, assumable roles) · a dashboard card per leaked key: every copy across agents, days exposed, and whether it's still your live key · [`asca github-check`](#were-your-github-repos-hit-by-wfx-asca-github-check-opt-in-online) for wfx traces on GitHub |
 
 ### Safety properties of the auditor itself
 
@@ -2731,24 +2731,42 @@ The default rules require a report, at most 48 hours old, with no critical and n
 
 ## Stolen-key spend tripwire (`asca spend`, opt-in, online)
 
-Stolen AI keys (LLMjacking) usually show up first on the bill. `asca spend` checks your providers' usage and alerts when it jumps, so you can revoke the key the same day. Run it hourly:
+Stolen AI keys (LLMjacking) usually show up first on the bill. `asca spend` checks your providers' hard spend limits and usage, and alerts when spend jumps, so you can revoke the key the same day. Run it hourly:
 
 ```bash
 python3 -m asca spend                                   # keys from the environment or your agents' .env files
+python3 -m asca spend --caps                            # OpenAI: only audit hard spend limits, then exit
 python3 -m asca spend --telegram change                 # scheduled: one message when it starts, one when it's normal again
 python3 -m asca spend --max-daily-usd 20                # also a hard daily ceiling, active from the first run
 ```
+
+> **Only a hard limit enforced by the provider stops a burst.** A hijacked OpenAI key has spent about £5,000 in roughly one minute. No polling alert can stop that: OpenAI's Costs API only has daily buckets, and `asca spend` runs hourly. A hard limit set on each key, project and the organization makes OpenAI return `429` once it's reached. So for OpenAI the main check is the **caps audit**; the tripwire comes second.
 
 | Provider | Key it needs | What it checks |
 |---|---|---|
 | OpenRouter | any normal key (`OPENROUTER_API_KEY`) | `GET /api/v1/key` for that key's cumulative usage. asca keeps one sample per run and compares today's spend with the median of the last 7 complete days, and the last hour with a normal day. Also flags a key close to its credit limit (medium) or without one (low). |
 | Anthropic | an **Admin key** (`ANTHROPIC_ADMIN_KEY`, `sk-ant-admin01-…`); normal API keys can't read usage | Daily cost from the Cost API, compared the same way. The Usage API grouped by key and model flags an **API key** (high) or **model** (medium) used today that wasn't used in the previous 8 days, a common sign of a key being resold. |
+| OpenAI | an **Admin key** (`OPENAI_ADMIN_KEY`, `sk-admin-…`, created by an organization owner at [Admin keys](https://platform.openai.com/settings/organization/admin-keys)); a normal `OPENAI_API_KEY` can't read organization settings, so asca only reports that an Admin key is needed (info) and never sends the normal key | **Caps audit** (every run; `--caps` runs only this, `--no-caps` skips it): the hard spend limit of the organization, of each active project and of each active API key (user and service-account keys). **Tripwire:** daily cost per API key and for the organization from the Costs API against the 7-day median, tokens per key in the last hour from the Usage API (1-hour buckets) against that key's busiest hour of the past week, and API keys or models used in the last 24 hours for the first time. |
 
-A spike is `spend.spike` (high): today's spend is over 3× the 7-day median and at least $2 more (`--factor`, `--min-usd`), or the last hour cost more than a normal day. It needs 3 complete days of history first; until then it only reports "learning", except for `--max-daily-usd`.
+OpenAI caps findings:
 
-**Safe by construction:** only GET requests, and each key goes only to its own provider's API host. Keys are never printed or stored. The state file (`~/.local/state/asca/spend.json`, mode `0600`) keeps usage numbers, a short hash per key, and Anthropic API key IDs and model names, none of which are secret.
+| Finding | Severity | When |
+|---|---|---|
+| `spend.no-hard-limit` | high | an active API key has no hard limit, and neither its project nor the organization has one: nothing caps it (also high, with a note, when the project or organization limit can't be read) |
+| `spend.no-hard-limit` | medium | the key has no limit of its own and is capped only by its project's or the organization's limit: one stolen key can spend all of it and stop every other key with it |
+| `spend.no-hard-limit` | low | the organization has no hard limit (the backstop for keys and projects without one) |
+| `spend.cap-too-high` | medium | a key's, project's or the organization's hard limit is more than 10× its spend over the last 30 days (Costs API) and over $50 (`--cap-factor`, `--cap-floor-usd`) |
+| `spend.cap-reached` | medium | OpenAI reports a key's limit as `enforcing`, i.e. it's blocking requests now. The cap worked; if your agents didn't spend that much, someone else did |
+| `spend.caps-unreadable` | info | the Admin key couldn't read a project or organization limit; check them in the console |
+| `spend.admin-key-needed` | info | only a normal `OPENAI_API_KEY` was found |
 
-**Limits:** neither provider reports where requests come from (Anthropic's `inference_geo` is where the model ran, not the caller), so there is no "new region" alert. Anthropic cost data lags a few minutes. Spend from a key on another platform (OpenAI, Google, Bedrock) isn't covered yet.
+Every fix names the console path (API keys → edit the key → Monthly spend limit → Set hard limit; Project settings → Limits → Enforce a hard limit; Organization limits → Enforce a hard limit) and, for keys, the Admin API call with placeholders. **asca never sets or changes a limit:** it sends only GET requests. When the main `asca` audit finds an OpenAI-style key on disk, its fix now also points to the per-key hard limit and `asca spend --caps`.
+
+A spike is `spend.spike` (high): today's spend is over 3× the 7-day median and at least $2 more (`--factor`, `--min-usd`), or the last hour cost more than a normal day (OpenAI: the last hour's tokens for one key are over 3× its busiest hour of the past week and over 500,000). It needs 3 complete days of history first; until then it only reports "learning", except for `--max-daily-usd`. OpenAI's Costs API returns 30 days at once, so OpenAI needs no learning period for spikes; new keys and models are learned silently on the first run.
+
+**Safe by construction:** only GET requests, and each key goes only to its own provider's API host (`openrouter.ai/api/v1`, `api.anthropic.com/v1`, `api.openai.com/v1`). Keys are never printed or stored. The state file (`~/.local/state/asca/spend.json`, mode `0600`) keeps usage numbers, a short hash per key, and Anthropic/OpenAI API key IDs and model names, none of which are secret. OpenAI endpoints read: `/organization/spend_limit`, `/organization/projects`, `/organization/projects/{id}/spend_limit`, `/organization/projects/{id}/api_keys`, `/organization/costs`, `/organization/usage/completions` ([spend limits guide](https://developers.openai.com/api/docs/guides/spend-limits), [Admin API reference](https://developers.openai.com/api/reference/resources/admin/)).
+
+**Limits:** no provider reports where requests come from (Anthropic's `inference_geo` is where the model ran, not the caller), so there is no "new region" alert. Anthropic cost data lags a few minutes; OpenAI cost data comes in daily buckets and usage in hourly ones, so the tripwire finds a burst after the fact, and only a hard limit prevents it. OpenAI's docs don't say what the spend-limit endpoints return when no limit is set; asca treats HTTP 404 or an empty object as "no limit". Legacy user keys outside projects aren't listed by the project API-key endpoint and aren't audited. The OpenAI Usage tripwire reads chat/responses (completions) usage only, not images, audio or embeddings; their cost still counts in the daily Costs check. Amazon Bedrock and Google (Gemini / Vertex AI) are planned for later releases.
 
 ## Were your GitHub repos hit by wfx? (`asca github-check`, opt-in, online)
 
