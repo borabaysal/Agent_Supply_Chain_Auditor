@@ -214,7 +214,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="also check every Hermes home (folder with SOUL.md) under DIR against the IOC packs, "
                         "e.g. /home or /var/lib/docker/volumes (for hosts you manage); repeatable")
     p.add_argument("--no-python-startup", action="store_true",
-                   help="skip Python startup-hook checks (.pth, sitecustomize) in agent/system environments")
+                   help="skip Python startup-hook checks (.pth, sitecustomize), known-bad packages and payload files in "
+                        "agent/system environments, and repo lockfiles pinning known-bad releases")
     p.add_argument("--no-python-namespace-overlap", action="store_true",
                    help="skip the check for installed Python packages that write files into another package "
                         "(anthropic-utils into anthropic)")
@@ -524,6 +525,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         if not args.no_doc_hidden_prompts:   # CopyPasta: agent instructions hidden in README/LICENSE comments
             from . import dochidden
             findings += _guard(dochidden.audit_repo)(r, discover.resolve_git_dir(r))
+        if not args.no_python_startup:  # lockfiles pinning a known-malicious Python release (pymilvus 3.0.6)
+            from . import pypins
+            findings += _guard(pypins.audit_repo)(r)
         if not args.no_vite:            # CVE-2026-140097 (KEV): vulnerable Vite + dev server on the network
             from . import devserver
             findings += _guard(devserver.audit_repo)(r)

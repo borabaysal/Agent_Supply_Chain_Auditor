@@ -31,6 +31,8 @@ What runs (all static; nothing in the repo is executed, git is never run):
   raw IP (asca.wfsecrets)
 - AI Hulud: one command or a > 1 MB repo script started from several agents' auto-run files, AIR's kit blob
   hashes, ``deploy-pipeline-action`` workflow steps and the stolen-token commit marker (asca.autorunfanout)
+- ``requirements*.txt``, ``uv.lock``, ``poetry.lock``, ``Pipfile.lock`` and ``pdm.lock`` pinning a known-malicious Python
+  release such as hijacked pymilvus 3.0.6 (asca.pypins)
 
 A folder without ``.git`` (a zip) is treated as if every file were committed. When PATH isn't a repo, the folders
 below it are searched for repos (4 levels, no symlinks, dependency folders skipped) and each one found is checked as
@@ -144,6 +146,8 @@ def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = No
     findings += dochidden.audit_repo(root, git_dir, assume_committed=archive)
     from . import lurehosts                   # FBI I-121726-PSA: cloned from CITA Lab's fake-recruiter git hosts
     findings += lurehosts.audit_repo(root, git_dir, lure_hosts)
+    from . import pypins                      # lockfiles/requirements pinning a known-malicious release (pymilvus 3.0.6)
+    findings += pypins.audit_repo(root)
     uniq: dict[str, Finding] = {}
     for f in findings:
         uniq.setdefault(f.fingerprint, f)
