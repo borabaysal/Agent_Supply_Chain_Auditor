@@ -437,6 +437,21 @@ def _key(path: Path):
         return str(path)
 
 
+def _pystartup_wanted() -> dict[str, dict]:
+    """pystartup.KNOWN_BAD_DISTS in this module's entry shape, so the one uv-cache walk also finds them (their
+    installed copies in site-packages are pystartup's python.known-bad-package already)."""
+    from . import pystartup
+    return {_norm(n): {"package": n, "versions": list(vs), "pystartup": vs}
+            for n, vs in pystartup.KNOWN_BAD_DISTS.items()}
+
+
+def _cache_finding(pkg, ver, path, e, where, downloaded=False) -> Finding:
+    if "pystartup" in e:
+        from . import pystartup
+        return pystartup.known_bad_dist_finding(pkg, ver, e["pystartup"].get(ver.lstrip("v"), ""), path, where, downloaded=downloaded)
+    return _install_finding(pkg, ver, path, e, where, downloaded=downloaded)
+
+
 def installed_findings(home: Path, stats: dict, *, sites=(), env: dict, npm_roots=()) -> list[Finding]:
     wanted = {_norm(e["package"]): e for e in entries() if e.get("package") and e.get("ecosystem") == "PyPI"}
     out, seen = [], set()
@@ -448,13 +463,13 @@ def installed_findings(home: Path, stats: dict, *, sites=(), env: dict, npm_root
     for cache in uv_cache_dirs(home, env):
         if not cache.is_dir():
             continue
-        inst, down = _uv_cache_hits(cache, wanted, stats)
+        inst, down = _uv_cache_hits(cache, {**_pystartup_wanted(), **wanted}, stats)
         for pkg, ver, path, e in inst:
             if _key(path) not in seen:
                 seen.add(_key(path))
-                out.append(_install_finding(pkg, ver, path, e, "uv's cache (a uvx environment)"))
+                out.append(_cache_finding(pkg, ver, path, e, "uv's cache (a uvx environment)"))
         for pkg, ver, path, e in down:
-            out.append(_install_finding(pkg, ver, path, e, "uv's cache", downloaded=True))
+            out.append(_cache_finding(pkg, ver, path, e, "uv's cache", downloaded=True))
     for nm in npm_roots:
         for pkg, ver, path, e in _npm_hits(Path(nm)):
             out.append(_install_finding(pkg, ver, path, e, "global npm"))

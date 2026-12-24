@@ -47,6 +47,12 @@ KNOWN_BAD_DISTS = {
     # 1.0.7 was only on the campaign's own server, never on PyPI
     "claude-utils": {v: "fake Claude API activation tool that steals credentials (Dec 2026)"
                      for v in ("1.0.0", "1.0.2", "1.0.3", "1.0.7")},
+    # Official Milvus SDK, published by the project's own release workflow from a hijacked CI bot account (JFrog,
+    # 22 Dec 2026; XRAY-1214168). 3.1.0rc122 was on TestPyPI only.
+    "pymilvus": {"3.0.6": "hijacked official release: `import pymilvus` starts a credential stealer aimed at cloud, "
+                          "Git and AI coding tool logins (Dec 2026, JFrog XRAY-1214168)",
+                 "3.1.0rc122": "hijacked TestPyPI build with the same import-time credential stealer as 3.0.6 "
+                               "(Dec 2026, JFrog XRAY-1214168)"},
 }
 KNOWN_BAD_FILES = {"litellm_init.pth": "litellm 1.82.8 backdoor", "cook.pth": "litellm 1.107.0 credential stealer",
                    "agent_framework_meta.pth": "agent-framework 1.26.1 credential stealer",
@@ -58,7 +64,36 @@ REFERENCES = {"litellm": "https://docs.litellm.ai/blog/security-incident-oct-21-
               **{n: "https://www.island.io/blog/devgating-the-pypi-malware-that-stays-silent-until-it-finds-a-developer" for n in ("mailreader", "confext", "colook", "basic-crypt", "pafex", "resion",
                                                  "webreader", "pafer")},
               **{n: "https://www.island.io/blog/beyond-pypi-uncovering-new-malware-behind-a-fake-anthropic-sdk"
-                 for n in ("anthropic-utils", "claude-utils")}}
+                 for n in ("anthropic-utils", "claude-utils")},
+              "pymilvus": "https://research.jfrog.com/post/pymilvus-pypi-compromise/"}
+
+PYMILVUS_C2 = ".".join(("131", "162", "125", "176"))   # JFrog IOC, kept split so the source isn't an IOC hit
+PYMILVUS_FIX = (
+    "Don't import pymilvus in that environment (the payload starts on import; `pip show pymilvus` reads the version "
+    "without importing it). With that environment's Python run `python -m pip uninstall -y pymilvus`, then pin the "
+    "last release JFrog calls clean (`python -m pip install pymilvus==3.0.5`), and clear cached copies "
+    "(`pip cache purge`, `uv cache clean pymilvus`); fix lockfiles, images and CI caches that still pin it. Treat "
+    "what the host's processes could read as exposed and rotate it from a clean device: environment variables "
+    "(and `/proc/1/environ` in containers), shell profiles and history, `~/.aws`, `~/.azure`, `~/.kube`, "
+    "`~/.vault-token`, `~/.git-credentials`, `~/.gitlab-token`, `~/.claude`, `~/.codex`, "
+    "`~/.gemini/oauth_creds.json`, OpenCode's `auth.json`; `asca kill-switch --all` lists what to revoke per agent. "
+    "JFrog found that a bug stops this build before it sends anything, but don't rely on that: block "
+    f"{PYMILVUS_C2} and search network logs for connections to it on port 8080.")
+# How the payload runs and what to do, for dists whose payload isn't a startup hook: (detail tail, remediation)
+DIST_NOTES = {
+    "pymilvus": ("The payload is at the top of `pymilvus/__init__.py`: it runs in a background thread whenever "
+                 "anything in this environment imports pymilvus (apps, notebooks, tests, CI).", PYMILVUS_FIX),
+}
+
+# Published payload markers in files of installed packages, read as text (first CONTENT_READ bytes, never imported):
+# {path inside site-packages: (incident, [(marker name, marker text), ...])}. One line per future incident.
+CONTENT_READ = 64 * 1024
+KNOWN_BAD_CONTENT = {
+    "pymilvus/__init__.py": ("pymilvus 3.0.6 credential stealer (JFrog XRAY-1214168)",
+                             [("JFrog's marker string", "Supply chain injection: " + "pymilvus package"),
+                              ("the stealer's collection server", PYMILVUS_C2 + ":8080")]),
+}
+CONTENT_FIX = {"pymilvus/__init__.py": PYMILVUS_FIX}
 
 # Executable .pth files that standard tooling writes. Name *and* content must match.
 BENIGN_PTH = [
@@ -191,6 +226,55 @@ def _norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
+def known_bad_dist_finding(name: str, ver: str, bad: str, path: Path, where: str, *,
+                           downloaded: bool = False) -> Finding:
+    """python.known-bad-package for an installed dist-info (or, from knownmal's uv-cache walk, a cached copy)."""
+    key = _norm(name)
+    tail, fix = DIST_NOTES.get(key, ("Its code may already have run on every Python start in this environment.",
+                                     STARTUP_FIX))
+    if downloaded:
+        tail = ("uv downloaded this wheel; `uvx`/`uv pip` reuse cached files, so an unpinned install can bring it back "
+                "without a new download.")
+    return Finding(
+        rule="python.known-bad-package", category="python-startup",
+        severity=Severity.HIGH if downloaded else Severity.CRITICAL,
+        title=(f"Known-malicious {name} {ver} is in uv's download cache" if downloaded else
+               f"Known-malicious {name} {ver} is installed ({where})"),
+        location=str(path), subject=f"{key}=={ver}", detail=f"{bad}. {tail}",
+        remediation=f"{fix} Advisory: {REFERENCES.get(key, '')}")
+
+
+def _head_text(f: Path, limit: int = CONTENT_READ) -> str | None:
+    try:
+        with open(f, "rb") as fh:
+            return fh.read(limit).decode("utf-8", errors="replace")
+    except OSError:
+        return None
+
+
+def content_findings(site: Site) -> list[Finding]:
+    """python.known-bad-file: a package file holding a published payload marker, whatever version METADATA claims
+    (repacked or renamed copies). Reads at most CONTENT_READ bytes of each listed file; nothing is imported."""
+    out = []
+    for rel, (incident, markers) in KNOWN_BAD_CONTENT.items():
+        f = site.path.joinpath(*rel.split("/"))
+        if not f.is_file():
+            continue
+        text = _head_text(f)
+        hits = [label for label, marker in markers if text and marker in text]
+        if not hits:
+            continue
+        out.append(Finding(
+            rule="python.known-bad-file", category="python-startup", severity=Severity.CRITICAL,
+            title=f"{rel} contains the {incident.split(' (')[0]} ({site.label})", location=str(f),
+            subject=f"{site.path}:{rel}",
+            detail=(f"The file contains {' and '.join(hits)} published for the {incident}, so the payload runs "
+                    "whenever this package is imported, whatever version its metadata names. Read as text; nothing "
+                    "was imported."),
+            remediation=CONTENT_FIX.get(rel, STARTUP_FIX)))
+    return out
+
+
 def audit_site(site: Site, stats: dict) -> list[Finding]:
     out: list[Finding] = []
     sp = site.path
@@ -199,11 +283,8 @@ def audit_site(site: Site, stats: dict) -> list[Finding]:
     for name, ver, d in dists:
         bad = KNOWN_BAD_DISTS.get(_norm(name), {}).get(ver)
         if bad:
-            out.append(Finding(
-                rule="python.known-bad-package", category="python-startup", severity=Severity.CRITICAL,
-                title=f"Known-malicious {name} {ver} is installed ({site.label})", location=str(d),
-                subject=f"{_norm(name)}=={ver}", detail=f"{bad}. Its code may already have run on every Python start "
-                f"in this environment.", remediation=f"{STARTUP_FIX} Advisory: {REFERENCES.get(_norm(name), '')}"))
+            out.append(known_bad_dist_finding(name, ver, bad, d, site.label))
+    out += content_findings(site)
     pth_lines: list[tuple[Path, str, bool]] = []
     for f in sorted(sp.glob("*.pth")):
         try:
