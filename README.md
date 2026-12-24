@@ -53,7 +53,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Developer machine** | [Coding agents installed and run by malware](#coding-agents-run-by-malware-hostrogue-agent-runtime-on-by-default---no-rogue-agents-to-skip): OpenCode outside its install folders with an allow-all config and a prompt beside it, Microsoft's ClickFix "PDFViewer" hashes and extension ID, `OPENCODE_CONFIG` set in the registry or startup files · [Is the guard hook actually on?](#is-the-guard-hook-actually-on-agentguard-hook-effective-on-by-default---no-guard-hooks-to-skip) · [guard hook scripts that run tool input as code or never run](#guard-hook-scripts-that-run-tool-input-as-code-or-never-run-agenthook-script-unsafe-agentguard-hook-dead-on-by-default---no-hook-script-safety----no-guard-hook-dead-to-skip) · [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [CircleCI's MCP server with request authentication switched off](#circlecis-mcp-server-without-request-authentication-mcpcircleci-shared-token) · [shell MCP servers whose allowlist includes git](#shell-mcp-servers-that-allow-git-mcpshell-allows-git) · [tracing that sends your prompts or tool output to LangSmith, Langfuse or an OpenTelemetry backend](#tracing-that-copies-prompts-and-tool-output-off-the-machine-agenttrace-export-on-by-default---no-trace-export-to-skip) · [which MCP tools each agent runs without asking, and the setting that causes it](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip) · [the Mops bot on Windows and whether your agent logins count as stolen](#was-my-claude-login-stolen-the-mops-bot-on-windows-hostmops-bot-on-by-default---no-mops-to-skip) · [Vite dev servers on the network on a vulnerable Vite, and the exploit kits' SSH key and sudoers file](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip) (CVE-2026-140097, KEV) · [Python packages that write into another package](#one-package-writing-into-another-pythonnamespace-overlap-on-by-default---no-python-namespace-overlap-to-skip) (anthropic-utils into the Anthropic SDK) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
 | **Browser** | [Chromium extensions that can drive your tabs and talk to a local program, and native-messaging hosts](#browser-extensions-and-native-messaging-hosts-on-by-default---no-browser-extensions-to-skip) (Meta Muse) |
 | **Workspace** | Symlinks that lead out of a repo or the agent home, high when they point at credentials (CVE-2026-103916) · Docker Sandboxes credential approvals that can send a key elsewhere (CVE-2026-136998) · MCP servers that are archived and will never be patched (MCPhantom) |
-| **Identity & access** | [`asca access`](#what-can-each-agent-reach-asca-access): which credentials each agent uses or can read (long-lived, short-lived or unknown, with expiry; names only) · [`asca kill-switch`](#cutting-an-agent-off-a-plan-asca-kill-switch): a plan-only runbook to cut one agent off (revoke, contain, verify) · [filesystem, shell, database and browser MCP servers loaded in every session](#powerful-mcp-servers-loaded-in-every-session-mcpbroad-scope) · [owners and review dates for agents and MCP servers](#who-owns-each-agent-and-mcp-server---owners-asca-owners) (optional file) · [which account each agent is signed in with: company or personal](#company-or-personal-login-per-agent-agentaccount-type-on-by-default---no-agent-account-to-skip) (email domain only; `--org-domain`) |
+| **Identity & access** | [`asca access`](#what-can-each-agent-reach-asca-access): which credentials each agent uses or can read (long-lived, short-lived or unknown, with expiry; names only), and which it still reaches [inside its dev container or sandbox](#execution-boundaries-dev-containers-and-sandboxes-asca-access) · [`asca kill-switch`](#cutting-an-agent-off-a-plan-asca-kill-switch): a plan-only runbook to cut one agent off (revoke, contain, verify) · [filesystem, shell, database and browser MCP servers loaded in every session](#powerful-mcp-servers-loaded-in-every-session-mcpbroad-scope) · [owners and review dates for agents and MCP servers](#who-owns-each-agent-and-mcp-server---owners-asca-owners) (optional file) · [which account each agent is signed in with: company or personal](#company-or-personal-login-per-agent-agentaccount-type-on-by-default---no-agent-account-to-skip) (email domain only; `--org-domain`) |
 | **Response** | [`asca spend`](#stolen-key-spend-tripwire-asca-spend-opt-in-online): hourly spend tripwire for stolen OpenRouter, Anthropic and OpenAI keys, plus an OpenAI hard-spend-limit audit per key and project · Provider-specific steps on every leaked-key finding, plus a local blast-radius card for AWS keys (profile, long-lived or temporary, assumable roles) · a dashboard card per leaked key: every copy across agents, days exposed, and whether it's still your live key · [`asca github-check`](#were-your-github-repos-hit-by-wfx-asca-github-check-opt-in-online) for wfx traces on GitHub |
 
 ### Safety properties of the auditor itself
@@ -2526,8 +2526,9 @@ exec/SSO plugins are short-lived; `ghp_`/`github_pat_` tokens (expiry set at cre
 values that say nothing about themselves are unknown.
 
 Limits: Keychain, Credential Manager and keyring contents aren't read (asca says when a tool keeps its login there);
-effective permissions aren't checked (no network); an agent's sandbox may stop it reading some files. The JSON output
-carries a `sha256:` tag per literal value so other tools can match credentials without seeing them.
+effective permissions aren't checked (no network). The JSON output carries a `sha256:` tag per literal value so other
+tools can match credentials without seeing them. Sandboxes and dev containers are read too: see
+[Execution boundaries](#execution-boundaries-dev-containers-and-sandboxes-asca-access).
 
 ### Access drift between runs (`asca access --state`)
 
@@ -2577,6 +2578,62 @@ run. A corrupt state file prints a warning and starts a new baseline. To run it 
 ```cron
 15 7 * * * cd /path/to/Agent_Supply_Chain_Auditor && python3 -m asca access --state --no-env --telegram change --env-file $HOME/.hermes/.env >/dev/null
 ```
+
+### Execution boundaries: dev containers and sandboxes (`asca access`)
+
+"Reachable as you" is the worst case. Many agents run inside something narrower: a dev container, a sandbox mode, a
+Docker Sandboxes microVM. `asca access` reads those boundaries from files on disk and says, per credential, whether
+the agent still reaches it **inside the boundary**: `reachable`, `not reachable` or `unknown`. It also reports
+mounts and variables that carry credentials back in. Nothing is started or built: no docker, no `devcontainer` CLI,
+no `sbx`, no git, and no credential value is read.
+
+```bash
+asca access                                  # boundaries are on by default
+asca access --repos ~/code                   # also look for dev containers in the repos under ~/code
+asca access --no-sandbox-boundary            # the output from before this feature
+```
+
+Dev containers are looked for in every project in `~/.claude.json` (`projects`), in Codex's `[projects."<path>"]`,
+and in `--repos` folders: `.devcontainer.json`, `.devcontainer/devcontainer.json` and
+`.devcontainer/<name>/devcontainer.json` (JSON with comments and trailing commas is fine).
+
+| boundary | file and fields read | what asca concludes | source |
+|---|---|---|---|
+| Dev container | `devcontainer.json`: `mounts` (`--mount` strings and `{source, target, type}` objects), `workspaceMount` (default: the project folder), `runArgs` (`-v`, `--volume`, `--mount`, `-e`, `--env`, `--env-file`, `--privileged`), `containerEnv`, `remoteEnv`, `features`, `privileged`; `${localEnv:HOME}`, `${localEnv:USERPROFILE}`, `${localWorkspaceFolder}` are filled in | a file is reachable only if a bind mount covers it; your shell's variables only if they're passed in (`${localEnv:NAME}`, `-e NAME`). A mounted Docker socket makes everything reachable | [Dev Container metadata reference](https://containers.dev/implementors/json_reference/); feature mounts from each feature's `devcontainer-feature.json` in [devcontainers/features](https://github.com/devcontainers/features) |
+| Dev container (compose) | `dockerComposeFile` + `service`: that service's `volumes` (short `src:dst[:mode]` and long `type: bind` syntax), `environment`, `env_file`, `privileged`; `${HOME}` / `~` filled in | as above, for the service the dev container attaches to | same |
+| Claude Code Bash sandbox | `sandbox.enabled`, `sandbox.filesystem.denyRead` / `allowRead` / `allowWrite` / `disabled`, `sandbox.credentials.preset` / `files` / `envVars`, `sandbox.network.allowedDomains`, `sandbox.excludedCommands`, `sandbox.allowUnsandboxedCommands`, `permissions.deny` `Read(...)` rules, `permissions.blockReadsOutsideWorkingDirectories`; in `~/.claude/settings.json`, the project's `.claude/settings.json` / `settings.local.json` and managed settings | **every credential stays reachable**: the sandbox covers Bash, PowerShell and Monitor commands only; Claude's Read tool, hooks and local MCP servers run outside it. asca says which credentials sandboxed commands can't read (the [default hidden locations](https://code.claude.com/docs/en/sandbox-reference) such as `~/.aws` and `~/.ssh` from v2.1.341, plus your `denyRead` entries) | [Bash sandboxing reference](https://code.claude.com/docs/en/sandbox-reference), [settings reference](https://code.claude.com/docs/en/settings-reference) |
+| Codex sandbox | `~/.codex/config.toml`: `sandbox_mode`, `profile` + `[profiles.<name>] sandbox_mode`, `[sandbox_workspace_write] writable_roots` / `network_access`, `default_permissions` | `read-only`, `workspace-write` and `danger-full-access` limit writes and network, not reads: **every credential stays reachable**. A custom `[permissions.<name>]` profile can deny reads and isn't evaluated, so it's `unknown` | [Codex config reference](https://developers.openai.com/codex/config-reference) |
+| Docker Sandboxes | the `sbx` install and `~/.config/sbx/credentials.yaml` (read by [`asca.sbx`](#docker-sandboxes-credential-approvals-on-by-default---no-sbx-to-skip)) | for agents started with `sbx run`: files in your home folder are **not reachable** unless the workspace you mount contains them; proxy-managed keys are usable but never readable inside; SSH agent forwarding is on by default | [default security posture](https://docs.docker.com/sandboxes/security/defaults/), [isolation layers](https://docs.docker.com/sandboxes/security/isolation/) |
+
+`unknown` is used whenever a rule can't be decided from the file: a mount source with a variable asca can't fill in,
+a third-party or local feature (features can add mounts), a privileged container (including the `docker-in-docker`
+feature), an `--env-file` / `env_file`, or a file that doesn't parse. It never means isolated. Git credentials are
+`unknown` inside a dev container because VS Code's Dev Containers extension reuses your local git credential helper
+there ([Sharing Git credentials](https://code.visualstudio.com/remote/advancedcontainers/sharing-git-credentials)).
+
+Each agent named in a boundary (Claude Code in a dev container that installs it, Codex with its own sandbox) gets a
+line such as `boundary: dev container (~/code/app/.devcontainer/devcontainer.json): inside it reaches 1 of 4`. A
+dev container that names no agent applies to any agent you run in it. JSON adds `boundaries` (each with `type`,
+`config`, `agents`, `mounts`, `env`, `reach` with `inside` / `why` per credential and, for Claude Code,
+`sandboxed_shell`), `boundary_findings` and a `boundaries` list per agent row. When no boundary is found, the
+output is exactly as before. Access drift (`--state`) is unchanged: it still tracks reach as you.
+
+| rule | severity | when |
+|---|---|---|
+| `access.mount-exposes-credentials` | 🟥 **high** | a dev container or its compose service mounts the Docker socket (directly, via `runArgs`, or the `docker-outside-of-docker` feature), your whole home folder, or `/` |
+| `access.mount-exposes-credentials` | 🟨 medium | it mounts a credential location (`~/.aws`, `~/.ssh`, `~/.config/gh`, `~/.docker/config.json`, `~/.kube`, `~/.azure`, `~/.config/gcloud`, `~/.git-credentials`, `~/.netrc`, `~/.npmrc`, or a folder holding one), passes a credential-named host variable in (`containerEnv` / `remoteEnv` `${localEnv:...}`, `runArgs -e NAME`, compose `environment`), or forwards your SSH agent (`SSH_AUTH_SOCK`) |
+
+The location is the config file and line; Windows paths (`C:\Users\<you>\.aws`) count as home folders.
+
+What static reading can't see:
+
+- flags given on the command line: `docker run -v`, `devcontainer up --mount`, `claude --settings`,
+  `codex --sandbox`, and which folder you pass to `sbx run`;
+- mounts and helpers an IDE injects on its own (VS Code forwards a running SSH agent and the git credential helper;
+  Codespaces and other hosts add their own);
+- Claude Code settings delivered by MDM or the claude.ai console, and Claude Desktop sessions that leave the default
+  hidden locations readable;
+- what a third-party or local dev container feature mounts, and what a privileged container does with host devices.
 
 ## Cutting an agent off: a plan (`asca kill-switch`)
 
