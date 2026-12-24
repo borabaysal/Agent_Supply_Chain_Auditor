@@ -677,7 +677,8 @@ def _shell(home: Path, root: Path, env: dict, now: datetime, short, include_env:
 
 # ------------------------------------------------------------------ collect + render
 def collect(home: Path, *, env: dict | None = None, root: Path = Path("/"), include_env: bool = True,
-            now: datetime | None = None) -> dict:
+            now: datetime | None = None, reach_out: dict | None = None) -> dict:
+    """reach_out: filled with {agent: {"uses": [Cred], "reach": [Cred]}} for ``--state`` (access drift)."""
     env = dict(os.environ) if env is None else env
     now = now or datetime.now(timezone.utc)
     short = _Short(home)
@@ -724,6 +725,8 @@ def collect(home: Path, *, env: dict | None = None, root: Path = Path("/"), incl
     rows = []
     for a in agents:
         total = _dedupe(a.uses + readable)
+        if reach_out is not None:
+            reach_out[a.name] = {"uses": list(a.uses), "reach": total}
         rows.append({"agent": a.name, "folder": a.folder, "mcp_servers": a.mcp_servers,
                      "mcp_servers_with_credentials": a.mcp_with_credentials, "mcp_servers_broad": a.mcp_broad,
                      "uses": [asdict(c) for c in _sorted(a.uses)], "uses_counts": _counts(a.uses),
@@ -822,14 +825,100 @@ def markdown(d: dict) -> str:
 
 
 def main(argv: list[str]) -> int:
+    from . import accessdrift as drift_mod, owners, report
+    from .model import Severity
     ap = argparse.ArgumentParser(prog="asca access", description="Per agent, every credential it can reach: names, "
                                  "kinds, lifetimes and expiry dates (read-only, offline, never the values).")
     ap.add_argument("--format", choices=("text", "json", "markdown"), default="text")
     ap.add_argument("--no-env", action="store_true", help="leave out credential-looking variables of this shell")
     ap.add_argument("--home-only", action="store_true", help="read only inside your home folder")
+    ap.add_argument("--state", nargs="?", const="", type=str, metavar="DIR",
+                    help="compare with the previous run and save this one (names, kinds, paths, lifetimes, sha256 "
+                         "tags; never values) in DIR (default $ASCA_STATE or ~/.local/state/asca); the first run "
+                         "learns silently")
+    ap.add_argument("--approved", type=Path, metavar="FILE",
+                    help="owners file whose agents list allowed_credentials / allowed_kinds: anything else they "
+                         "reach is access.unapproved-reach")
+    ap.add_argument("--fail-on", default="high", help="with --state/--approved: exit 1 at this severity (default high)")
+    ap.add_argument("--alert-on", default="medium", help="lowest severity that triggers a `change` alert")
+    ap.add_argument("--telegram", choices=("never", "fail", "always", "change"), default="never",
+                    help="send the drift findings to Telegram (`change` implies --state)")
+    ap.add_argument("--telegram-chat")
+    ap.add_argument("--env-file", type=Path, help="dotenv with TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID")
+    ap.add_argument("--host-label", default=None)
     a = ap.parse_args(argv)
     fsutil.HOME_ONLY = bool(a.home_only)
-    d = collect(Path.home(), include_env=not a.no_env)
-    sys.stdout.write(json.dumps(d, indent=1) + "\n" if a.format == "json" else
-                     markdown(d) if a.format == "markdown" else text(d))
-    return 0
+    if a.state is None and a.telegram == "change":
+        a.state = ""
+    tracking = a.state is not None or a.approved is not None
+    try:
+        fail_on, alert_on = Severity.parse(a.fail_on), Severity.parse(a.alert_on)
+        approved = drift_mod.load_approved(a.approved.expanduser()) if a.approved else None
+    except (ValueError, owners.OwnersError) as exc:
+        print(f"asca access: {exc}", file=sys.stderr)
+        return 2
+    if a.telegram != "never" and not tracking:
+        a.state = ""
+        tracking = True
+    reach: dict = {}
+    d = collect(Path.home(), include_env=not a.no_env, reach_out=reach)
+    if not tracking:
+        sys.stdout.write(json.dumps(d, indent=1) + "\n" if a.format == "json" else
+                         markdown(d) if a.format == "markdown" else text(d))
+        return 0
+
+    snap = drift_mod.snapshot(reach)
+    state_dir = state_file = None
+    prev, warning = None, ""
+    try:
+        if a.state is not None:
+            state_dir = Path(a.state).expanduser() if a.state else drift_mod.default_state_dir()
+            drift_mod.prepare_dir(state_dir)
+            state_file = state_dir / drift_mod.STATE_FILE
+            prev, warning = drift_mod.load_state(state_file)
+    except drift_mod.StateError as exc:
+        print(f"asca access: {exc}. Pass --state DIR with a folder you can write.", file=sys.stderr)
+        return 2
+    if warning:
+        print(f"asca access: warning: {warning}", file=sys.stderr)
+    first_run = state_file is not None and prev is None
+    findings = []
+    if prev is not None:
+        findings += drift_mod.diff(prev["agents"], snap)
+    if approved is not None:
+        findings += drift_mod.unapproved(approved, snap, a.approved)
+    failed = any(f.severity >= fail_on and f.severity > Severity.INFO for f in findings)
+    drift = {"state": str(state_file) if state_file else "", "first_run": first_run, "warning": warning,
+             "tracked": sum(len(v) for v in snap.values()), "agents": len(snap),
+             "result": "FAIL" if failed else "PASS", "findings": [f.to_dict() for f in findings]}
+    d["drift"] = drift
+    view = dict(drift, _findings=findings)
+    if a.format == "json":
+        sys.stdout.write(json.dumps(d, indent=1) + "\n")
+    elif a.format == "markdown":
+        sys.stdout.write(markdown(d) + drift_mod.markdown(view))
+    else:
+        sys.stdout.write(text(d) + drift_mod.text(view))
+
+    prev_alerted = set(prev.get("alerted", [])) if prev else set()
+    alertable = {f.fingerprint for f in findings if f.severity >= alert_on}
+    send = (a.telegram == "always" or (a.telegram == "fail" and failed)
+            or (a.telegram == "change" and bool(alertable - prev_alerted)))
+    if send:
+        import socket
+        token, chat = report.resolve_telegram(a.telegram_chat, a.env_file)
+        if not token or not chat:
+            print("asca access: telegram: missing bot token or chat id", file=sys.stderr)
+            return 2
+        ok, desc = report.send_telegram(drift_mod.telegram(findings, host=a.host_label or socket.gethostname(),
+                                                           alert_on=alert_on), token=token, chat_id=chat)
+        print(f"asca access: telegram: {desc}", file=sys.stderr)
+        if not ok:
+            return 2   # state not saved: the same changes alert again next run
+    if state_file is not None:
+        try:
+            drift_mod.save_state(state_file, snap, alertable, d["generated"])
+        except drift_mod.StateError as exc:
+            print(f"asca access: {exc}. Pass --state DIR with a folder you can write.", file=sys.stderr)
+            return 2
+    return 1 if failed else 0
