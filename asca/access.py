@@ -19,7 +19,8 @@ plugins that mint tokens on demand) or ``UNKNOWN``, with the expiry date where t
 Never shown: values. Output has names, kinds, file paths and expiry dates; JSON adds a ``sha256:`` 8-hex tag per
 literal value so other tools can match it. Limits (also printed): Keychain / Credential Manager / keyring contents
 aren't read (asca says when a tool keeps its login there), effective cloud or GitHub permissions aren't checked (no
-network), and an agent's sandbox may stop it reading some files.
+network), and an agent's sandbox may stop it reading some files (``asca.accesssandbox`` reads dev containers and
+sandbox settings to say which).
 
 Token-store paths come from each tool's docs or source: Claude Code ``~/.claude/.credentials.json`` (Linux/Windows;
 macOS uses the Keychain), Codex ``$CODEX_HOME/auth.json``, Gemini CLI ``~/.gemini/oauth_creds.json`` and
@@ -677,8 +678,13 @@ def _shell(home: Path, root: Path, env: dict, now: datetime, short, include_env:
 
 # ------------------------------------------------------------------ collect + render
 def collect(home: Path, *, env: dict | None = None, root: Path = Path("/"), include_env: bool = True,
-            now: datetime | None = None, reach_out: dict | None = None) -> dict:
-    """reach_out: filled with {agent: {"uses": [Cred], "reach": [Cred]}} for ``--state`` (access drift)."""
+            now: datetime | None = None, reach_out: dict | None = None, boundaries: bool = False,
+            repos: list[Path] | None = None, sbx_installs: list[dict] | None = None) -> dict:
+    """reach_out: filled with {agent: {"uses": [Cred], "reach": [Cred]}} for ``--state`` (access drift).
+
+    boundaries: also read each agent's execution boundary (dev containers under the known projects and ``repos``,
+    Claude Code / Codex sandbox settings, Docker Sandboxes) and say, per credential, whether it's still reachable
+    inside it; adds ``boundaries`` / ``boundary_findings`` keys only when something was found."""
     env = dict(os.environ) if env is None else env
     now = now or datetime.now(timezone.utc)
     short = _Short(home)
@@ -723,17 +729,95 @@ def collect(home: Path, *, env: dict | None = None, root: Path = Path("/"), incl
                      + (_dir_stores(mcp_auth, "mcp-remote OAuth tokens", now, short) if fsutil.is_dir(mcp_auth) else []))
     readable = _dedupe(shared + [c for a in agents for c in a.uses if c.in_file])
     rows = []
+    totals: dict[str, list[Cred]] = {}
     for a in agents:
         total = _dedupe(a.uses + readable)
+        totals[a.name] = total
         if reach_out is not None:
             reach_out[a.name] = {"uses": list(a.uses), "reach": total}
         rows.append({"agent": a.name, "folder": a.folder, "mcp_servers": a.mcp_servers,
                      "mcp_servers_with_credentials": a.mcp_with_credentials, "mcp_servers_broad": a.mcp_broad,
                      "uses": [asdict(c) for c in _sorted(a.uses)], "uses_counts": _counts(a.uses),
                      "reachable_counts": _counts(total), "reachable_total": len(total)})
-    return {"tool": "asca access", "version": __version__, "generated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "agents": rows, "any_process_as_you": [asdict(c) for c in _sorted(shared)],
-            "any_process_counts": _counts(shared), "limits": LIMITS}
+    d = {"tool": "asca access", "version": __version__, "generated": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+         "agents": rows, "any_process_as_you": [asdict(c) for c in _sorted(shared)],
+         "any_process_counts": _counts(shared), "limits": LIMITS}
+    if boundaries:
+        _boundaries(d, home, env, short, root, repos or [], sbx_installs, totals, _dedupe(shared + readable))
+    return d
+
+
+def _boundaries(d: dict, home: Path, env: dict, short, root: Path, repos: list[Path], sbx_installs, totals: dict,
+                everything: list[Cred]) -> None:
+    from . import accesssandbox as sb
+    bounds, findings = sb.collect(home, env, short, repos=repos, root=root, sbx_installs=sbx_installs)
+    if not bounds and not findings:
+        return
+    out = []
+    for b in bounds:
+        named = [a for a in b.agents if a in totals]
+        creds = _dedupe([c for a in named for c in totals[a]]) if named else everything
+        reach = []
+        for c in _sorted(creds):
+            v = sb.verdict(b, c, home)
+            reach.append(dict({"lifetime": c.lifetime, "kind": c.kind, "name": c.name, "source": c.source}, **v))
+        counts = {k: sum(r["inside"] == k for r in reach) for k in (sb.YES, sb.NO, sb.UNK)}
+        out.append({"id": b.id, "type": b.type, "label": b.label(), "config": b.config, "line": b.line,
+                    "agents": b.agents, "condition": b.condition, "covers": b.covers, "reads": b.reads,
+                    "writes": b.writes, "network": b.network, "notes": b.notes, "unknown": b.unknown,
+                    "mounts": [m.to_dict() for m in b.mounts],
+                    "env": [{"name": k, "from": h, "line": ln} for k, h, ln in b.env],
+                    "reach": reach, "reach_counts": counts})
+    d["boundaries"] = out
+    d["boundary_findings"] = [f.to_dict() for f in findings]
+    for r in d["agents"]:
+        r["boundaries"] = [b["id"] for b in out if r["agent"] in b["agents"]]
+
+
+_TAG = {"yes": "reachable", "no": "not reachable", "unknown": "unknown"}
+
+
+def _boundary_text(d: dict) -> list[str]:
+    import textwrap
+    out = ["", "Execution boundaries (read from files; nothing was started or built):"]
+    if not d["boundaries"]:
+        out.append("  (none found)")
+    for b in d["boundaries"]:
+        c = b["reach_counts"]
+        out += ["", f"  {b['label']}" + (f" for {', '.join(b['agents'])}" if b["agents"] else
+                                         " for any agent run in it" if b["type"] in ("devcontainer", "compose")
+                                         else "")]
+        for k in ("condition", "covers", "reads", "writes", "network"):
+            if b[k]:
+                out.append(fsutil.wrap_field("when" if k == "condition" else k, b[k], indent=4))
+        for n in b["notes"]:
+            out.append(fsutil.wrap_field("note", n, indent=4))
+        total = sum(c.values())
+        out.append(f"    inside it: {c['yes']} of {total} reachable, {c['no']} not reachable, {c['unknown']} unknown")
+        for r in b["reach"]:
+            if b["type"] == "claude-sandbox":
+                if r.get("sandboxed_shell") != "hidden":
+                    continue
+                tag = "sandboxed Bash: hidden"
+            elif r["inside"] == "no" or (r["inside"] == "yes" and b["type"] == "codex-sandbox"):
+                continue
+            else:
+                tag = _TAG[r["inside"]]
+            out.append(f"    {tag:<22} {r['lifetime']:<12} {r['kind']}: {r['name']}")
+            out.append(fsutil.wrap_field("why", r["why"], indent=27))
+    if d["boundary_findings"]:
+        out += ["", "Mounts and variables that re-expose credentials (access.mount-exposes-credentials):"]
+        for f in d["boundary_findings"]:
+            out.append(f"  [{f['severity'].upper()}] {f['title']}")
+            out.append(fsutil.wrap_field("at", f["location"], indent=4))
+            out.append(fsutil.wrap_field("why", f["detail"], indent=4))
+            out.append(fsutil.wrap_field("fix", f["remediation"], indent=4))
+    out.append("")
+    out.append(textwrap.fill("Static reading can't see: flags given on the command line (docker run -v, claude "
+                             "--settings, codex --sandbox, sbx run <folder>), mounts and helpers an IDE injects, and "
+                             "settings delivered by MDM or the claude.ai console.", 100, initial_indent="  ",
+                             subsequent_indent="  "))
+    return out
 
 
 LIMITS = ["Keychain, Credential Manager and keyring contents aren't read: asca says when a tool keeps its login there.",
@@ -798,8 +882,15 @@ def text(d: dict) -> str:
             out.append("  configured with no credentials asca can see")
         for c in r["uses"]:
             out += _row(c)
+        for bid in r.get("boundaries", []):
+            b = next(x for x in d["boundaries"] if x["id"] == bid)
+            c = b["reach_counts"]
+            out.append(f"  boundary: {b['label']}: inside it reaches {c['yes']} of {sum(c.values())}"
+                       + (f" ({c['unknown']} unknown)" if c["unknown"] else ""))
     if not d["agents"]:
         out += ["", "No agents found in this home folder."]
+    if "boundaries" in d:
+        out += _boundary_text(d)
     import textwrap
     out += ["", "Limits:"] + [textwrap.fill(x, 100, initial_indent="  - ", subsequent_indent="    ")
                               for x in d["limits"]]
@@ -820,6 +911,22 @@ def markdown(d: dict) -> str:
     for r in d["agents"]:
         out += ["", f"## {r['agent']}", "", summary_line(r) + ".", ""]
         out += table(r["uses"]) if r["uses"] else ["Configured with no credentials asca can see."]
+    if "boundaries" in d:
+        out += ["", "## Execution boundaries", "", "Read from files; nothing was started or built."]
+        for b in d["boundaries"]:
+            c = b["reach_counts"]
+            out += ["", f"### {b['label']}", "",
+                    f"For {', '.join(b['agents']) or 'any agent run in it'}. Covers: {b['covers']}. Reads: {b['reads']}. "
+                    f"Inside it: {c['yes']} reachable, {c['no']} not reachable, {c['unknown']} unknown.", "",
+                    "| inside | lifetime | kind | name | where | why |", "|---|---|---|---|---|---|"]
+            for r in b["reach"]:
+                out.append("| " + " | ".join(str(x).replace("|", "\\|") for x in (
+                    r.get("sandboxed_shell") and f"{r['inside']} (sandboxed Bash: {r['sandboxed_shell']})"
+                    or r["inside"], r["lifetime"], r["kind"], r["name"], r["source"], r["why"])) + " |")
+        if d["boundary_findings"]:
+            out += ["", "## Mounts that re-expose credentials", ""]
+            for f in d["boundary_findings"]:
+                out += [f"- **{f['severity']}** {f['title']} (`{f['location']}`): {f['detail']} Fix: {f['remediation']}"]
     out += ["", "## Limits", ""] + [f"- {x}" for x in d["limits"]]
     return "\n".join(out) + "\n"
 
@@ -832,6 +939,12 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--format", choices=("text", "json", "markdown"), default="text")
     ap.add_argument("--no-env", action="store_true", help="leave out credential-looking variables of this shell")
     ap.add_argument("--home-only", action="store_true", help="read only inside your home folder")
+    ap.add_argument("--repos", type=Path, action="append", default=[], metavar="DIR",
+                    help="also look for dev containers and project sandbox settings in DIR and the git repos under it "
+                         "(repeatable; projects in ~/.claude.json and Codex's config are always read)")
+    ap.add_argument("--no-sandbox-boundary", action="store_true",
+                    help="don't read execution boundaries (dev containers, Claude Code / Codex sandbox settings, "
+                         "Docker Sandboxes) or report access.mount-exposes-credentials")
     ap.add_argument("--state", nargs="?", const="", type=str, metavar="DIR",
                     help="compare with the previous run and save this one (names, kinds, paths, lifetimes, sha256 "
                          "tags; never values) in DIR (default $ASCA_STATE or ~/.local/state/asca); the first run "
@@ -861,7 +974,12 @@ def main(argv: list[str]) -> int:
         a.state = ""
         tracking = True
     reach: dict = {}
-    d = collect(Path.home(), include_env=not a.no_env, reach_out=reach)
+    installs = None
+    if not a.no_sandbox_boundary:
+        from . import sbx
+        installs = sbx.installed()
+    d = collect(Path.home(), include_env=not a.no_env, reach_out=reach, boundaries=not a.no_sandbox_boundary,
+                repos=a.repos, sbx_installs=installs)
     if not tracking:
         sys.stdout.write(json.dumps(d, indent=1) + "\n" if a.format == "json" else
                          markdown(d) if a.format == "markdown" else text(d))
