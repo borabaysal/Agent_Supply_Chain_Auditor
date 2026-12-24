@@ -2514,6 +2514,55 @@ Limits: Keychain, Credential Manager and keyring contents aren't read (asca says
 effective permissions aren't checked (no network); an agent's sandbox may stop it reading some files. The JSON output
 carries a `sha256:` tag per literal value so other tools can match credentials without seeing them.
 
+### Access drift between runs (`asca access --state`)
+
+`asca access` is a snapshot. With `--state` it also compares each agent's reach with the previous run, so you hear
+when an agent can reach something it couldn't yesterday (a new long-lived key in `~/.aws`, a new token in an MCP
+server's `env`), even though no agent setting changed.
+
+```bash
+asca access --state                          # state in ~/.local/state/asca (or $ASCA_STATE), folder mode 700
+asca access --state ~/asca-state --telegram change --env-file ~/.hermes/.env   # alert only on new changes
+asca access --approved ~/.config/asca/owners.json   # what each agent may reach (works without --state too)
+```
+
+The state file (`access-state.json`, mode 600) keeps per agent each credential's name, kind, file, lifetime class
+and `sha256:` tag, never a value. The first run, and the first run that sees a new agent, learn silently (one info
+line). After that:
+
+| rule | severity | when |
+|---|---|---|
+| `access.reach-added` | medium; **high** when long-lived, or an AWS key/profile that can assume roles | the agent can reach a credential that wasn't there on the previous run |
+| `access.configured-added` | as above for a new credential; medium when it could already read it | the credential is in the agent's own config (MCP `env`/`headers`, settings `env`, its token store, a job that starts it); one finding per credential, replacing `reach-added` |
+| `access.lifetime-worse` | medium | the same credential went from short-lived or unknown to long-lived (an `ASIA…` session key replaced by an `AKIA…` key on one profile) |
+| `access.unapproved-reach` | medium | with `--approved`: on every run, a credential not on the agent's approved list |
+| `access.reach-removed` | info | a credential or a whole agent is gone |
+
+A credential is identified by agent, name, file and kind (without its detail in brackets), not by its value, so
+**rotating a key reports nothing** (the new tag is saved), and a shell export that moves to another line of
+`~/.zshrc` is the same credential. Variables of the shell that runs asca aren't tracked: they differ between a cron
+job and your terminal and would flip on every run.
+
+`--approved` reads an owners file (`asca owners --init` writes one). Agents with `allowed_credentials` (names as
+`asca access` prints them) and/or `allowed_kinds` (kind prefixes, any case) are checked; agents without either key
+aren't:
+
+```json
+{"version": 1, "agents": {"Claude Code": {"owner": "bora",
+  "allowed_credentials": ["profile default", "gh login (github.com)"], "allowed_kinds": ["MCP env var", "OAuth"]}}}
+```
+
+With `--state` or `--approved` the text, Markdown and JSON output gain a drift section (JSON key `drift`: `state`,
+`first_run`, `result`, `findings` with fingerprints `sha256(rule, location, subject)`); without them the output is
+unchanged. Exit code 1 when a finding reaches `--fail-on` (default high), 2 on a usage, state-folder or Telegram
+error. `--telegram change` (implies `--state`) alerts when a finding at `--alert-on` (default medium) is new since the
+last alert; if the message can't be delivered, the state isn't saved, so the same changes alert again on the next
+run. A corrupt state file prints a warning and starts a new baseline. To run it daily next to the audit:
+
+```cron
+15 7 * * * cd /path/to/Agent_Supply_Chain_Auditor && python3 -m asca access --state --no-env --telegram change --env-file $HOME/.hermes/.env >/dev/null
+```
+
 ## Cutting an agent off: a plan (`asca kill-switch`)
 
 Identity platforms sell a kill switch: one click and an agent loses its access. A local agent has no such switch,
