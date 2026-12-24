@@ -18,6 +18,23 @@ from asca.inventory import collect as inv_collect
 REAL_HOME = pathlib.Path.home().resolve()     # captured before any test changes HOME
 _REAL_HERMES = os.environ.get("HERMES_HOME")   # likewise for the Hermes home
 
+# Module-level switches that asca's CLI sets from its flags (cli.py: --home-only, --no-known-malicious,
+# --no-mal-snapshot, --no-model-templates, --no-python-data-pickles; also access.py and killswitch.py).
+# A test that runs the CLI leaves them set, so without this a later test sees e.g. HOME_ONLY=True and silently
+# skips managed/system files. That only showed when tests ran in a different order or as a subset.
+from asca import fsutil as _fsutil, knownmal as _knownmal  # noqa: E402
+_CLI_SWITCHES = [(_fsutil, "HOME_ONLY"), (_knownmal, "ENABLED"), (_knownmal, "SNAPSHOT"),
+                 (models, "TEMPLATE_AGENT"), (pystartup, "DATA_PICKLES")]
+_CLI_SWITCH_DEFAULTS = [(m, n, getattr(m, n)) for m, n in _CLI_SWITCHES]   # captured before any test runs
+
+
+@pytest.fixture(autouse=True)
+def _reset_cli_switches(monkeypatch):
+    """Every test starts with the CLI switches at their module defaults; monkeypatch restores them afterwards
+    even when the test (or the CLI it calls) assigns them directly."""
+    for mod, name, default in _CLI_SWITCH_DEFAULTS:
+        monkeypatch.setattr(mod, name, default)
+
 
 @pytest.fixture(autouse=True)
 def _no_host_jetbrains(monkeypatch):
