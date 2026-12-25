@@ -9,7 +9,7 @@ feedback in public.
 
 ```
 $ asca --repos ~/Projects --telegram fail --env-file ~/.hermes/.env
-asca 0.16.0: FAIL (fail-on high)
+asca 0.17.0: FAIL (fail-on high)
   critical=1  high=2  medium=1  low=5  info=2  suppressed=0
   agents on this host:
     ✅ Hermes Agent 0.23.4 (agent): no known vulnerabilities
@@ -37,7 +37,7 @@ server it shows how to look up the newest version (`npm view <package> version`)
 
 ## What it checks
 
-_Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where your agents connect and alerts on new destinations, a [fleet patch monitor](#fleet-patch-monitor-asca-fleet) that tells you how many Hermes security fixes each instance is behind, a [fake-app & skill scanner](#fake-app--skill-scanner-asca-skills) for look-alike names and malicious skill content, and an [IDE & agent inventory](#ide--agent-inventory-asca-inventory) that records installed extensions, MCP servers, plugins and skills and alerts when they change._
+_Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where your agents connect and alerts on new destinations, a [fleet patch monitor](#fleet-patch-monitor-asca-fleet) that tells you how many Hermes security fixes each instance is behind, a [fake-app & skill scanner](#fake-app--skill-scanner-asca-skills) for look-alike names and malicious skill content, and an [IDE & agent inventory](#ide--agent-inventory-asca-inventory) that records installed extensions, MCP servers, plugins and skills and alerts when they change. Every report can also be written as [NDJSON, optionally OCSF, for a SIEM](#output-formats-text-json-sarif-ndjson-for-siems)._
 
 | Category | Checks |
 |---|---|
@@ -53,7 +53,7 @@ _Also included: an [egress auditor](#egress-auditor-asca-egress) that logs where
 | **Developer machine** | [Coding agents installed and run by malware](#coding-agents-run-by-malware-hostrogue-agent-runtime-on-by-default---no-rogue-agents-to-skip): OpenCode outside its install folders with an allow-all config and a prompt beside it, Microsoft's ClickFix "PDFViewer" hashes and extension ID, `OPENCODE_CONFIG` set in the registry or startup files · [Is the guard hook actually on?](#is-the-guard-hook-actually-on-agentguard-hook-effective-on-by-default---no-guard-hooks-to-skip) · [guard hook scripts that run tool input as code or never run](#guard-hook-scripts-that-run-tool-input-as-code-or-never-run-agenthook-script-unsafe-agentguard-hook-dead-on-by-default---no-hook-script-safety----no-guard-hook-dead-to-skip) · [Hooks in user-level and managed agent settings](#hooks-in-user-level-and-managed-agent-settings-on-by-default---no-user-hooks-to-skip) (SOMBERMEME) · [plain-text developer credential files a stealer would take](#developer-credential-files-on-by-default---no-dev-credentials-to-skip) · [pinned MCP launches whose dependencies still float, and pinned versions with known vulnerabilities](#pinned-mcp-servers-dependency-drift-and-known-vulnerabilities) · [CircleCI's MCP server with request authentication switched off](#circlecis-mcp-server-without-request-authentication-mcpcircleci-shared-token) · [shell MCP servers whose allowlist includes git](#shell-mcp-servers-that-allow-git-mcpshell-allows-git) · [tracing that sends your prompts or tool output to LangSmith, Langfuse or an OpenTelemetry backend](#tracing-that-copies-prompts-and-tool-output-off-the-machine-agenttrace-export-on-by-default---no-trace-export-to-skip) · [which MCP tools each agent runs without asking, and the setting that causes it](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip) · [the Mops bot on Windows and whether your agent logins count as stolen](#was-my-claude-login-stolen-the-mops-bot-on-windows-hostmops-bot-on-by-default---no-mops-to-skip) · [Vite dev servers on the network on a vulnerable Vite, and the exploit kits' SSH key and sudoers file](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip) (CVE-2026-140097, KEV) · [Python packages that write into another package](#one-package-writing-into-another-pythonnamespace-overlap-on-by-default---no-python-namespace-overlap-to-skip) (anthropic-utils into the Anthropic SDK) · [startup persistence and delete-on-revoke switches](#startup-persistence-and-delete-on-revoke-switches-on-by-default---no-user-autostart-to-skip) (testmetest/Miasma) |
 | **Browser** | [Chromium extensions that can drive your tabs and talk to a local program, and native-messaging hosts](#browser-extensions-and-native-messaging-hosts-on-by-default---no-browser-extensions-to-skip) (Meta Muse) |
 | **Workspace** | Symlinks that lead out of a repo or the agent home, high when they point at credentials (CVE-2026-103916) · Docker Sandboxes credential approvals that can send a key elsewhere (CVE-2026-136998) · MCP servers that are archived and will never be patched (MCPhantom) |
-| **Identity & access** | [`asca access`](#what-can-each-agent-reach-asca-access): which credentials each agent uses or can read (long-lived, short-lived or unknown, with expiry; names only), and which it still reaches [inside its dev container or sandbox](#execution-boundaries-dev-containers-and-sandboxes-asca-access) · [`asca kill-switch`](#cutting-an-agent-off-a-plan-asca-kill-switch): a plan-only runbook to cut one agent off (revoke, contain, verify) · [filesystem, shell, database and browser MCP servers loaded in every session](#powerful-mcp-servers-loaded-in-every-session-mcpbroad-scope) · [owners and review dates for agents and MCP servers](#who-owns-each-agent-and-mcp-server---owners-asca-owners) (optional file) · [which account each agent is signed in with: company or personal](#company-or-personal-login-per-agent-agentaccount-type-on-by-default---no-agent-account-to-skip) (email domain only; `--org-domain`) |
+| **Identity & access** | [`asca access`](#what-can-each-agent-reach-asca-access): which credentials each agent uses or can read (long-lived, short-lived or unknown, with expiry; names only), and which it still reaches [inside its dev container or sandbox](#execution-boundaries-dev-containers-and-sandboxes-asca-access) · [drift between runs](#access-drift-between-runs-asca-access---state) (`--state`: an agent can newly reach a credential, or one became long-lived; `--approved`: reach outside an approved list) · [`asca kill-switch`](#cutting-an-agent-off-a-plan-asca-kill-switch): a plan-only runbook to cut one agent off (revoke, contain, verify) · [filesystem, shell, database and browser MCP servers loaded in every session](#powerful-mcp-servers-loaded-in-every-session-mcpbroad-scope) · [owners and review dates for agents and MCP servers](#who-owns-each-agent-and-mcp-server---owners-asca-owners) (optional file) · [which account each agent is signed in with: company or personal](#company-or-personal-login-per-agent-agentaccount-type-on-by-default---no-agent-account-to-skip) (email domain only; `--org-domain`) |
 | **Response** | [`asca spend`](#stolen-key-spend-tripwire-asca-spend-opt-in-online): hourly spend tripwire for stolen OpenRouter, Anthropic and OpenAI keys, plus an OpenAI hard-spend-limit audit per key and project · Provider-specific steps on every leaked-key finding, plus a local blast-radius card for AWS keys (profile, long-lived or temporary, assumable roles) · a dashboard card per leaked key: every copy across agents, days exposed, and whether it's still your live key · [`asca github-check`](#were-your-github-repos-hit-by-wfx-asca-github-check-opt-in-online) for wfx traces on GitHub |
 
 ### Safety properties of the auditor itself
@@ -170,7 +170,7 @@ python3 -m asca doctor --format json
 
 ```
 asca doctor: read-only, folder names and counts only (no file contents, no network)
-asca 0.16.0, Python 3.12.8, macOS 15.6
+asca 0.17.0, Python 3.12.8, macOS 15.6
 
 Agents:
   Hermes Agent    found, readable  1204 history file(s)  [~/.hermes]
@@ -223,7 +223,7 @@ Output formats, NDJSON/OCSF fields and SIEM forwarding: [Output formats](#output
 Every audit starts by listing the agents it found and their versions, read from files only, whatever checks you switched off. For example:
 
 ```text
-asca 0.16.0: FAIL (fail-on high)
+asca 0.17.0: FAIL (fail-on high)
   critical=0  high=2  medium=1  low=3  info=1  suppressed=0
   agents on this host:
     ✅ Hermes Agent 0.23.4 (agent): no known vulnerabilities
@@ -281,8 +281,8 @@ and `verdict`, `asca-skills` adds `blocked`). Under `--format ndjson`, Telegram 
 stream stays pure. Exit codes don't change.
 
 ```text
-{"type":"finding","time":"2026-12-22T07:00:12.481Z","host":"build-01","asca_version":"0.16.0","tool":"agent-supply-chain-auditor","rule":"git.fsmonitor","category":"repo-config","severity":"critical","title":"core.fsmonitor names a program git runs on every index refresh","location":"/home/demo/work/take-home/.git/config:3","subject":"core.fsmonitor",…,"fingerprint":"03f141d7baaf4472","baseline":null}
-{"type":"summary","time":"2026-12-22T07:00:12.481Z","host":"build-01","asca_version":"0.16.0","tool":"agent-supply-chain-auditor","scan_start":"2026-12-22T07:00:11.196Z","scan_end":"2026-12-22T07:00:12.481Z","duration_s":1.285,"result":"FAIL","fail_on":"high","findings":16,"counts":{"critical":2,"high":9,"medium":4,"low":0,"info":1,"suppressed":0},"suppressed":0,"baseline":false}
+{"type":"finding","time":"2026-12-22T07:00:12.481Z","host":"build-01","asca_version":"0.17.0","tool":"agent-supply-chain-auditor","rule":"git.fsmonitor","category":"repo-config","severity":"critical","title":"core.fsmonitor names a program git runs on every index refresh","location":"/home/demo/work/take-home/.git/config:3","subject":"core.fsmonitor",…,"fingerprint":"03f141d7baaf4472","baseline":null}
+{"type":"summary","time":"2026-12-22T07:00:12.481Z","host":"build-01","asca_version":"0.17.0","tool":"agent-supply-chain-auditor","scan_start":"2026-12-22T07:00:11.196Z","scan_end":"2026-12-22T07:00:12.481Z","duration_s":1.285,"result":"FAIL","fail_on":"high","findings":16,"counts":{"critical":2,"high":9,"medium":4,"low":0,"info":1,"suppressed":0},"suppressed":0,"baseline":false}
 ```
 
 **`--ocsf`** maps each finding to the OCSF Detection Finding class, schema version 1.10.0 (`asca/ndjson.py`

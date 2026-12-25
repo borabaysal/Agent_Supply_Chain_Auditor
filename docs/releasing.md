@@ -27,7 +27,7 @@ token is stored anywhere: PyPI trusts this repository's workflow through OpenID 
    then says "Nothing to upgrade"): name `V=<version>` and `@latest`, as v0.14.0's notes do. The check enforces this
    from v0.13.0 on.
 2. After it's merged, tag the merged `main` and push the tag:
-   `git checkout main && git pull && git tag v0.16.0 origin/main && git push origin v0.16.0`.
+   `git checkout main && git pull && git tag v0.17.0 origin/main && git push origin v0.17.0`.
    Tagging `origin/main` matters: a tag on a local `main` that wasn't pulled points at the previous release, and the
    version check stops the workflow.
 3. The workflow then:
