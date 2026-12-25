@@ -3,7 +3,7 @@
 docs/releases/<tag>.md must exist (it becomes the GitHub release) and, from v0.13.0 on, say how to upgrade a pinned
 install (TESTING.md's checked install pins the version, so `uv tool upgrade` alone prints "Nothing to upgrade").
 
-    python scripts/release_check.py v0.16.0
+    python scripts/release_check.py v0.17.0
 """
 from __future__ import annotations
 
