@@ -54,9 +54,23 @@ malicious agent package is in the news:
 
 1. From a worktree of `main`: `GITHUB_TOKEN=<read-only token> python3 scripts/refresh_mal_advisories.py`. It streams
    OSV's `npm` and `PyPI` `all.zip` exports (about 225 MB and 40 MB in Dec 2026; refused above 1 GiB), keeps the
-   `MAL-*` records whose package name matches the agent token list in the script (`AGENT_TOKENS`), then pages through
-   GitHub's `GET /advisories?type=malware` for both ecosystems (about 25 minutes with a token; skipped without one).
-   With zips you already downloaded: `--from-dir DIR` (`DIR/npm.zip`, `DIR/PyPI.zip`).
+   `MAL-*` records whose package name matches the script's name lists, then pages through GitHub's
+   `GET /advisories?type=malware` for both ecosystems (about 20 to 25 minutes with a token; skipped without one).
+   With zips you already downloaded: `--from-dir DIR` (`DIR/npm.zip`, `DIR/PyPI.zip`). `--github-json FILE` saves
+   the GitHub rows after fetching and reads them back on the next run instead of fetching again; it holds the rows
+   that passed the name filter in force when it was written, so delete it after changing the lists.
+   The name lists (`agent_related` in the script; the JSON's `filter` header repeats them):
+   - `AGENT_TOKENS` (`mcp`, `claude`, `agent`, `skill`, `llm`…) and `AI_TOOL_BRANDS` (AI coding tools, agents and
+     model APIs whose names aren't ordinary words: `codebuff`, `opencode`, `kilocode`, `roocode`, `openclaw`,
+     `modelcontext` for misspellings of `@modelcontextprotocol`, `ollama`, `gpt`…): kept when a name token starts or
+     ends with one;
+   - `AI_TOOL_WORDS` (short or common-word brands: `cline`, `aider`, `replit`, `lovable`…) and `FAKE_TOOL_BRANDS`
+     (names an operator made up for fake AI CLIs, from a primary write-up: `orbitron`): kept only as a whole token;
+   - two adjacent tokens joined (`roo-code`, `kilo-code`, `open-router`) are compared exactly with every brand.
+   Before adding a name, run the new filter over the downloaded zips and read every name it adds: a common word
+   (`roo` matches `room`/`root`, `kilo` the NATO-alphabet spam names, `goose` `mongoose`) belongs in no list, or in
+   `AI_TOOL_WORDS` only if its whole-token hits are all AI tools. The snapshot holds published advisories only: a
+   package a write-up names without an advisory stays out.
 2. Check the summary line it prints (count per ecosystem, file size; keep it under 1 MB) and `git diff --stat`. The
    header names the generated date, sources, licences (Apache-2.0 for OpenSSF data, CC-BY-4.0 for GitHub's) and the
    attribution text; keep the README's Attribution line in step if a source changes.

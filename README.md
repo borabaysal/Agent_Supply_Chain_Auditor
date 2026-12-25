@@ -2181,11 +2181,25 @@ reported from there only, so those findings and their fingerprints don't change.
 off too.
 
 **What's in the snapshot.** OSV's `MAL-*` records (from [OpenSSF Malicious Packages](https://github.com/ossf/malicious-packages))
-and the GitHub Advisory Database's malware advisories, for npm and PyPI packages whose name has a token (split on
-anything but letters and digits) that starts or ends with `mcp`, `claude`, `codex`, `anthropic`, `openai`, `skill`,
-`agent`, `cursor`, `copilot`, `gemini`, `llm` or `langchain`.
-The committed snapshot (22 Dec 2026, 213 KB) has 994 advisories, 875 npm and 119 PyPI: 990 OSV `MAL-*`
-records (out of 226,308 npm and 12,273 PyPI) plus 4 GitHub-only ones; 686 carry their GHSA id as an alias, and 619
+and the GitHub Advisory Database's malware advisories, for npm and PyPI packages with an agent- or AI-tool-looking
+name. The name is split on anything but letters and digits (scope included) and kept when:
+
+- a token starts or ends with `mcp`, `claude`, `codex`, `anthropic`, `openai`, `skill`, `agent`, `cursor`,
+  `copilot`, `gemini`, `llm` or `langchain`, or with the name of an AI coding tool, agent or model API that isn't an
+  ordinary word: `codebuff`, `freebuff`, `opencode`, `kilocode`, `roocode`, `windsurf`, `codeium`, `tabnine`,
+  `openhands`, `opendevin`, `openclaw`, `clawdbot`, `moltbot`, `continuedev`, `ampcode`, `modelcontext` (so
+  misspelled MCP SDK scopes like `@modelcontextprotcol/clien` count), `openrouter`, `huggingface`, `ollama`,
+  `deepseek`, `mistral`, `qwen` or `gpt`;
+- a whole token is `cline`, `aider`, `kiro`, `trae`, `lovable`, `replit` or `groq` (short or common-word brands, so
+  `decline` and `haider` don't count), or `orbitron`, the made-up brand of the fake `orbitron-cli`/`orbitron-tui`;
+- two adjacent tokens joined are one of those names (`roo-code`, `kilo-code`, `@open-router/x`).
+
+That covers fake AI coding CLIs such as `codebuff-cli`, `orbitron-cli` and `orbitron-tui`, which npm removed on 23
+Dec 2026 ([Corgea's write-up](https://corgea.com/research/ai-coding-cli-impersonation-npm-api-key-relay-december-2026)).
+Words that are also everyday package-name parts (`roo`, `kilo`, `continue`, `goose`, `amp`, `warp`) aren't on the
+list. The JSON's `filter` header lists every name.
+The committed snapshot (25 Dec 2026, 247 KB) has 1,150 advisories, 1,001 npm and 149 PyPI: 1,146 OSV `MAL-*`
+records (out of 226,410 npm and 12,308 PyPI) plus 4 GitHub-only ones; 834 carry their GHSA id as an alias, and 708
 cover every version of the package.
 
 **Refreshing it** (maintainers, needs network): `python3 scripts/refresh_mal_advisories.py`. It streams OSV's
@@ -2198,7 +2212,8 @@ from the GitHub Advisory Database (CC-BY-4.0), reduced to id, package, affected 
 link. Not endorsed by OpenSSF, Google or GitHub.
 
 **Limits:** a package published after the snapshot date isn't known until the next refresh. Names outside the
-token list aren't in the snapshot, and a
+lists above aren't in the snapshot, and neither are packages a write-up names without a published advisory (on 25
+Dec 2026 that includes `apex-dev` 3.10.47, which Corgea ties to the same operator). A
 malicious *dependency* of an agent package is found only when it sits at the top of a scanned `node_modules`. pnpm's
 `dlx` cache and project `node_modules` folders under `--repos` aren't read.
 
