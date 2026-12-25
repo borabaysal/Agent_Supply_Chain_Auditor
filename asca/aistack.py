@@ -21,6 +21,10 @@ Everything here is read as text. Nothing is started, nothing is contacted, no co
 | MONAI Label without ``MONAI_LABEL_AUTH_ENABLE=True`` (authentication is off by default) | compose service ``environment``, ``.env`` next to it | high, critical when published on all interfaces |
 | ARTEX ≤ 0.7.0 (GHSA-9fqx-7xv3-gj58: a target website makes the agent run commands, and ~30 more advisories, fixed in 0.7.1) | ``ghcr.io/baarai/artex`` image tags; for ``artex:local`` (built from a checkout, the default) the top release in the checkout's ``CHANGELOG.md``, when ``go.mod`` is ``github.com/Autumn-27/artex`` | critical |
 | ARTEX's panel published on all interfaces (``ARTEX_BIND_ADDR=0.0.0.0`` in ``.env``) | compose + ``.env`` | medium, as for the other apps |
+| LiteLLM before 1.108.33 / 1.112.9 / 1.113.7 / 1.114.1 (GHSA-6g5v-v6mm-qqfv: a mixed-case form Content-Type lets any virtual key read the proxy's provider keys and environment) | ``litellm`` dist-info, ``ghcr.io/berriai/litellm*`` image tags (``main-v1.2.3``, ``v1.2.3-stable`` ...; floating tags are skipped) | high, critical when compose publishes that service on all interfaces |
+| LiteLLM ``general_settings.parse_request_body_like_route: false`` (brings GHSA-6g5v-v6mm-qqfv back on fixed versions) | proxy config YAML | high |
+| Vercel eve >= 0.7.0, < 0.83.0 (GHSA-jhmh-wq24-gp3p: unauthenticated RCE through ``/.well-known/workflow/v1/flow`` when self-hosted with ``eve start``) | ``node_modules/eve/package.json`` in the ``--repos`` repos and global npm folders | high |
+| Kiro Crew < 0.8.0 (CVE-2026-149931: crafted content an agent reads runs commands as the gateway account) | ``kirocrew`` dist-info (pipx, or the installer's managed venv ``~/.kiro/crew-venv``), ``ghcr.io/kirodotdev/kirocrew`` image tags | critical |
 
 Compose and ``.env`` files are found under the home folder (depth 4), the ``--repos`` roots and, on POSIX,
 ``/opt`` and ``/srv`` (depth 3), skipping dependency/cache folders, with a directory budget. Example files
@@ -28,6 +32,7 @@ Compose and ``.env`` files are found under the home folder (depth 4), the ``--re
 """
 from __future__ import annotations
 
+import json
 import os
 import plistlib
 import re
@@ -66,6 +71,7 @@ PRODUCTS = [
     # runner/worker/egress-proxy images (`artex-runner` …) are its sandbox, not the panel.
     (re.compile(r"(?:^|/)baarai/artex(?=[:@]|$)|^artex(?=[:@]|$)"), "ARTEX"),
     (re.compile(r"(?:^|/)circleci/mcp-server-circleci(?=[:@]|$)"), "CircleCI MCP"),
+    (re.compile(r"(?:^|/)kirodotdev/kirocrew(?=[:@]|$)"), "Kiro Crew"),
 ]
 CAIRN = "https://aws.amazon.com/blogs/security/chinese-nexus-actors-cairn-ai-agents-found-a-zero-day-on-their-own/"
 MONAI_RELEASES = "https://github.com/Project-MONAI/MONAILabel/releases"
@@ -84,9 +90,19 @@ _PRODUCT_FIX = {
                    "that can write only to the datastore.",
     "ARTEX": "Keep `ARTEX_BIND_ADDR=127.0.0.1` (the default) and reach the panel over SSH or Tailscale.",
     "CircleCI MCP": "Keep `REQUIRE_REQUEST_TOKEN=true` (the default) so every request carries a CircleCI token.",
+    "Kiro Crew": "Keep the dashboard on 127.0.0.1 (Kiro Crew's advice in CVE-2026-149931) and reach it over SSH or "
+                 "Tailscale.",
 }
 ENDOR_ARTEX = "https://www.endorlabs.com/learn/aartex-ai-pentest-agent-prompt-injection-rce-ghsa-9fqx-7xv3-gj58"
 ARTEX_ADVISORIES = "https://github.com/BaaRai/ARTEX/security/advisories"
+LITELLM_GHSA = "https://github.com/BerriAI/litellm/security/advisories/GHSA-6g5v-v6mm-qqfv"
+EVE_GHSA = "https://github.com/vercel/eve/security/advisories/GHSA-jhmh-wq24-gp3p"
+KIROCREW_GHSA = "https://github.com/kirodotdev/KiroCrew/security/advisories/GHSA-gf66-cjq8-86rv"
+_LITELLM_SUMMARY = ("a form `Content-Type` written in mixed case makes the proxy's authentication step read the request "
+                    "body as empty, so any virtual key (even one limited to a single model) gets past the request-body "
+                    "checks: the caller can have the proxy send a model's provider API key to an address the caller "
+                    "picks (internal hosts included) and read the proxy's environment variables, including the master "
+                    "key, the database URL and cloud credentials (CVSS 9.9)")
 VULNS = [  # (product, source, package or image substring, range, ids, summary, fixed)
     ("Langflow", "pypi", "langflow", "< 1.3.0", "CVE-2025-3248",
      "unauthenticated remote code execution via /api/v1/validate/code (CISA KEV)", "1.3.0"),
@@ -123,10 +139,58 @@ VULNS = [  # (product, source, package or image substring, range, ids, summary, 
      "CVE-2026-95854..95858 (GHSA-m9x7-h9px-p447, GHSA-xv5j-cwgj-22r4 and 3 more)",
      "five advisories: command injection in run_evaluation_tests, DNS rebinding, file writes through outputDir, "
      "and shared-token remote mode serving unauthenticated network clients", "0.19.2"),
+    # LiteLLM (18 Dec 2026, CVSS 9.9): one row per release line, so the advice names the next fixed release.
+    *[("LiteLLM", src, pkg, rng, "GHSA-6g5v-v6mm-qqfv", _LITELLM_SUMMARY, fixed)
+      for src, pkg in (("pypi", "litellm"), ("image", "berriai/litellm"))
+      for rng, fixed in (("< 1.108.33", "1.108.33"), (">= 1.109.0, < 1.112.9", "1.112.9"),
+                         (">= 1.113.0, < 1.113.7", "1.113.7"), (">= 1.114.0, < 1.114.1", "1.114.1"))],
+    # Vercel eve (18 Dec 2026): self-hosted `eve start` with the built-in local Workflow world.
+    ("eve", "npm", "eve", ">= 0.7.0, < 0.83.0", "GHSA-jhmh-wq24-gp3p",
+     "unauthenticated remote code execution: `/.well-known/workflow/v1/flow` accepts forged workflow deliveries, "
+     "and one can name a JavaScript module the server then loads and runs", "0.83.0"),
+    # Kiro Crew (16 Dec 2026, CVSS 9.6).
+    *[("Kiro Crew", src, pkg, "< 0.8.0", "CVE-2026-149931 (GHSA-gf66-cjq8-86rv)",
+       "crafted content (a channel message, web page, issue or pull request body) that an agent with the default "
+       "tool set processes can make it run a workflow script that escapes the sandbox and runs commands as the "
+       "account running the gateway, past the OS sandbox and tool approvals (CVSS 9.6)", "0.8.0")
+      for src, pkg in (("pypi", "kirocrew"), ("image", "kirodotdev/kirocrew"))],
 ]
 _VULN_SOURCE = {"MONAI Label": f"Amazon's Cairn report, {CAIRN}; releases: {MONAI_RELEASES}",
                 "ARTEX": f"Endor Labs, {ENDOR_ARTEX}; all advisories: {ARTEX_ADVISORIES}",
-                "CircleCI MCP": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories"}
+                "CircleCI MCP": "https://github.com/CircleCI-Public/mcp-server-circleci/security/advisories",
+                "LiteLLM": LITELLM_GHSA, "eve": EVE_GHSA, "Kiro Crew": KIROCREW_GHSA}
+# Not critical for these. LiteLLM is raised to critical when compose publishes that service on all interfaces; eve is a
+# library inside a project, and whether that project is self-hosted with `eve start` can't be read from disk.
+_VULN_SEV = {"LiteLLM": Severity.HIGH, "eve": Severity.HIGH}
+_VULN_BUMP_PUBLISHED = {"LiteLLM"}
+_VULN_NOTE = {
+    "LiteLLM": "Images from LiteLLM's private registry from `v1.108.23-lts-enterprise.1` / `v1.112.1-enterprise.1` on "
+               "already have the fix and aren't flagged.",
+    "eve": "This is Vercel's eve (an older, unrelated npm package of the same name stops at 0.5.x). Only self-hosted "
+           "deployments started with `eve start` on the built-in local Workflow world (eve's default outside Vercel) "
+           "are affected; apps hosted on Vercel and local `eve dev` aren't. asca can't tell from the files how this "
+           "project is deployed.",
+}
+KIROCREW_AFTER = (
+    " Upgrading doesn't undo what happened before, so the advisory also says: stop the gateway (`kirocrew stop`), "
+    "delete `token_signing.key` from the Kiro Crew data folder (default `~/.kiro/crew/`), start the gateway again "
+    "and sign in with `kirocrew token` (re-pair other devices); `kirocrew logout` alone doesn't replace the signing "
+    "key. Rotate the credentials the gateway account can reach (secrets stored in Kiro Crew, Slack and other channel "
+    "tokens, model provider keys, cloud, source control, SSH and MCP server credentials), check that account for "
+    "unexpected processes, files, scheduled jobs and outbound connections, and run the gateway under an account "
+    "with only the permissions Kiro Crew needs.")
+_VULN_FIX = {
+    "LiteLLM": " Keep `general_settings.parse_request_body_like_route` unset (or `true`): `false` brings the flaw back "
+               "on fixed versions. Until you can upgrade, have the reverse proxy or load balancer in front reject "
+               "requests whose `Content-Type` media type isn't written in lowercase. If people you don't fully trust "
+               "hold virtual keys, rotate the master key and the provider keys behind the proxy.",
+    "eve": " Until then, keep untrusted clients away from `/.well-known/workflow/v1/flow` (older eve deploy guides "
+           "forwarded `/.well-known/workflow/` through the reverse proxy: treat such a deployment as exposed), and "
+           "don't turn off workflow queue authentication after upgrading.",
+    "Kiro Crew": KIROCREW_AFTER,
+}
+# Versions read as their first X.Y.Z when they aren't semver (PyPI `1.113.0rc1`, `1.74.9.post1`).
+_CORE_VERSION = {"LiteLLM", "eve", "Kiro Crew"}
 _ARTEX_MODULE = re.compile(r"^module\s+github\.com/autumn-27/artex\s*$", re.M | re.I)
 _CHANGELOG_RELEASE = re.compile(r"^##\s*\[v?(\d+\.\d+\.\d+)\]", re.M)
 
@@ -242,6 +306,29 @@ def _tag_version(image: str) -> str | None:
         return None
     m = re.match(r"^v?(\d+\.\d+(?:\.\d+)?)", tag.split(":", 1)[1])
     return m.group(1) if m else None
+
+
+# LiteLLM's GHCR tags: `v1.82.3`, `1.84.0`, `main-v1.74.0-stable`, `v1.108.1-lts`, `main-v1.73.0.rc.1`,
+# `litellm_stable_release_branch-v1.55.8-stable` ... Floating ones (`main-latest`, `main-stable`) carry no version.
+_LITELLM_TAG = re.compile(r"(?:^|[-_])v?(\d+\.\d+\.\d+)(?!\d)")
+
+
+def litellm_tag_version(image: str) -> str | None:
+    """X.Y.Z from a LiteLLM image tag; None for floating tags and fixed private-registry (enterprise) images."""
+    tag = image.rsplit("/", 1)[-1].partition("@")[0]
+    if ":" not in tag:
+        return None
+    tag = tag.split(":", 1)[1]
+    m = _LITELLM_TAG.search(tag)
+    if not m:
+        return None
+    ver = m.group(1)
+    e = re.search(r"enterprise\.(\d+)", tag)
+    if e:      # GHSA-6g5v-v6mm-qqfv: v1.108.23-lts-enterprise.1, v1.112.1-enterprise.1 or later have the fix
+        base = (1, 108, 23) if "-lts-" in tag else (1, 112, 1)
+        if (tuple(int(x) for x in ver.split(".")), int(e.group(1))) >= (base, 1):
+            return None
+    return ver
 
 
 def _skipped_path(p: Path, base: Path) -> bool:
@@ -401,6 +488,21 @@ def _litellm_config(ctx: _Ctx, p: Path, text: str, dir_env: dict, dir_texts: str
     gs = doc.get("general_settings") if isinstance(doc.get("general_settings"), dict) else {}
     mk = gs.get("master_key")
     published = "LiteLLM" in ctx.exposed.get(p.parent, set())
+    if "parse_request_body_like_route" in gs and _false(gs["parse_request_body_like_route"]):
+        ctx.add(Finding(
+            rule="aistack.litellm-body-parsing-off", category="ai-stack", severity=Severity.HIGH,
+            title="LiteLLM proxy config sets `parse_request_body_like_route: false`, which brings back "
+                  "GHSA-6g5v-v6mm-qqfv",
+            location=f"{p}#general_settings.parse_request_body_like_route",
+            subject="litellm:parse_request_body_like_route",
+            detail="LiteLLM's fix for GHSA-6g5v-v6mm-qqfv (CVSS 9.9) makes authentication read the request body the "
+                   "way the route handler does. With this setting at `false` the proxy goes back to the old reading "
+                   "on any version, fixed ones included: a mixed-case form `Content-Type` again lets any virtual key "
+                   "get past the request-body checks, have the proxy send a provider key to an address the caller "
+                   "picks and read its environment (master key, database URL, cloud credentials). Source: "
+                   f"{LITELLM_GHSA}.",
+            remediation="Remove `parse_request_body_like_route: false` from `general_settings` (the default reads the "
+                        "body like the route handler) and restart the proxy."))
     if isinstance(mk, str) and mk.startswith("os.environ/"):
         return              # set from the environment: a default value there is reported on the .env file itself
     if isinstance(mk, str) and mk.strip() in LITELLM_DEFAULT_KEYS:
@@ -458,20 +560,22 @@ def _compose(ctx: _Ctx, p: Path, doc, env: dict) -> list[tuple[str, dict, str | 
         envs.append((where, senv, prod))
         if not prod:
             continue
-        ver = _tag_version(image)
-        for vprod, src, pkg, rng, cve, summary, fixed in VULNS:
-            if src == "image" and pkg in image.lower() and ver and agentvers.in_range(ver, rng):
-                _vuln(ctx, vprod, f"{pkg}:{ver}", where, cve, summary, fixed)
-        if prod == "ARTEX" and not ver:                 # artex:local: built from this checkout
-            cver = artex_checkout_version(p.parent)
-            for vprod, src, pkg, rng, cve, summary, fixed in VULNS:
-                if vprod == "ARTEX" and cver and agentvers.in_range(cver, rng):
-                    _vuln(ctx, vprod, f"ARTEX checkout:{cver}", str(p.parent), cve, summary, fixed)
         pubs = []
         if str(svc.get("network_mode", "")).strip() == "host":
             pubs.append("host network")
         for port in svc.get("ports") or []:
             pubs += [shown for sc, shown in port_scopes(port, env) if sc == "all"]
+        ver = litellm_tag_version(image) if prod == "LiteLLM" else _tag_version(image)
+        for vprod, src, pkg, rng, cve, summary, fixed in VULNS:
+            if src == "image" and pkg in image.lower() and ver and agentvers.in_range(ver, rng):
+                _vuln(ctx, vprod, f"{pkg}:{ver}", where, cve, summary, fixed, published=bool(pubs),
+                      how=(f"Pull a {fixed} or later image (`:stable` follows the current release) and recreate the "
+                           "container") if vprod == "Kiro Crew" else None)
+        if prod == "ARTEX" and not ver:                 # artex:local: built from this checkout
+            cver = artex_checkout_version(p.parent)
+            for vprod, src, pkg, rng, cve, summary, fixed in VULNS:
+                if vprod == "ARTEX" and cver and agentvers.in_range(cver, rng):
+                    _vuln(ctx, vprod, f"ARTEX checkout:{cver}", str(p.parent), cve, summary, fixed)
         if prod == "CircleCI MCP":
             from . import circlecimcp
             cf = circlecimcp.finding(where, name, senv, version=ver, exposure="published" if pubs else "contained")
@@ -494,15 +598,20 @@ def _compose(ctx: _Ctx, p: Path, doc, env: dict) -> list[tuple[str, dict, str | 
     return envs
 
 
-def _vuln(ctx: _Ctx, prod, what, where, cve, summary, fixed) -> None:
+def _vuln(ctx: _Ctx, prod, what, where, cve, summary, fixed, *, published: bool = False, how: str | None = None) -> None:
+    pub = published and prod in _VULN_BUMP_PUBLISHED
     ctx.add(Finding(
-        rule="aistack.vulnerable-version", category="ai-stack", severity=Severity.CRITICAL,
-        title=f"{prod} {what.split(':', 1)[1]} has {cve}", location=where, subject=f"{what}:{cve}",
-        detail=f"{cve}: {summary}. " + (f"Source: {_VULN_SOURCE[prod]}." if prod in _VULN_SOURCE else
-                                         f"It is in the ARTEX agents' playbook ({AMAZON})."),
-        remediation=(f"Upgrade to {fixed} or later" if fixed else
+        rule="aistack.vulnerable-version", category="ai-stack",
+        severity=Severity.CRITICAL if pub else _VULN_SEV.get(prod, Severity.CRITICAL),
+        title=f"{prod} {what.split(':', 1)[1]} has {cve}" + (" and is published on all interfaces" if pub else ""),
+        location=where, subject=f"{what}:{cve}",
+        detail=f"{cve}: {summary}. " + (f"{_VULN_NOTE[prod]} " if prod in _VULN_NOTE else "")
+               + (f"Source: {_VULN_SOURCE[prod]}." if prod in _VULN_SOURCE else
+                  f"It is in the ARTEX agents' playbook ({AMAZON})."),
+        remediation=((how or f"Upgrade to {fixed} or later") if fixed else
                      "The advisory (GHSA-vvwj-fvwh-4whx) lists no patched release; v0.25.0 notes a template-sandbox "
-                     "change. Upgrade, keep it off the internet, and turn off self-registration") + "."))
+                     "change. Upgrade, keep it off the internet, and turn off self-registration") + "."
+                    + _VULN_FIX.get(prod, "")))
 
 
 _OLLAMA_LINE = re.compile(r"""(?:^|[\s;])(?:export\s+|set\s+-\w+\s+|setenv\s+|launchctl\s+setenv\s+)?OLLAMA_HOST(?:=|\s+)["']?([^"'\s;#]*)""")
@@ -591,19 +700,114 @@ def _host_ollama(ctx: _Ctx, home: Path, root: Path, env: dict) -> None:
         _ollama(ctx, "environment (OLLAMA_HOST)", env["OLLAMA_HOST"])
 
 
+def _version_for(prod: str, ver: str) -> str:
+    if prod in _CORE_VERSION and agentvers.parse(ver) is None:
+        m = re.match(r"v?(\d+\.\d+\.\d+)", ver.strip())
+        return m.group(1) if m else ver
+    return ver
+
+
+KIROCREW_SITE = "Kiro Crew managed venv"
+
+
+def _site_how(prod: str, fixed: str, site) -> str | None:
+    if prod != "Kiro Crew":
+        return None
+    if site.label.startswith("pipx "):
+        return f"Upgrade to {fixed} or later (`pipx upgrade {site.label[5:]}`)"
+    if site.label == KIROCREW_SITE:
+        return (f"Upgrade to {fixed} or later: re-run Kiro Crew's install script (cli.sh from download.crew.kiro.dev), "
+                "which rebuilds this managed venv")
+    return None
+
+
 def _sites(ctx: _Ctx, sites) -> None:
     from . import pystartup
     for s in sites:
         for name, ver, d in pystartup._dist_infos(s.path):
             n = re.sub(r"[-_.]+", "-", name).lower()
             for prod, src, pkg, rng, cve, summary, fixed in VULNS:
-                if src == "pypi" and n == pkg and agentvers.in_range(ver, rng):
-                    _vuln(ctx, prod, f"{pkg}:{ver}", str(d), cve, summary, fixed)
+                if src == "pypi" and n == pkg and agentvers.in_range(_version_for(prod, ver), rng):
+                    _vuln(ctx, prod, f"{pkg}:{ver}", str(d), cve, summary, fixed, how=_site_how(prod, fixed, s))
+
+
+def _kc_path(v, home: Path) -> Path | None:
+    """KIROCREW_HOME / KIROCREW_VENV as the installer reads them: ~ is the home folder; relative values (joined to
+    the folder the installer ran in, unknown now) are ignored."""
+    v = str(v or "").strip()
+    if v == "~" or v.startswith("~/"):
+        return home / v[2:] if len(v) > 1 else home
+    return Path(v) if v and Path(v).is_absolute() else None
+
+
+def kirocrew_sites(home: Path, env: dict) -> list:
+    """site-packages of the venv Kiro Crew's cli.sh installs into when pipx isn't there (pipx venvs are found by
+    pystartup.discover): `$KIROCREW_VENV`, else `${KIROCREW_HOME:-~/.kiro/crew}-venv`. When `<venv>-current` (the
+    launch link the gateway's own updater re-points) names a venv, that tree is what runs; older installers put the
+    venv inside the data home (`<data home>/venv`)."""
+    from . import pystartup
+    data = _kc_path(env.get("KIROCREW_HOME"), home) or home / ".kiro" / "crew"
+    venv = _kc_path(env.get("KIROCREW_VENV"), home) or Path(str(data).rstrip("/\\") + "-venv")
+    cur = Path(str(venv).rstrip("/\\") + "-current")
+    live = venv
+    try:
+        if cur.is_symlink() and (cur / "pyvenv.cfg").is_file():
+            live = cur.resolve()
+    except OSError:
+        pass
+    out = []
+    for tree in (live, data / "venv"):
+        out += [pystartup.Site(sp, KIROCREW_SITE) for sp in pystartup._sites_in(tree)]
+    return out
+
+
+def eve_installs(npm_roots, repo_roots) -> list[tuple[str, Path, Path | None]]:
+    """[(version, package.json, global npm root or None for a repo)] for Vercel's `eve`."""
+    from . import mcpsdk
+    nms = [(Path(r), Path(r)) for r in npm_roots] + [(nm, None) for r in repo_roots
+                                                       for nm in mcpsdk.node_modules_in(Path(r), want=("eve",))]
+    out, seen = [], set()
+    for nm, groot in nms:
+        pj = nm / "eve" / "package.json"
+        if str(pj) in seen:
+            continue
+        seen.add(str(pj))
+        try:
+            doc = json.loads(pj.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(doc, dict) or doc.get("name") != "eve" or not isinstance(doc.get("version"), str):
+            continue
+        if "dmitrybaranovskiy" in json.dumps(doc.get("repository") or "").lower():
+            continue                         # the older, unrelated `eve` events library (0.2.4 - 0.5.x)
+        out.append((doc["version"], pj, groot))
+    return out
+
+
+def default_npm_roots(home: Path, env: dict) -> list[Path]:
+    """Global npm folders, the same list and switch the MCP SDK check uses (tests switch mcpsdk.GLOBAL_NPM off)."""
+    from . import mcpsdk
+    return agentvers._npm_roots(home, env) if mcpsdk.GLOBAL_NPM else []
+
+
+def _eve(ctx: _Ctx, npm_roots, repo_roots) -> None:
+    for ver, pj, groot in eve_installs(npm_roots, repo_roots):
+        for prod, src, pkg, rng, cve, summary, fixed in VULNS:
+            if src != "npm" or pkg != "eve" or not agentvers.in_range(_version_for(prod, ver), rng):
+                continue
+            if groot is None:
+                how = (f"Upgrade eve to {fixed} or later in that project (set `\"eve\": \"^{fixed}\"` in its "
+                       "package.json and reinstall)")
+            elif groot.parts[-2:] == ("lib", "node_modules"):
+                how = f"Upgrade to {fixed} or later (`npm install -g --prefix {fsutil.shq(groot.parent.parent)} eve@latest`)"
+            else:
+                how = f"Upgrade to {fixed} or later (`npm install -g eve@latest`)"
+            _vuln(ctx, prod, f"{pkg}:{ver}", str(pj), cve, summary, fixed, how=how)
 
 
 # ------------------------------------------------------------------ entry point
 def audit(home: Path, stats: dict, *, repo_roots=(), root: Path = Path("/"), env: dict | None = None,
-          sites=None, system_dirs=None) -> list[Finding]:
+          sites=None, system_dirs=None, npm_roots=None) -> list[Finding]:
     env = dict(os.environ) if env is None else env
     ctx = _Ctx()
     dirs = [(Path(home), 4)] + [(Path(r), 5) for r in repo_roots]
@@ -652,7 +856,23 @@ def audit(home: Path, stats: dict, *, repo_roots=(), root: Path = Path("/"), env
     if sites is None:
         from . import pystartup
         sites = pystartup.discover(Path(home), repo_roots=list(repo_roots), system=root == Path("/"))
-    _sites(ctx, sites)
+    seen_sites = set()
+    for s in sites:
+        try:
+            seen_sites.add(s.path.resolve())
+        except OSError:
+            pass
+    kiro = []
+    for s in kirocrew_sites(Path(home), env):
+        try:
+            k = s.path.resolve()
+        except OSError:
+            continue
+        if k not in seen_sites:
+            seen_sites.add(k)
+            kiro.append(s)
+    _sites(ctx, list(sites) + kiro)
+    _eve(ctx, default_npm_roots(Path(home), env) if npm_roots is None else npm_roots, list(repo_roots))
     if parse_errors:
         ctx.add(Finding(
             rule="scanner.parse-error", category="scanner", severity=Severity.LOW,

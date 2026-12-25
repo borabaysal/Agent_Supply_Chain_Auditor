@@ -54,7 +54,7 @@ def _demo_artex(tmp: Path) -> list[Finding]:
     (d / "docker-compose.yml").write_text(
         "services:\n  open-webui:\n    image: ghcr.io/open-webui/open-webui:main\n    ports:\n      - \"3000:8080\"\n"
         "    environment:\n      - WEBUI_AUTH=False\n", encoding="utf-8")
-    return aistack.audit(home, {}, root=tmp / "root", env={}, sites=[], system_dirs=[])
+    return aistack.audit(home, {}, root=tmp / "root", env={}, sites=[], system_dirs=[], npm_roots=[])
 
 
 def _site(tmp: Path) -> Path:
