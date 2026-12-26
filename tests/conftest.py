@@ -80,6 +80,22 @@ def _no_real_home_files(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_package_sources(monkeypatch):
+    """config.package-source-redirect reads pip/npm/Yarn/uv/Cargo configs under the home folder, shell startup files,
+    agent/MCP env blocks and this process's environment (PIP_INDEX_URL, NPM_CONFIG_REGISTRY ...): tests see neither
+    the real home nor the machine's environment unless they pass their own."""
+    from asca import pkgsource
+    real = pkgsource.audit
+
+    def isolated(home, stats, *, env=None, allow=None):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, stats, env={} if env is None else env, allow=allow)
+
+    monkeypatch.setattr(pkgsource, "audit", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_agent_accounts(monkeypatch):
     """agent.account-type reads the agents' login files under the home folder and $CLAUDE_CONFIG_DIR, $CODEX_HOME,
     $GEMINI_CLI_HOME, $XDG_* ...: tests see neither the real home nor the machine's environment."""

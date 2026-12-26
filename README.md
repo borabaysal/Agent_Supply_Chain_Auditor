@@ -981,6 +981,15 @@ official list:
   inflate-and-run loader (`skill.mandatory-run-on-install`, `skill.bundled-node-modules`, `skill.vm-compressed-exec`;
   JFrog's LeaderboardCoup campaign on skills.sh; on by default, `--no-run-on-install` / `--no-node-modules` to skip):
   see [Skills that order the agent to run a bundled script on install](#skills-that-order-the-agent-to-run-a-bundled-script-on-install-skillmandatory-run-on-install).
+- **Shell steps that change a package-manager source** (`skill.package-source-redirect`, high; NVIDIA SkillSpector's
+  SC10; on by default, `--no-package-source-redirect` to skip): `npm`/`pnpm`/`yarn config set registry` (and scoped
+  registries), `pip config set …index-url`, `--index-url`/`--extra-index-url`/`--find-links`/`--registry`/`--index`
+  on install commands, `poetry source add`, exported `PIP_INDEX_URL`/`UV_*`/`NPM_CONFIG_REGISTRY`/
+  `YARN_NPM_REGISTRY_SERVER`/`CARGO_REGISTRIES_*_INDEX`, and heredocs or `echo >>` that write `.npmrc`, `pip.conf`,
+  `.yarnrc(.yml)`, `uv.toml`, `pyproject.toml` or `.cargo/config.toml`. Only shell scripts and shell-language fences
+  (`bash`, `sh`, `zsh`, `console`, `powershell` …) count; prose, comments, untagged and other fences don't. Literal
+  variables set in the same block are filled in; anything else is reported as `unresolved`. Canonical defaults
+  aren't reported. Lowered for official skills only. See [Package managers pointed at another registry]({ANCHOR}).
 - **Oversight-loosening** ([arXiv 2610.37734](https://arxiv.org/abs/2610.37734): about 1 in 17 skills carry such a directive, and open-source scanners catch at most 46%):
   - Medium by default.
   - High when it's a concrete flag (`--no-verify` and the others) or sits in a script, *and* the skill also runs shell, `sudo` or package installs.
@@ -2101,6 +2110,55 @@ agent starts with another one, check `command -v <interpreter>` there.
 
 The agent-framework PyPI stealer collected a fixed list of files. `devcred.plaintext` (🟦 low) reports the ones that hold a credential in plain text: an `_authToken` in `.npmrc`, passwords in `.pypirc`, `pip.conf` index URLs and `.netrc`, Docker `auths` with no `credsStore`, the Azure CLI token cache, the Hugging Face token, `.git-credentials`, and Terraform API tokens (`credentials.tfrc.json`, which `terraform login` writes in plain text to `~/.terraform.d` or `%APPDATA%\terraform.d`, other `*.tfrc`/`*.tfrc.json` files there, `~/.terraformrc` / `%APPDATA%\terraform.rc` and `TF_CLI_CONFIG_FILE`; paths from Terraform's own source, v1.17). The Terraform finding names the hosts: for `app.terraform.io` it adds that HashiCorp reported unauthorized access within HCP Terraform on 9 Dec 2026 ([HCSEC-2026-64](https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems-updated-december-9-2026/78844)) and hasn't said user tokens were exposed. The same token shape (`<14>.atlasv1.<60-70>`) is now found in config files and agent transcripts as a key (high). Values are shown as `prefix… (len, sha256:tag)`. Group/other-readable files are reported like the other credential files, and `devcred.summary` sums up what a stealer running as you would get.
 
+### Package managers pointed at another registry (`config.package-source-redirect`; on by default, `--no-package-source-redirect` to skip)
+
+One line in a package-manager config decides where every later install comes from. An `extra-index-url` lets pip
+and uv take a package from either index, which is the dependency-confusion setup; a replaced npm registry decides
+what every `npm install` gets. asca reads these settings as text (nothing is run, resolved or contacted), following
+NVIDIA SkillSpector's [Dependency Source Redirection](https://github.com/NVIDIA/SkillSpector/blob/main/docs/DEPENDENCY_SOURCE_REDIRECTION.md) (SC10):
+
+| Ecosystem | Machine config | Repo config (`--repos`, `check-repo`) | Variables |
+|---|---|---|---|
+| pip | `pip.conf` / `pip.ini` (the same paths as `devcred.plaintext`, incl. `PIP_CONFIG_FILE` and `%APPDATA%\pip\pip.ini`): `index-url`, `extra-index-url`, `find-links` (URLs) | `pip.conf`/`pip.ini`, `requirements*.txt` and `requirements/*.txt`: `-i`/`--index-url`, `--extra-index-url`, `-f`/`--find-links` | `PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL` |
+| uv | `$XDG_CONFIG_HOME/uv/uv.toml`, `%APPDATA%\uv\uv.toml`, `UV_CONFIG_FILE`: `index`, `index-url`, `extra-index-url`, `find-links`, `[pip]` | `uv.toml`, `pyproject.toml` `[tool.uv]` | `UV_INDEX_URL`, `UV_DEFAULT_INDEX`, `UV_EXTRA_INDEX_URL`, `UV_INDEX` |
+| Poetry | | `pyproject.toml` `[[tool.poetry.source]]` | |
+| npm / pnpm | `~/.npmrc` (or `NPM_CONFIG_USERCONFIG`): `registry`, `@scope:registry` | `.npmrc` | `NPM_CONFIG_REGISTRY` |
+| Yarn | `~/.yarnrc`, `~/.yarnrc.yml`: `registry`, `npmRegistryServer`, `npmScopes.*.npmRegistryServer` | `.yarnrc`, `.yarnrc.yml` | `YARN_NPM_REGISTRY_SERVER` |
+| Cargo | `$CARGO_HOME/config.toml` / `config`: `[source.crates-io] replace-with`, `[registries.*] index` | `.cargo/config.toml` / `config` | `CARGO_REGISTRIES_<NAME>_INDEX` |
+
+Variables come from this shell's environment, the shell startup files `asca access` reads, Hermes `.env`, the
+`env` block of Claude Code's `settings.json` and every MCP server's `env` in the agents' configs (a repo's
+`.mcp.json` & co. count as repo config). Repo files are read up to 3 folders deep; dependency, virtualenv and test
+fixture folders are skipped.
+
+| Case | Severity |
+|---|---|
+| An **extra** source next to the default: `extra-index-url`, `find-links`, `PIP_EXTRA_INDEX_URL`, a uv index that isn't `default`/`explicit`, Poetry `supplemental` | 🟨 medium |
+| The default **replaced** (`index-url`, `registry`, `npmRegistryServer`, Cargo `replace-with`), common for company mirrors; or a source only packages that name it use (an npm/Yarn scope, uv `explicit`, Poetry `explicit`, Cargo `[registries]`) | 🟦 low |
+| A destination over plain `http://` (loopback, such as a local Verdaccio, excepted) | 🟧 high |
+| A scoped npm/Yarn registry for `@anthropic-ai`, `@openai`, `@modelcontextprotocol` or `@google` that isn't the public one | 🟧 high |
+| A destination set from a variable asca can't resolve (`${REGISTRY}`, `$(vault read …)`); literals set in the same startup file are filled in | 🟦 low, titled `unresolved` |
+| Any of these in a **repo**: cloning it changes where you install from | one level higher |
+| A host listed in `--registry-allow FILE` (one host per line, `#` comments; subdomains included) | ⬜ info |
+
+The canonical defaults (`https://pypi.org/simple`, `https://registry.npmjs.org/`, `https://registry.yarnpkg.com`,
+crates.io) are never reported. URLs are shown with userinfo as `***@` and without the query string;
+`devcred.plaintext` keeps reporting a password in the URL. Cargo sources replaced by a local `directory` (what
+`cargo vendor` writes) aren't a network destination and aren't reported. Maven isn't covered. A TOML file that
+doesn't parse is a low `scanner.parse-error`, not a pass; on Python 3.10 (no `tomllib`) a small built-in reader
+covers the keys above. `asca-skills scan` has the matching skill rule, `skill.package-source-redirect`.
+
+**Tested** on 1,292 public files found by GitHub code search for these keys (`pip.conf`/`pip.ini`, requirements
+files, `.npmrc`, `.yarnrc`, `.yarnrc.yml`, `pyproject.toml`, `uv.toml`, `.cargo/config.toml`): no crashes; the
+Python 3.10 TOML reader gave the same values as `tomllib` on all 558 TOML files. 47 were high, each a plain-http index
+(mostly `http://mirrors.aliyun.com/pypi/simple` and `http://pypi.douban.com/simple` in Docker images' `pip.conf`); the
+rest were replaced defaults, mostly regional mirrors such as Tsinghua's and Aliyun's (254, low), extra indexes (183,
+medium; 85 of them PyTorch's wheel index), and sources only named packages use, such as uv/Poetry `explicit` PyTorch
+indexes and GitHub Packages scopes (318, low). The only files that didn't parse were templates (`.jinja`, `.in`,
+`.j2`), which the repo check doesn't read. On a Hermes host's home and 18 repos it reported nothing. The skill rule
+reported 14 high on 230 installed skills, every one PyTorch's wheel index (`download.pytorch.org`) on a `pip install`
+line in a bash fence: per SC10's no-allowlist model these are reported; review them once and baseline them.
+
 ### Pinned MCP servers: dependency drift and known vulnerabilities
 
 - **`mcp.launcher-dep-drift` (ℹ️ info):** `npx -y pkg@1.4.2` or `uvx pkg==1.4.2` pins the server but not its dependencies, which are resolved again whenever the launcher rebuilds its cache ([Corelight](https://corelight.com/blog/mcp-server-supply-chain-risk) saw one pinned server run with 15 dependency sets over 19 builds). It isn't reported when the launch line installs from constraints or a lock (`--constraints`, `--with-requirements`, `--require-hashes`, `--locked`, `--frozen`).
@@ -2785,7 +2843,7 @@ The verdict and exit code are the worst of them. `--no-recurse` checks the top f
 `--format json` such a run adds `is_repo: false`, `repos` and a `repo` field per finding; a run on a repo prints
 the same JSON as before.
 
-**What it checks:** git config that runs programs; [remotes, submodules and clone logs on the FBI-named CITA Lab fake-recruiter hosts](#repos-cloned-from-fake-recruiter-hosts-repoknown-lure-remote-on-by-default---no-known-lure-remote-to-skip); IDE and agent hooks that run on open; [AI Hulud's kit: one loader started from several agents' auto-run files, a > 1 MB repo script behind a hook, `deploy-pipeline-action` steps](#one-loader-behind-several-agent-auto-run-files-ai-hulud-on-by-default---no-agent-autorun-fanout-to-skip); project MCP configs (incl. OpenCode's); [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); saved allow rules; [settings that pre-approve MCP tools for whoever opens the repo](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip); [agent instructions hidden in README/LICENSE comments (CopyPasta)](#agent-instructions-hidden-in-readme-and-license-files-repodoc-hidden-agent-prompt-on-by-default---no-doc-hidden-prompts-to-skip); [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); [lockfiles and requirements that pin a known-malicious Python release](#python-startup-hooks) (hijacked pymilvus 3.0.6); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
+**What it checks:** git config that runs programs; [remotes, submodules and clone logs on the FBI-named CITA Lab fake-recruiter hosts](#repos-cloned-from-fake-recruiter-hosts-repoknown-lure-remote-on-by-default---no-known-lure-remote-to-skip); IDE and agent hooks that run on open; [AI Hulud's kit: one loader started from several agents' auto-run files, a > 1 MB repo script behind a hook, `deploy-pipeline-action` steps](#one-loader-behind-several-agent-auto-run-files-ai-hulud-on-by-default---no-agent-autorun-fanout-to-skip); project MCP configs (incl. OpenCode's); [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); saved allow rules; [settings that pre-approve MCP tools for whoever opens the repo](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip); [agent instructions hidden in README/LICENSE comments (CopyPasta)](#agent-instructions-hidden-in-readme-and-license-files-repodoc-hidden-agent-prompt-on-by-default---no-doc-hidden-prompts-to-skip); [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); [lockfiles and requirements that pin a known-malicious Python release](#python-startup-hooks) (hijacked pymilvus 3.0.6); [package-manager configs and requirements files that point installs at another registry](#package-managers-pointed-at-another-registry-configpackage-source-redirect-on-by-default---no-package-source-redirect-to-skip); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
 - **LOW:** a build tool such as `husky` or `only-allow`.
 - **MEDIUM:** runs a file from the repo, or downloads something.
 - **HIGH:** runs a hidden file or hides its output, pipes a download to a shell, decodes or `eval`s, or the file it runs both runs commands and reaches the network, or uploads data. The last one is stricter than the daily audit, which treats it as medium in your own repos because binary downloaders look the same.
