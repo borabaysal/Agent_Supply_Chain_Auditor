@@ -272,7 +272,9 @@ def parts(o) -> list[tuple[str, str]]:
     role = (msg or o).get("role") or (o.get("type") if o.get("type") in ("user", "assistant") else None)
     content = (msg or o).get("content")
     out: list[tuple[str, str]] = []
-    if role == "tool":
+    if role == "bashExecution":           # Pi: a shell command you ran yourself (`!cmd`), and what it printed
+        return [(SAID, _s((msg or o).get("command"))), (OUTPUT, _s((msg or o).get("output")))]
+    if role in ("tool", "toolResult"):    # toolResult: Pi (docs/message-types.md)
         out.append((OUTPUT, _s(content)))
     elif isinstance(content, list):
         for c in content:
@@ -281,6 +283,8 @@ def parts(o) -> list[tuple[str, str]]:
                 out.append((OUTPUT, _s(c.get("content"))))
             elif ct == "tool_use":
                 out.append((CALL, _s(c.get("input"))))
+            elif ct == "toolCall":                                   # Pi: {type, id, name, arguments}
+                out.append((CALL, _s(c.get("arguments"))))
             else:
                 out.append((SAID if role in ("user", "assistant", "system") else OTHER, _s(c)))
     elif content is not None:

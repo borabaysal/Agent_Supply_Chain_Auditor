@@ -30,6 +30,7 @@ IDE_DIRS = [
 @dataclass
 class Item:
     kind: str                 # ide-extension | mcp-server | skill | hermes-plugin | claude-plugin | openclaw-extension
+    #                           | pi-package | pi-extension
     #                           | browser-extension | native-messaging-host | agent-app | model | …
     source: str               # ide label, config file, skill ecosystem, …
     id: str                   # stable id within the source
@@ -242,6 +243,8 @@ def _hub_lock(hermes_home: Path | None) -> dict:
 def skills(home: Path, hermes_home: Path | None, budget: Budget, out: Collected) -> None:
     bundled, lock = _bundled_manifest(hermes_home), _hub_lock(hermes_home)
     for root, eco in skillscan.default_roots(home, hermes_home):
+        if eco == "pi-extension":             # code, not skills: listed by pi_items()
+            continue
         out.sources.append(f"skills:{eco}:{root}")
         for sk in skillscan.find_skills(root, eco, hermes_home):
             rel = sk.path.relative_to(root).as_posix()
@@ -387,6 +390,45 @@ def openclaw_extensions(home: Path, budget: Budget, out: Collected) -> None:
             item = Item(kind="openclaw-extension", source=base, id=name.lower(), name=name.split("/")[-1].lower(),
                         publisher=publisher, version=str(pkg.get("version") or ""), origin="npm", path=str(d))
             out.items.append(_hash(item, d, "code", budget))
+
+
+def pi_items(home: Path, budget: Budget, out: Collected, env: dict | None = None) -> None:
+    """Pi: ``settings.json`` package sources (the configured source is the version) and each extension in
+    ``<agent-dir>/extensions`` (hashed), so a new, changed or re-pointed one shows up."""
+    from .. import pi
+    adir = pi.agent_dir(home, env)
+    sp = adir / "settings.json"
+    if sp.is_file():
+        try:
+            doc = pi.load(sp)
+        except (OSError, ValueError) as exc:
+            out.errors.append((str(sp), f"{type(exc).__name__}: {exc}"[:160]))
+            doc = None
+        if isinstance(doc, dict):
+            out.sources.append(f"pi:{sp}")
+            for i, src in pi.package_sources(doc):
+                p = pi.parse_source(src)
+                ident = pi.identity(src)
+                pub = pi.publisher(src)
+                out.items.append(Item(kind="pi-package", source=str(sp), id=ident, name=ident.split("/")[-1],
+                                      publisher=str(pub).lower(), version=p.get("version") or p.get("ref") or "",
+                                      origin=p["type"], policy="config", path=f"{sp}#packages[{i}]", hash=src))
+    ext = adir / "extensions"
+    if ext.is_dir():
+        out.sources.append(f"pi-extensions:{ext}")
+        for sk in skillscan.find_skills(ext, "pi-extension"):
+            item = Item(kind="pi-extension", source=str(ext), id=sk.dir_name, name=sk.dir_name, publisher="local",
+                        origin="local", policy="local", path=str(sk.path))
+            if sk.path.is_dir():
+                _hash(item, sk.path, "code", budget)
+            else:
+                import hashlib
+                try:
+                    data = sk.path.read_bytes()
+                    item.hash, item.files, item.bytes = hashlib.sha256(data).hexdigest(), 1, len(data)
+                except OSError as exc:
+                    out.errors.append((str(sk.path), f"{type(exc).__name__}: {exc}"[:160]))
+            out.items.append(item)
 
 
 def hermes_identity(hermes_home: Path, out: Collected) -> None:
@@ -562,6 +604,7 @@ def collect(home: Path, hermes_home: Path | None, budget: Budget, *, mcp_configs
     ide_extensions(home, budget, out, list(ide_dirs))
     claude_plugins(home, budget, out)
     openclaw_extensions(home, budget, out)
+    pi_items(home, budget, out, env)
     cfgs = list(mcp_configs) + [p for p in discover.default_client_configs(home) if p not in mcp_configs]
     mcp_servers(cfgs, (hermes_home / "config.yaml") if hermes_home else None, out)
     agent_hooks(home, out)

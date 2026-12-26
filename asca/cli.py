@@ -120,6 +120,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "personal account are then reported as low instead of info")
     p.add_argument("--no-opencode", action="store_true",
                    help="skip OpenCode saved web-fetch approvals and allow-all permission config")
+    p.add_argument("--no-pi", action="store_true",
+                   help="skip the Pi coding agent's package pins (pin.pi-package), defaultProjectTrust \"always\" "
+                        "(agent.pi-auto-trust) and keys in its models.json")
     p.add_argument("--no-guard-hooks", action="store_true",
                    help="skip checking whether agent guard hooks (Snyk Agent Guard, Numbat, SideGuard, Sage) load: "
                         "Claude Code managed-source precedence, disableAllHooks, allowManagedHooksOnly, and Cursor "
@@ -519,6 +522,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         if not args.no_mcp_approval:    # repo files that pre-approve MCP tools for whoever opens the repo
             from . import mcpapproval
             findings += _guard(mcpapproval.audit_repo)(r)
+        if not args.no_pi:              # a repo's .pi/settings.json packages install when you trust it in Pi
+            from . import pi
+            findings += _guard(pi.audit_repo)(r)
         if not args.no_trace_export:    # repo files that switch on tracing of your conversations
             from . import traceexport
             findings += _guard(traceexport.audit_repo)(r)
@@ -615,6 +621,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         findings += _guard(permhooks.audit)(Path.home(), stats, env=env_or_none)
     if not args.no_opencode:
         findings += _guard(opencode.audit)(Path.home(), stats, env=env_or_none)
+    if not args.no_pi:                        # Pi: floating package sources, project auto-trust, models.json keys
+        from . import pi
+        findings += _guard(pi.audit)(Path.home(), stats, env=env_or_none)
     if not args.no_rogue_agents:              # Microsoft ClickFix: malware installs OpenCode and runs it allow-all
         from . import rogueagent
         findings += _guard(rogueagent.audit)(Path.home(), stats, env=env_or_none, registry="" if args.home_only else None)

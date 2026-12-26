@@ -12,7 +12,7 @@ import pathlib
 import pytest
 
 from asca import (agentvers, aistack, autostart, browserext, buildconfig, devcreds, mcplocal, models, opencode,
-                  permhooks, pthtargets, pystartup, secrets, skillbin, tcc, userhooks)
+                  permhooks, pi, pthtargets, pystartup, secrets, skillbin, tcc, userhooks)
 from asca.inventory import collect as inv_collect
 
 REAL_HOME = pathlib.Path.home().resolve()     # captured before any test changes HOME
@@ -308,7 +308,7 @@ def _no_host_browsers_or_apps(monkeypatch):
 def _no_host_agent_extras(monkeypatch):
     """OpenCode, Claude permission hooks, skill binaries, IDE app files and the Windows clipper/registry check read
     the real home, XDG/LOCALAPPDATA, /Applications and HKCU. Tests see only what they plant."""
-    for mod in (opencode, permhooks):
+    for mod in (opencode, permhooks, pi):
         real = mod.audit
 
         def isolated(home, stats, env=None, _real=real):
@@ -326,6 +326,14 @@ def _no_host_agent_extras(monkeypatch):
     real_host = mcplocal.host_audit
     monkeypatch.setattr(mcplocal, "host_audit", lambda env=None, registry=None: [] if env is None else real_host(
         env, registry=registry or (lambda dll: [])))
+
+
+@pytest.fixture(autouse=True)
+def _no_host_pi_dirs(monkeypatch):
+    """Pi's agent and session folders can be moved with PI_CODING_AGENT_DIR / PI_CODING_AGENT_SESSION_DIR (read by
+    MCP discovery, the session scan and asca access): tests never follow the machine's own values."""
+    monkeypatch.delenv(pi.AGENT_DIR_ENV, raising=False)
+    monkeypatch.delenv(pi.SESSION_DIR_ENV, raising=False)
 
 
 @pytest.fixture(autouse=True)

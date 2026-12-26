@@ -63,14 +63,18 @@ class Skill:
 #   workspace .devin/skills, .agents/skills, legacy .windsurf/skills
 # - Codex (developers.openai.com/codex/skills): $HOME/.agents/skills; repo $CWD/.agents/skills
 # - Claude Code (code.claude.com/docs/en/skills): ~/.claude/skills; project .claude/skills
+# - Pi (earendil-works/pi docs/configuration.md, skills.md, extensions.md): ~/.pi/agent/skills, project .pi/skills
+#   (+ ~/.agents/skills, .agents/skills); extensions ~/.pi/agent/extensions/*.ts|*.js and */ (code, read as text)
 HOME_SKILL_DIRS: list[tuple[tuple[str, ...], str]] = [
     ((".cursor", "skills"), "cursor"), ((".cline", "skills"), "cline"),
     ((".config", "opencode", "skills"), "opencode"), ((".config", "devin", "skills"), "windsurf"),
+    ((".pi", "agent", "skills"), "pi"), ((".pi", "agent", "extensions"), "pi-extension"),
 ]
 PROJECT_SKILL_DIRS: list[tuple[tuple[str, ...], str]] = [
     ((".agents", "skills"), "generic"), ((".claude", "skills"), "claude"), ((".cursor", "skills"), "cursor"),
     ((".codex", "skills"), "codex"), ((".cline", "skills"), "cline"), ((".clinerules", "skills"), "cline"),
     ((".opencode", "skills"), "opencode"), ((".devin", "skills"), "windsurf"), ((".windsurf", "skills"), "windsurf"),
+    ((".pi", "skills"), "pi"),
 ]
 
 
@@ -114,7 +118,26 @@ def default_roots(home: Path, hermes_home: Path | None, *, project: Path | None 
     return out
 
 
+def _pi_extensions(root: Path) -> list[Skill]:
+    """Pi extensions have no SKILL.md: each ``*.ts``/``*.js`` file and each folder in the extensions directory is
+    one extension (docs/extensions.md, "Extension locations"); its files go through the same content rules."""
+    out: list[Skill] = []
+    try:
+        entries = sorted(root.iterdir(), key=lambda p: (p.name.lower(), p.name))
+    except OSError:
+        return out
+    for e in entries:
+        if e.name.startswith(".") or e.is_symlink():
+            continue
+        if (e.is_file() and e.suffix.lower() in (".ts", ".js", ".mts", ".mjs", ".cts", ".cjs")) or e.is_dir():
+            out.append(Skill(path=e, name=f"pi extension {e.name}", dir_name=e.name, root=root,
+                             ecosystem="pi-extension", provenance="unknown"))
+    return out
+
+
 def find_skills(root: Path, ecosystem: str, hermes_home: Path | None = None) -> list[Skill]:
+    if ecosystem == "pi-extension":
+        return _pi_extensions(root)
     out: list[Skill] = []
     bundled, lock = _hermes_provenance(hermes_home) if ecosystem == "hermes" else (set(), {})
     plugin_owner = root.parent.name if root.parent.parent.name == "plugins" else None
@@ -587,6 +610,9 @@ def _charset_hits(path: Path, head: bytes, truncated: bool, text: str, hits: lis
 
 def _skill_files(skill: Skill):
     count = 0
+    if skill.path.is_file():                  # a single-file Pi extension
+        yield skill.path
+        return
     for dirpath, dirnames, filenames in os.walk(skill.path):
         d = Path(dirpath)
         # nested skills are scanned on their own
@@ -693,6 +719,8 @@ def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher, *, cha
             f.severity = _lower(f.severity, 1)
             f.detail += f" Severity lowered ({why})."
         findings.append(f)
+    if skill.ecosystem == "pi-extension":   # an extension folder may have its own installed dependencies
+        node_modules = False
     if run_on_install or node_modules:
         # The LeaderboardCoup lure was named `security-audit`: the security-topic downgrade doesn't apply here
         findings += runonload.findings(skill.name, skill.path, files, run_on_install=run_on_install,

@@ -9,6 +9,7 @@ Installed versions are read from files only; no agent binary is ever run:
 | Codex | ``@openai/codex/package.json``; Homebrew ``Cellar``/``Caskroom`` ``codex/<version>`` |
 | Gemini CLI | ``@google/gemini-cli/package.json``; Homebrew ``gemini-cli/<version>`` |
 | goose | Homebrew ``block-goose-cli/<version>`` (the curl installer leaves no version on disk) |
+| Pi | ``@earendil-works/pi-coding-agent/package.json`` (the package name checked on registry.npmjs.org) |
 | OpenCode | ``opencode-ai/package.json`` (1.x) and ``@opencode/cli/package.json`` (2.x); Homebrew ``opencode``/``opencode-v2`` (the curl installer's ``~/.opencode/bin`` has no version on disk) |
 | Claude Desktop | ``Claude.app/Contents/Info.plist`` (macOS) |
 
@@ -47,6 +48,9 @@ AGENTS: dict[str, dict] = {
                    "upgrade": "`npm install -g @google/gemini-cli@latest` or `brew upgrade gemini-cli`", "bin": "gemini"},
     "goose": {"label": "goose", "npm": None, "repos": ("block/goose",), "repo_packages": {"goose", "goose-cli"},
               "brew": ("block-goose-cli",), "upgrade": "`goose update` or `brew upgrade block-goose-cli`", "bin": "goose"},
+    "pi": {"label": "Pi", "npm": "@earendil-works/pi-coding-agent", "repos": ("earendil-works/pi",),
+           "repo_packages": {"@earendil-works/pi-coding-agent"}, "brew": (),
+           "upgrade": "`npm install -g @earendil-works/pi-coding-agent@latest`", "bin": "pi"},
     "opencode": {"label": "OpenCode", "npm": "opencode-ai", "npm_alt": ("@opencode/cli",),
                  "repos": ("anomalyco/opencode",), "repo_packages": {"opencode-ai", "@opencode/cli", "opencode"},
                  "brew": ("opencode", "opencode-v2"),

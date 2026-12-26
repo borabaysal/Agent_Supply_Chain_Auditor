@@ -147,6 +147,11 @@ def default_roots(home: Path, hermes_home: Path | None, env: dict | None = None)
     caches = home / "Library" / "Caches"
     roots.append(Root("Muse chat cache", caches / "com.meta.endo" / "HatchEmbedDurableCache", ("-transcript.json",)))
     roots.append(Root("Muse conversation cache", caches / "ConversationCache", (".json",), prefix="hatch-"))
+    # Pi (docs/sessions.md, session-format.md): <agent-dir>/sessions/--<path>--/<time>_<id>.jsonl, or
+    # $PI_CODING_AGENT_SESSION_DIR / the sessionDir setting
+    from . import pi
+    for d in pi.session_dirs(home, env):
+        roots.append(Root("Pi sessions", d, (".jsonl",)))
     for user in _cursor_user_dirs(home, env):
         roots.append(Root("Cursor chat store", user / "globalStorage", kind="sqlite"))
         roots.append(Root("Cursor chat store", user / "workspaceStorage", kind="sqlite"))
