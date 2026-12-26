@@ -65,7 +65,7 @@ def test_litellm_default_key_in_config_loopback_only_is_high(home):
     _w(home / "llm" / "compose.yaml", """\
         services:
           proxy:
-            image: ghcr.io/berriai/litellm:v1.80.0
+            image: ghcr.io/berriai/litellm:v1.115.1
             ports:
               - "127.0.0.1:4000:4000"
         """)

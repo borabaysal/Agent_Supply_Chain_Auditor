@@ -209,8 +209,10 @@ def _npm_pkg(nm: Path) -> list[tuple[str, str, Path]]:
     return out
 
 
-def node_modules_in(root: Path) -> list[Path]:
-    """Every node_modules folder under a repo root that holds a package scope we look for (one nested level)."""
+def node_modules_in(root: Path, want=None) -> list[Path]:
+    """Every node_modules folder under a repo root that holds a package scope we look for (one nested level).
+    `want` names other package folders to look for instead (aistack: `eve`)."""
+    names = SCOPES if want is None else list(want)
     out, n = [], 0
     for dirpath, dirnames, _files in os.walk(root):
         n += 1
@@ -218,7 +220,7 @@ def node_modules_in(root: Path) -> list[Path]:
             break
         d = Path(dirpath)
         if d.name == "node_modules":
-            if any((d / s).is_dir() for s in SCOPES):
+            if any((d / s).is_dir() for s in names):
                 out.append(d)
             # one level of nesting: node_modules/<pkg>/node_modules
             dirnames[:] = [x for x in dirnames if not x.startswith(".")]
@@ -226,7 +228,7 @@ def node_modules_in(root: Path) -> list[Path]:
             for x in dirnames:
                 for cand in ((d / x / "node_modules"),) + tuple(
                         (d / x / y / "node_modules") for y in (_safe_list(d / x) if x.startswith("@") else [])):
-                    if any((cand / s).is_dir() for s in SCOPES):
+                    if any((cand / s).is_dir() for s in names):
                         nested.append(cand)
             out += nested
             dirnames[:] = []

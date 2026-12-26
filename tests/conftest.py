@@ -240,16 +240,18 @@ def _no_host_model_cache(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_host_ai_stack(monkeypatch, tmp_path_factory):
-    """The AI-stack check walks home, /opt and /srv and reads systemd units, launchd plists, OLLAMA_HOST and
-    site-packages. Tests see none of the host's unless they pass their own root/env/sites."""
+    """The AI-stack check walks home, /opt and /srv and reads systemd units, launchd plists, OLLAMA_HOST,
+    site-packages and global npm folders (eve). Tests see none of the host's unless they pass their own
+    root/env/sites/npm_roots."""
     real = aistack.audit
     empty = tmp_path_factory.mktemp("no-host-root")
 
-    def isolated(home, stats, *, repo_roots=(), root=None, env=None, sites=None, system_dirs=None):
+    def isolated(home, stats, *, repo_roots=(), root=None, env=None, sites=None, system_dirs=None, npm_roots=None):
         if pathlib.Path(home).resolve() == REAL_HOME:
             return []
         return real(home, stats, repo_roots=repo_roots, root=empty if root is None else root,
-                    env={} if env is None else env, sites=[] if sites is None else sites, system_dirs=system_dirs)
+                    env={} if env is None else env, sites=[] if sites is None else sites, system_dirs=system_dirs,
+                    npm_roots=[] if npm_roots is None else npm_roots)
 
     monkeypatch.setattr(aistack, "audit", isolated)
 
