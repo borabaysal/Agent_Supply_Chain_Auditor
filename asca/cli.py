@@ -205,7 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="extra Claude Code settings.json to check (repeatable)")
     p.add_argument("--no-mcp-sdk", action="store_true",
                    help="skip MCP SDKs / servers installed as libraries (mcp, @modelcontextprotocol/sdk|client, "
-                        "mcp-server-git) in venvs and node_modules")
+                        "mcp-server-git, fastmcp) in venvs and node_modules")
     p.add_argument("--no-persona-iocs", action="store_true",
                    help="skip matching Hermes personas against known-jailbreak IOC packs (SOCRadar built in)")
     p.add_argument("--persona-iocs", type=Path, action="append", default=[], metavar="FILE",
@@ -647,7 +647,7 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             repo_roots=list(args.repos), extra=list(args.python_site), system=not args.home_only)
         findings += _guard(pyoverlap.audit)(osites, stats)
 
-    if not args.no_mcp_sdk:                   # MCP SDK OAuth issuer flaws (CVE-2026-115563 / -104850) in apps you build
+    if not args.no_mcp_sdk:                   # MCP SDK flaws (CVE-2026-115563, FastMCP GHSA-c2xp) in apps you build
         from . import mcpsdk
         msites = sites if sites is not None else pystartup.discover(
             Path.home(), hermes_install=args.hermes_install or (None if args.home_only else _default_install()),

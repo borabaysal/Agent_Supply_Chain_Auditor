@@ -92,6 +92,9 @@ PLATFORMS = host_platforms
 _SEV = {"critical": Severity.CRITICAL, "high": Severity.HIGH, "moderate": Severity.MEDIUM, "medium": Severity.MEDIUM,
         "low": Severity.LOW}
 _VER = re.compile(r"^v?(\d+(?:\.\d+){0,3})(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$")
+# PEP 440 pre-releases written without a hyphen (PyPI's normal form): 2.0.0a1, 3.3.0b1, 1.2rc1, 1.0.0.beta2
+_PEP_PRE = re.compile(r"^v?(\d+(?:\.\d+){0,3})[._]?(a|alpha|b|beta|c|rc|pre|preview)[._-]?(\d*)$", re.I)
+_PEP_TAG = {"alpha": "a", "beta": "b", "c": "rc", "pre": "rc", "preview": "rc"}
 
 
 # ------------------------------------------------------------------ versions and ranges
@@ -100,7 +103,13 @@ def parse(v: str):
     """Comparable key for semver-ish versions; prereleases sort before the release. None if not a version."""
     m = _VER.match(str(v).strip())
     if not m:
-        return None
+        p = _PEP_PRE.match(str(v).strip())
+        if not p:
+            return None
+        core = tuple(int(x) for x in p.group(1).split("."))
+        core += (0,) * (4 - len(core))
+        tag = p.group(2).lower()
+        return core, (0, (1, 0, _PEP_TAG.get(tag, tag)), (0, int(p.group(3) or 0), ""))
     core = tuple(int(x) for x in m.group(1).split("."))
     core += (0,) * (4 - len(core))
     pre = m.group(2)

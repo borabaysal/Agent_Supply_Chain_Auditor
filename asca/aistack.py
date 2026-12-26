@@ -701,7 +701,7 @@ def _host_ollama(ctx: _Ctx, home: Path, root: Path, env: dict) -> None:
 
 
 def _version_for(prod: str, ver: str) -> str:
-    if prod in _CORE_VERSION and agentvers.parse(ver) is None:
+    if prod in _CORE_VERSION and agentvers._VER.match(ver.strip()) is None:     # not semver (PEP 440 rc too)
         m = re.match(r"v?(\d+\.\d+\.\d+)", ver.strip())
         return m.group(1) if m else ver
     return ver
