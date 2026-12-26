@@ -194,6 +194,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip known-vulnerable AI coding extensions in VS Code/Cursor/Windsurf (e.g. Bito)")
     p.add_argument("--no-jetbrains", action="store_true",
                    help="skip JetBrains IDE versions with fixed AI/agent/MCP flaws (e.g. Rider CVE-2026-152690)")
+    p.add_argument("--no-package-source-redirect", action="store_true",
+                   help="skip pip, uv, Poetry, npm, Yarn and Cargo configs and variables (machine and --repos) that "
+                        "point installs at another registry (config.package-source-redirect)")
+    p.add_argument("--registry-allow", type=Path, action="append", default=[], metavar="FILE",
+                   help="package registry hosts you approve, e.g. your company mirror (one per line, # comments): "
+                        "config.package-source-redirect reports them as info only (repeatable)")
     p.add_argument("--no-dev-credentials", action="store_true",
                    help="skip developer credential files (.npmrc, .pypirc, pip.conf, .netrc, Docker, Azure CLI, "
                         "Hugging Face, .git-credentials)")
@@ -417,6 +423,12 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     except lurehosts.HostsFileError as exc:
         print(f"asca: --known-lure-hosts: {exc}", file=sys.stderr)
         return 2
+    from . import pkgsource
+    try:
+        registry_allow = pkgsource.load_allow(args.registry_allow)
+    except lurehosts.HostsFileError as exc:
+        print(f"asca: --registry-allow: {exc}", file=sys.stderr)
+        return 2
 
     home = None if args.no_hermes else (args.hermes_home or _default_home())
     if args.home_only and not args.hermes_home:   # $HERMES_HOME may point outside home: only ~/.hermes counts
@@ -528,6 +540,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         if not args.no_python_startup:  # lockfiles pinning a known-malicious Python release (pymilvus 3.0.6)
             from . import pypins
             findings += _guard(pypins.audit_repo)(r)
+        if not args.no_package_source_redirect:
+            from . import pkgsource
+            findings += _guard(pkgsource.audit_repo)(r, allow=registry_allow, stats=stats)
         if not args.no_vite:            # CVE-2026-140097 (KEV): vulnerable Vite + dev server on the network
             from . import devserver
             findings += _guard(devserver.audit_repo)(r)
@@ -701,6 +716,10 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     if not args.no_sbx:                       # Docker Sandboxes credential approvals (CVE-2026-136998)
         from . import sbx
         findings += _guard(sbx.audit)(Path.home(), stats, env=env_or_none)
+
+    if not args.no_package_source_redirect:   # SkillSpector SC10: pip/uv/npm/Yarn/Cargo pointed at another registry
+        from . import pkgsource
+        findings += _guard(pkgsource.audit)(Path.home(), stats, env=env_or_none, allow=registry_allow)
 
     if not args.no_dev_credentials:
         findings += _guard(devcreds.audit)(Path.home(), stats, env=env_or_none)
