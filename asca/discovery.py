@@ -4,7 +4,7 @@ One row per install, read from files only (nothing is run):
 
 - Hermes Agent: the install-stamp / package version asca already reads for its advisory check;
 - coding-agent CLIs and Claude Desktop: everything ``asca.agentvers`` finds (Claude Code, Codex, Gemini CLI, goose,
-  OpenCode, Claude Desktop), including every copy in a different place (two npm prefixes = two rows);
+  OpenCode, Continue CLI, Claude Desktop), including every copy in a different place (two npm prefixes = two rows);
 - desktop agent apps on macOS (ChatGPT, Codex app, Meta Muse): ``/Applications`` and ``~/Applications``.
 
 Each row says how many known vulnerabilities the run found for that version, so the section doubles as a one-glance
