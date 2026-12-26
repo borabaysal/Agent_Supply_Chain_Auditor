@@ -23,10 +23,18 @@ asca reads the version from package metadata:
 | ``@modelcontextprotocol/server-memory`` (npm) | ``< 2.2.3`` | 3 advisories |
 | ``@circleci/mcp-server-circleci`` (npm) | ``< 0.19.2`` | 5 advisories, CVE-2026-95854 to -95858 |
 | ``mcp-shell-server`` (PyPI) | ``< 1.1.14`` | 15 advisories, incl. CVE-2026-85735 (allowed ``git`` runs any command) |
+| ``fastmcp`` (PyPI) | ``>= 2.10.0, < 3.4.8``; ``>= 4.0.0a1, < 4.0.11`` | GHSA-gpgx-58w2-xwwf (critical, no CVE): a server's output-schema ``title`` is evaluated as Python in the client |
+| ``fastmcp`` (PyPI) | ``>= 2.10.0, < 3.4.17``; ``>= 4.0.0a1, < 4.2.11`` | GHSA-c2xp-w798-5c6j (high, no CVE): a ``$ref: "#"`` resolved by title calls an internal function with server data |
+| ``fastmcp-slim`` (PyPI) | ``>= 3.3.0b1, < 3.4.17``; ``>= 4.0.0a1, < 4.2.11`` | GHSA-c2xp-w798-5c6j (GHSA-gpgx-58w2-xwwf lists only ``fastmcp``) |
 
 One finding per installed copy. With ``--online-advisories`` OSV and the GitHub Advisory Database are asked about
 each installed version as well. The OAuth advisories need more than an upgrade, so their remediation says what
 else to do (set the expected issuer, clear stored client registrations, rotate secrets).
+
+GHSA-c2xp-w798-5c6j is raised one level (high -> critical) when Python source in the repo that holds the install, or
+in a scanned repo when the install sits outside every scanned repo, calls ``create_proxy(`` in a file that mentions
+``fastmcp``: such a proxy relays elicitation from its upstream by default, so an untrusted upstream reaches the
+proxy process. That search is a text grep with file and byte budgets; nothing is imported.
 """
 from __future__ import annotations
 
@@ -154,18 +162,30 @@ TABLE: dict[tuple[str, str], list[dict]] = {
         {"ids": ["GHSA-x97g-5v53-g5cq"], "ranges": [">= 1.0.4, <= 1.1.13"], "fixed": {"": "1.1.14"}, "severity": "high", "git": False, "label": "mcp-shell-server",
          "summary": "the safe child PATH was ignored when the process was created",
          "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-x97g-5v53-g5cq"}],
+    ("PyPI", "fastmcp"): [
+        {"ids": ["GHSA-gpgx-58w2-xwwf"], "ranges": [">= 2.10.0, < 3.4.8", ">= 4.0.0a1, < 4.0.11"], "fixed": {"2": "3.4.8", "3": "3.4.8", "4": "4.0.11"}, "severity": "critical", "label": "FastMCP", "summary": "a server-supplied tool output schema's self-reference `title` is evaluated as Python code when the client parses a structured tool result, running attacker code in the client process", "url": "https://github.com/PrefectHQ/fastmcp/security/advisories/GHSA-gpgx-58w2-xwwf"},
+        {"ids": ["GHSA-c2xp-w798-5c6j"], "ranges": [">= 2.10.0, < 3.4.17", ">= 4.0.0a1, < 4.2.11"], "fixed": {"2": "3.4.17", "3": "3.4.17", "4": "4.2.11"}, "severity": "high", "label": "FastMCP", "summary": "a malicious MCP server's JSON schema makes the client call one of its own internal functions with server-chosen data (a `$ref: \"#\"` resolved by the schema title), shown to run code on 4.1.8 and later; reached from tool results with an output schema and from elicitation requests, which a `create_proxy()` proxy relays from its upstream by default; bypasses the GHSA-gpgx-58w2-xwwf fix", "url": "https://github.com/PrefectHQ/fastmcp/security/advisories/GHSA-c2xp-w798-5c6j", "extra_by_branch": {"2": "There is no patched 2.x release, so 2.x users need to upgrade to 3.4.17 or newer."}, "extra": "Until then, connect FastMCP clients and proxies only to MCP servers you fully trust.", "proxy": True},
+    ],
+    ("PyPI", "fastmcp-slim"): [
+        {"ids": ["GHSA-c2xp-w798-5c6j"], "ranges": [">= 3.3.0b1, < 3.4.17", ">= 4.0.0a1, < 4.2.11"], "fixed": {"3": "3.4.17", "4": "4.2.11"}, "severity": "high", "label": "FastMCP", "summary": "a malicious MCP server's JSON schema makes the client call one of its own internal functions with server-chosen data (a `$ref: \"#\"` resolved by the schema title), shown to run code on 4.1.8 and later; reached from tool results with an output schema and from elicitation requests, which a `create_proxy()` proxy relays from its upstream by default; bypasses the GHSA-gpgx-58w2-xwwf fix", "url": "https://github.com/PrefectHQ/fastmcp/security/advisories/GHSA-c2xp-w798-5c6j", "extra_by_branch": {"2": "There is no patched 2.x release, so 2.x users need to upgrade to 3.4.17 or newer."}, "extra": "Until then, connect FastMCP clients and proxies only to MCP servers you fully trust.", "proxy": True},
+    ],
 }
-REVIEWED_AT = "2026-12-14"
+REVIEWED_AT = "2026-12-26"
 GLOBAL_NPM = True                     # tests switch this off
 _SEV = {"critical": Severity.CRITICAL, "high": Severity.HIGH, "medium": Severity.MEDIUM, "low": Severity.LOW}
 NPM_PACKAGES = ("@modelcontextprotocol/sdk", "@modelcontextprotocol/client",
                 "@modelcontextprotocol/server-filesystem", "@modelcontextprotocol/server-memory",
                 "@circleci/mcp-server-circleci")
 SCOPES = sorted({p.split("/")[0] for p in NPM_PACKAGES})
-PY_PACKAGES = ("mcp", "mcp-server-git", "mcp-server-fetch", "mcp-shell-server")
+PY_PACKAGES = ("mcp", "mcp-server-git", "mcp-server-fetch", "mcp-shell-server", "fastmcp", "fastmcp-slim")
 SKIP = {".git", ".venv", "venv", "__pycache__", "dist", "build", ".next", "vendor"}
 MAX_REPO_DIRS = 20_000
-
+PROXY_PACKAGES = ("fastmcp", "fastmcp-slim")        # rows marked "proxy" escalate on create_proxy( in a repo
+PROXY_SKIP = SKIP | {"node_modules", "site-packages", "env", ".tox", ".nox", ".mypy_cache", ".pytest_cache"}
+MAX_PROXY_FILES = 5_000                # .py files read per repo
+MAX_PROXY_BYTES = 64 << 20             # total bytes read per repo
+MAX_PROXY_FILE = 1 << 20               # bytes read per file
+_PROXY_CALL = re.compile(r"^[^#\n]*(?<!def )(?<!\w)create_proxy\s*\(", re.M)
 
 def norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
@@ -174,7 +194,7 @@ def norm(name: str) -> str:
 def _py_installs(site: Path) -> list[tuple[str, str, Path]]:
     out = []
     try:
-        cands = [p for p in site.iterdir() if p.name.endswith(".dist-info") and p.name.lower().startswith("mcp")]
+        cands = [p for p in site.iterdir() if p.name.endswith(".dist-info") and p.name.lower().startswith(("mcp", "fastmcp"))]
     except OSError:
         return out
     for d in cands:
@@ -254,6 +274,81 @@ def _fixed_for(row: dict, version: str) -> str:
     return f.get(_branch(version)) or f.get("") or sorted(f.values())[-1]
 
 
+def proxy_use(root: Path) -> tuple[str, bool]:
+    """(first .py file under `root` calling ``create_proxy(`` in a file that mentions fastmcp, budget ran out).
+    Read as text; venvs (``pyvenv.cfg``), dependency folders and ``.git`` are skipped, symlinks aren't followed."""
+    files = total = 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        if "pyvenv.cfg" in filenames and Path(dirpath) != Path(root):
+            dirnames[:] = []
+            continue
+        dirnames[:] = sorted(x for x in dirnames if x not in PROXY_SKIP and not x.startswith(".")
+                             and not os.path.islink(os.path.join(dirpath, x)))
+        for f in sorted(filenames):
+            if not f.endswith(".py"):
+                continue
+            if files >= MAX_PROXY_FILES or total >= MAX_PROXY_BYTES:
+                return "", True
+            fp = os.path.join(dirpath, f)
+            if os.path.islink(fp):
+                continue
+            files += 1
+            try:
+                with open(fp, "rb") as fh:
+                    data = fh.read(MAX_PROXY_FILE)
+            except OSError:
+                continue
+            total += len(data)
+            if b"create_proxy" not in data or b"fastmcp" not in data.lower():
+                continue
+            if _PROXY_CALL.search(data.decode("utf-8", errors="replace")):
+                return os.path.relpath(fp, root), False
+    return "", False
+
+
+def _inside(path: Path, root: Path) -> bool:
+    try:
+        Path(path).resolve().relative_to(Path(root).resolve())
+        return True
+    except (ValueError, OSError):
+        return False
+
+
+def _proxy_context(path: Path, label: str, repos, all_found, cache: dict) -> tuple[str, str]:
+    """(why the proxy escalation applies or "", budget note or "") for one fastmcp install."""
+    def use(r):
+        k = str(r)
+        if k not in cache:
+            cache[k] = proxy_use(Path(r))
+        return cache[k]
+    holders = [Path(r) for r in repos if _inside(path, r)]
+    if holders:
+        r = max(holders, key=lambda x: len(Path(x).parts))      # innermost repo
+        hit, cut = use(r)
+        if hit:
+            return f"repo {r.name} holds this install and {hit} calls create_proxy(", ""
+        return "", f"The create_proxy( search in repo {r.name} stopped at its file budget." if cut else ""
+    if label.startswith("venv "):                                  # a venv under --repos outside any git repo
+        proj = path
+        while proj.parent != proj and not (proj / "pyvenv.cfg").is_file():
+            proj = proj.parent
+        if (proj / "pyvenv.cfg").is_file():
+            hit, cut = use(proj.parent)
+            if hit:
+                return f"project {proj.parent.name} holds this venv and {hit} calls create_proxy(", ""
+    notes = []
+    for r in repos:                                                # repos without their own fastmcp install
+        if any(_inside(p, r) for e, n, _v, p, _l in all_found if e == "PyPI" and n in PROXY_PACKAGES):
+            continue
+        hit, cut = use(r)
+        if hit:
+            return (f"repo {Path(r).name} uses fastmcp and {hit} calls create_proxy( (whether it runs on this copy "
+                    f"isn't known)"), ""
+        if cut:
+            notes.append(Path(r).name)
+    return "", (f"The create_proxy( search stopped at its file budget in {', '.join(notes)}." if notes else "")
+
+
 def installs(home: Path, *, sites=(), npm_roots=(), repos=()) -> list[tuple[str, str, str, Path, str]]:
     """[(ecosystem, package, version, path, where-label)]."""
     found, seen = [], set()
@@ -281,6 +376,7 @@ def audit(home: Path, stats: dict, *, sites=(), npm_roots=(), repos=(), online: 
     out: list[Finding] = []
     found = installs(home, sites=sites, npm_roots=npm_roots, repos=repos)
     stats["mcp_sdk_installs"] = len(found)
+    proxy_cache: dict = {}
     for eco, name, ver, path, label in found:
         trap = mcpvers.date_line(eco, name, ver)
         if trap:
@@ -311,13 +407,21 @@ def audit(home: Path, stats: dict, *, sites=(), npm_roots=(), repos=(), online: 
             live = adv.merge(live) if live else []
         if not rows and not live:
             continue
-        sev = max([_SEV.get(r["severity"], Severity.MEDIUM) for r in rows] + [a.severity for a in live])
+        proxy, proxy_note = ("", "")
+        if eco == "PyPI" and name in PROXY_PACKAGES and any(r.get("proxy") for r in rows):
+            proxy, proxy_note = _proxy_context(path, label, repos, found, proxy_cache)
+
+        def _row_sev(r):
+            s = _SEV.get(r["severity"], Severity.MEDIUM)
+            return Severity(min(s + 1, Severity.CRITICAL)) if proxy and r.get("proxy") else s
+        sev = max([_row_sev(r) for r in rows] + [a.severity for a in live])
         label_name = rows[0]["label"] if rows else name
         ids = sorted({i for r in rows for i in r["ids"]} | {a.primary for a in live})
         fixes = sorted({_fixed_for(r, ver) for r in rows + TABLE.get((eco, name), []) if rows}
                        | {a.fixed for a in live if a.fixed},
                        key=lambda v: agentvers.parse(v.split(",")[0].strip()) or ())
-        extra = " ".join(dict.fromkeys(r["extra"] for r in rows if r.get("extra")))
+        extra = " ".join(dict.fromkeys(x for r in rows for x in (r.get("extra_by_branch", {}).get(_branch(ver)),
+                                                                 r.get("extra")) if x))
         n = len(rows) + len(live)
         out.append(Finding(
             rule="mcp.sdk-vulnerable", category="mcp", severity=sev,
@@ -325,6 +429,10 @@ def audit(home: Path, stats: dict, *, sites=(), npm_roots=(), repos=(), online: 
             location=str(path), subject=f"{eco}:{name}@{ver}:{','.join(ids)}",
             detail="; ".join([f"{'/'.join(r['ids'])}: {r['summary']} ({r['url']})" for r in rows]
                              + [f"{a.primary}: {a.summary} ({a.url})" for a in live])[:1200]
-                   + f". Read from {path} (nothing was imported or run).",
+                   + (f". Raised one level for {'/'.join(i for r in rows if r.get('proxy') for i in r['ids'])}: "
+                      f"{proxy}; a create_proxy() proxy relays elicitation from its upstream by default, so an "
+                      f"untrusted upstream reaches the proxy process" if proxy else "")
+                   + f". Read from {path} (nothing was imported or run)."
+                   + (f" {proxy_note}" if proxy_note else ""),
             remediation=(f"Upgrade {name} to {fixes[-1] if fixes else 'a fixed release'} or later. " + extra).strip()))
     return out
