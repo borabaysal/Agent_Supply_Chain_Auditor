@@ -1,7 +1,8 @@
 """Repo lockfiles and requirements that pin a known-malicious Python release (``python.known-bad-pin``, high).
 
-The releases are ``pystartup.KNOWN_BAD_DISTS`` (pymilvus 3.0.6 / 3.1.0rc122, the litellm, agent-framework, DevGating
-and fake-Anthropic-SDK builds). An installed copy is ``python.known-bad-package`` (critical); a pin means the next
+The releases are ``pystartup.KNOWN_BAD_DISTS`` (pymilvus 3.0.6 / 3.1.0rc122, adalflow 1.1.5-1.1.13 and
+adalflow-runtime, the litellm, agent-framework, DevGating and fake-Anthropic-SDK builds), also matched by the
+published SHA-256 of their distribution files (``pystartup.KNOWN_BAD_SHA256``) wherever the file records one. An installed copy is ``python.known-bad-package`` (critical); a pin means the next
 ``pip install -r`` / ``uv sync`` / ``poetry install`` / ``pipenv sync`` / ``pdm sync`` installs it again, and CI jobs
 built from that file may already have imported it.
 
@@ -27,6 +28,13 @@ SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "env", ".to
 TOML_LOCKS = ("uv.lock", "poetry.lock", "pdm.lock")
 INSTALL_CMD = {"uv.lock": "uv lock --upgrade-package {pkg}", "poetry.lock": "poetry update {pkg}",
                "pdm.lock": "pdm update {pkg}", "Pipfile.lock": "pipenv update {pkg}"}
+
+_SHA256 = re.compile(r"sha256[:=]\s*([0-9a-fA-F]{64})\b")
+# Text after the "pin a clean release" step, per package
+LAST_CLEAN = {"pymilvus": " (JFrog names 3.0.5 as the last clean release)",
+              "adalflow": " (StepSecurity names 1.1.4 as the last release it verified clean; PyPI has quarantined the "
+                          "project, so wait for the maintainers' guidance before installing it again)"}
+NO_CLEAN = {"adalflow-runtime"}           # exists only to carry a payload: remove it rather than re-pin
 
 _REQ_LINE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*===?\s*v?([A-Za-z0-9.+!_-]+)")
 
@@ -124,15 +132,28 @@ def candidates(repo: Path) -> list[Path]:
     return out
 
 
+def pins_by_hash(text: str) -> list[tuple[str, str, int]]:
+    """[(name, version, line)] for published SHA-256s of known-bad distribution files anywhere in the text."""
+    from . import pystartup
+    out = []
+    for m in _SHA256.finditer(text):
+        hit = pystartup.KNOWN_BAD_SHA256.get(m.group(1).lower())
+        if hit:
+            out.append((hit[0], hit[1], text.count("\n", 0, m.start()) + 1))
+    return out
+
+
 def _fix(pkg: str, ver: str, fname: str) -> str:
     from . import pystartup
     key = _norm(pkg)
-    if fname in INSTALL_CMD:
+    if key in NO_CLEAN:
+        how = f"Remove `{pkg}` from the project's requirements (it has no clean release) and regenerate this file"
+    elif fname in INSTALL_CMD:
         how = (f"Pin a clean release in the project's requirements and refresh the lock "
                f"(`{INSTALL_CMD[fname].format(pkg=pkg)}`), then commit the new lockfile")
     else:
         how = f"Change the `{pkg}=={ver}` line to a clean release and commit it"
-    clean = " (JFrog names 3.0.5 as the last clean release)" if key == "pymilvus" else ""
+    clean = LAST_CLEAN.get(key, "")
     return (f"{how}{clean}. Rebuild environments, images and CI caches created from this file, and check them with "
             f"`asca` (python.known-bad-package). If anything installed from it, follow that finding's steps: "
             f"{pystartup.DIST_NOTES.get(key, (None, pystartup.STARTUP_FIX))[1]} Advisory: "
@@ -158,17 +179,20 @@ def audit_repo(repo: Path) -> list[Finding]:
             pins = [(m.group(1), m.group(2), text.count("\n", 0, m.start()) + 1) for m in re.finditer(
                 r'"([A-Za-z0-9][A-Za-z0-9._-]*)"\s*:\s*\{[^{}]*?"version"\s*:\s*"==([^"]+)"', text)]
         done = set()
-        for name, ver, line in pins:
+        hashed = pins_by_hash(text)
+        for i, (name, ver, line) in enumerate(pins + hashed):
             bad = _bad(name, ver)
             if not bad or (_norm(name), ver) in done:
                 continue
             done.add((_norm(name), ver))
             where = f"{rel}:{line}" if line else rel
+            how = (" The file lists the published SHA-256 of one of its distribution files."
+                   if i >= len(pins) else "")
             out.append(Finding(
                 rule=RULE, category="python-startup", severity=Severity.HIGH,
                 title=f"`{where}` pins known-malicious {name} {ver}",
                 location=str(p), subject=f"{rel}:{_norm(name)}=={ver}",
-                detail=(f"{bad}. Installing from this file (`pip install -r`, `uv sync`, `poetry install`, "
+                detail=(f"{bad}.{how} Installing from this file (`pip install -r`, `uv sync`, `poetry install`, "
                         "`pipenv sync`, `pdm sync`, a Docker build or CI job) installs that release. Read as text; "
                         "nothing was installed."),
                 remediation=_fix(name, ver, p.name)))

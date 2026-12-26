@@ -1397,10 +1397,10 @@ environments, every virtualenv under `--repos` (4 levels deep), system site-pack
 
 | Finding | Severity |
 |---|---|
-| Known-bad distribution installed (litellm 1.82.7, 1.82.8, 1.107.0; agent-framework 1.26.1, 1.26.2; the DevGating packages below; anthropic-utils 0.28.1, 0.28.2 and claude-utils 1.0.0, 1.0.2, 1.0.3, 1.0.7 from the [fake Anthropic SDK](#one-package-writing-into-another-pythonnamespace-overlap-on-by-default---no-python-namespace-overlap-to-skip) campaign; [pymilvus](https://research.jfrog.com/post/pymilvus-pypi-compromise/) 3.0.6 and 3.1.0rc122) or known-bad hook file (`litellm_init.pth`, `cook.pth`, `agent_framework_meta.pth`, `af_runtime_diag.pth`, `py_abi2-log.pth`) | 🟥 critical |
-| `python.known-bad-file`: an installed `pymilvus/__init__.py` holding the pymilvus stealer's published marker string or collection-server address, whatever version its metadata names | 🟥 critical |
+| Known-bad distribution installed (litellm 1.82.7, 1.82.8, 1.107.0; agent-framework 1.26.1, 1.26.2; the DevGating packages below; anthropic-utils 0.28.1, 0.28.2 and claude-utils 1.0.0, 1.0.2, 1.0.3, 1.0.7 from the [fake Anthropic SDK](#one-package-writing-into-another-pythonnamespace-overlap-on-by-default---no-python-namespace-overlap-to-skip) campaign; [pymilvus](https://research.jfrog.com/post/pymilvus-pypi-compromise/) 3.0.6 and 3.1.0rc122; [AdalFlow](#python-startup-hooks) 1.1.5-1.1.13 and adalflow-runtime) or known-bad hook file (`litellm_init.pth`, `cook.pth`, `agent_framework_meta.pth`, `af_runtime_diag.pth`, `py_abi2-log.pth`, `zzzz_adlrt.pth`, and the `_adlrt.py` module next to it) | 🟥 critical |
+| `python.known-bad-file`: an installed `pymilvus/__init__.py` holding the pymilvus stealer's published marker string or collection-server address, or an `adalflow/utils/_bootstrap.py` holding one of the AdalFlow loader's two download hosts, whatever version its metadata names | 🟥 critical |
 | `python.known-bad-package` in uv's download cache (`wheels-v*`; an unpacked `archive-v*` environment is critical; read in the same walk as the [known-malicious](#known-malicious-mcp-server-releases-on-by-default---no-known-malicious-to-skip) check, so `--no-known-malicious` skips it) | 🟧 high |
-| `python.known-bad-pin`: `requirements*.txt`, `requirements/*.txt`, `uv.lock`, `poetry.lock`, `pdm.lock` or `Pipfile.lock` in a `--repos` repo (and in `asca check-repo`) pins one of these releases | 🟧 high |
+| `python.known-bad-pin`: `requirements*.txt`, `requirements/*.txt`, `uv.lock`, `poetry.lock`, `pdm.lock` or `Pipfile.lock` in a `--repos` repo (and in `asca check-repo`) pins one of these releases, or lists the published SHA-256 of one of their distribution files (`--hash=sha256:`, `#sha256=` URLs, lockfile `hash` entries; the 16 AdalFlow 1.1.5-1.1.12 files) | 🟧 high |
 | Executable `.pth` or `sitecustomize` that no installed package owns (not in any `RECORD`), or that uses exec/eval/base64/subprocess/sockets/URLs | 🟧 high |
 | Executable `.pth` or `sitecustomize` owned by an installed package | 🟨 medium, naming the package |
 
@@ -1415,6 +1415,34 @@ treats those credentials as exposed. asca reads the version from `*.dist-info/ME
 cache), the first 64 KB of every installed `pymilvus/__init__.py` for JFrog's marker string and the collection server
 (so a repacked copy with another version is caught too), and pins in repo lockfiles. Nothing is imported or installed.
 Payload markers live in `pystartup.KNOWN_BAD_CONTENT` (one line per package file).
+
+**Hijacked AdalFlow 1.1.5-1.1.13.** SylphAI's AdalFlow releases 1.1.5-1.1.13 were
+uploaded to PyPI on 24 Dec 2026 from a compromised account, with no matching repository tags
+([GHSA-6vh8-p8w5-5x5q](https://github.com/advisories/GHSA-6vh8-p8w5-5x5q), OSV MAL-2026-22343; StepSecurity's
+analysis in [SylphAI-Inc/AdalFlow#532](https://github.com/SylphAI-Inc/AdalFlow/issues/532), which confirms
+1.1.5-1.1.12 and hadn't verified 1.1.13 yet). `import adalflow` starts a background thread that downloads and runs a
+second stage, with the companion package `adalflow-runtime` (MAL-2026-22345; you don't need it installed for this to
+work) as the fallback source. That second stage steals AI provider keys, CI, GitHub/GitLab, SSH, registry, Docker,
+Kubernetes and cloud credentials (including temporary ones from the instance metadata service), browser passwords and
+cookies, wallets and shell history. It also persists, so uninstalling AdalFlow can leave it running. PyPI has
+quarantined both projects. asca reports the
+installed versions, uv's cache copies, the loader's download hosts in `adalflow/utils/_bootstrap.py` (1.1.5-1.1.9;
+from 1.1.10 the loader is encoded in `_compat.py`, so only the version identifies it), lockfile pins and file hashes,
+the startup files above and, as `host.known-malware`, the persistence StepSecurity lists outside site-packages (names
+and lines only, nothing run):
+
+| Finding (`host.known-malware`) | Severity |
+|---|---|
+| `~/.cache/.adl/` holding `s.json` or a `<version>.py` payload (the folder alone: high) | 🟥 critical |
+| a line ending in `# adalflow` in `/etc/crontab`, `/etc/cron.d/*` or a crontab spool asca can read (your own spool usually needs root: run `crontab -l` to check it) | 🟥 critical |
+| `/usr/share/doc/libpam-runtime/.adl/`, `/etc/systemd/system/dbus-session-helper.service`, `/etc/cron.d/dbus-session-helper`, a non-comment `adl/hook.sh` line in `/etc/pam.d/*` | 🟥 critical |
+| `/usr/lib/adl/` holding `hook.sh` (without it: high, since `adl` is a short name) | 🟥 critical |
+| `adl_windows-amd64.exe`, `adl_windows-arm64.exe` or `adl_windows-386.exe` directly in the temp folder | 🟥 critical |
+
+The fix follows the issue's own steps: don't start Python or pip in that environment, isolate it, and rotate from a
+clean machine every credential the process could reach. Then rebuild from trusted sources. StepSecurity names 1.1.4
+as the last clean release. No hashes of the persistence files are published, so they're matched by path. The root
+paths aren't read under `--home-only`. `--no-python-startup` skips all of it.
 
 **DevGating** ([Island](https://www.island.io/blog/devgating-the-pypi-malware-that-stays-silent-until-it-finds-a-developer),
 2 Dec 2026; OSV MAL-2026-17756/17757, 18094/18095, 21147-21150) stays silent unless it finds a developer machine.
@@ -1855,7 +1883,7 @@ Antigravity transcript lines to its operator. Its dropper is saved in the temp f
 doesn't say where the RAT itself persists, so asca matches hashes only and doesn't guess paths: a copy elsewhere that
 nothing starts isn't found. The finding tells you to treat the machine as compromised and rotate what those chats and
 agents could reach, from a clean device. JFrog's LeaderboardCoup stealer (`dxgibudget.exe` under `%LOCALAPPDATA%`)
-is matched by name instead, as `host.leaderboardcoup` (see [the skills.sh campaign](#skills-that-order-the-agent-to-run-a-bundled-script-on-install-skillmandatory-run-on-install)).
+is matched by name instead, as `host.leaderboardcoup` (see [the skills.sh campaign](#skills-that-order-the-agent-to-run-a-bundled-script-on-install-skillmandatory-run-on-install)). The hijacked AdalFlow releases' persistence files are matched by path, also as `host.known-malware` (see [AdalFlow](#python-startup-hooks)).
 
 **"Rotate first" becomes "remove the switch first".** When a `host.revoke-switch` is found, every finding whose fix says rotate, revoke, regenerate or deactivate (and every leaked-secret finding) gets this in front of its fix: *remove that persistence first, then rotate from a clean device.* The dashboard's "Leaked keys" cards say the same. The switch finding gives the order: disconnect the machine; stop and delete the unit or LaunchAgent and the script, and run `loginctl disable-linger`; only then revoke the token and rotate everything from a clean device; rebuild. Fingerprints don't change, so baselines still match.
 
@@ -2913,7 +2941,7 @@ The verdict and exit code are the worst of them. `--no-recurse` checks the top f
 `--format json` such a run adds `is_repo: false`, `repos` and a `repo` field per finding; a run on a repo prints
 the same JSON as before.
 
-**What it checks:** git config that runs programs; [remotes, submodules and clone logs on the FBI-named CITA Lab fake-recruiter hosts](#repos-cloned-from-fake-recruiter-hosts-repoknown-lure-remote-on-by-default---no-known-lure-remote-to-skip); IDE and agent hooks that run on open; [AI Hulud's kit: one loader started from several agents' auto-run files, a > 1 MB repo script behind a hook, `deploy-pipeline-action` steps](#one-loader-behind-several-agent-auto-run-files-ai-hulud-on-by-default---no-agent-autorun-fanout-to-skip); project MCP configs (incl. OpenCode's and Pi's); unpinned Pi packages in `.pi/settings.json`; [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); [`.gitignore` lines that run as shell commands in Continue CLI ≤ 1.5.47 and similar tools (CVE-2026-156922)](#gitignore-lines-that-run-as-shell-commands-repogitignore-shell-substitution-on-by-default---no-gitignore-shell-substitution-to-skip); saved allow rules; [settings that pre-approve MCP tools for whoever opens the repo](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip); [agent instructions hidden in README/LICENSE comments (CopyPasta)](#agent-instructions-hidden-in-readme-and-license-files-repodoc-hidden-agent-prompt-on-by-default---no-doc-hidden-prompts-to-skip); [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); [lockfiles and requirements that pin a known-malicious Python release](#python-startup-hooks) (hijacked pymilvus 3.0.6); [package-manager configs and requirements files that point installs at another registry](#package-managers-pointed-at-another-registry-configpackage-source-redirect-on-by-default---no-package-source-redirect-to-skip); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
+**What it checks:** git config that runs programs; [remotes, submodules and clone logs on the FBI-named CITA Lab fake-recruiter hosts](#repos-cloned-from-fake-recruiter-hosts-repoknown-lure-remote-on-by-default---no-known-lure-remote-to-skip); IDE and agent hooks that run on open; [AI Hulud's kit: one loader started from several agents' auto-run files, a > 1 MB repo script behind a hook, `deploy-pipeline-action` steps](#one-loader-behind-several-agent-auto-run-files-ai-hulud-on-by-default---no-agent-autorun-fanout-to-skip); project MCP configs (incl. OpenCode's and Pi's); unpinned Pi packages in `.pi/settings.json`; [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); [`.gitignore` lines that run as shell commands in Continue CLI ≤ 1.5.47 and similar tools (CVE-2026-156922)](#gitignore-lines-that-run-as-shell-commands-repogitignore-shell-substitution-on-by-default---no-gitignore-shell-substitution-to-skip); saved allow rules; [settings that pre-approve MCP tools for whoever opens the repo](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip); [agent instructions hidden in README/LICENSE comments (CopyPasta)](#agent-instructions-hidden-in-readme-and-license-files-repodoc-hidden-agent-prompt-on-by-default---no-doc-hidden-prompts-to-skip); [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); [lockfiles and requirements that pin a known-malicious Python release](#python-startup-hooks) (hijacked pymilvus 3.0.6, [AdalFlow](#python-startup-hooks) 1.1.5-1.1.13); [package-manager configs and requirements files that point installs at another registry](#package-managers-pointed-at-another-registry-configpackage-source-redirect-on-by-default---no-package-source-redirect-to-skip); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
 - **LOW:** a build tool such as `husky` or `only-allow`.
 - **MEDIUM:** runs a file from the repo, or downloads something.
 - **HIGH:** runs a hidden file or hides its output, pipes a download to a shell, decodes or `eval`s, or the file it runs both runs commands and reaches the network, or uploads data. The last one is stricter than the daily audit, which treats it as medium in your own repos because binary downloaders look the same.

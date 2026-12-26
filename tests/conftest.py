@@ -130,6 +130,22 @@ def _no_host_vite_kit(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_adalflow(monkeypatch, tmp_path_factory):
+    """AdalFlow's persistence check reads /etc, /usr/lib, /usr/share/doc, cron spools and the temp folder: tests see
+    an empty root, no environment and no real home unless they pass their own."""
+    from asca import hostmalware
+    real = hostmalware.audit_adalflow
+    empty = tmp_path_factory.mktemp("no-host-root-adalflow")
+
+    def isolated(home, *, env=None, root=pathlib.Path("/")):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, env={} if env is None else env, root=empty if root == pathlib.Path("/") else root)
+
+    monkeypatch.setattr(hostmalware, "audit_adalflow", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_mops(monkeypatch):
     """host.mops-bot reads %ProgramData%, HKCU and System32\\Tasks: tests see none of the machine's unless they pass
     their own env/registry."""

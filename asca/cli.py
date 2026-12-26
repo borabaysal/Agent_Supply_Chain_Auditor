@@ -228,7 +228,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "e.g. /home or /var/lib/docker/volumes (for hosts you manage); repeatable")
     p.add_argument("--no-python-startup", action="store_true",
                    help="skip Python startup-hook checks (.pth, sitecustomize), known-bad packages and payload files in "
-                        "agent/system environments, and repo lockfiles pinning known-bad releases")
+                        "agent/system environments, repo lockfiles pinning known-bad releases, and the hijacked "
+                        "AdalFlow releases' persistence files")
     p.add_argument("--no-python-namespace-overlap", action="store_true",
                    help="skip the check for installed Python packages that write files into another package "
                         "(anthropic-utils into anthropic)")
@@ -670,6 +671,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         findings += _guard(pystartup.audit)(sites, stats)
         from . import pyimplants              # ~/pip3-update.py, DevGating's macOS stager name
         findings += _guard(pyimplants.audit_home)(Path.home(), stats)
+        from . import hostmalware             # GHSA-6vh8-p8w5-5x5q: AdalFlow's stealer persistence outside site-packages
+        findings += _guard(hostmalware.audit_adalflow)(Path.home(), env=env_or_none,
+                                                       root=None if args.home_only or os.name == "nt" else Path("/"))
 
     if not args.no_python_namespace_overlap:  # anthropic-utils: a second distribution writing into anthropic/
         from . import pyoverlap
