@@ -8,8 +8,8 @@ Sources (read-only, dev-time only; `asca` itself never downloads this at scan ti
   only when GITHUB_TOKEN (or ASCA_GITHUB_TOKEN) is set. GHSA ids that OSV already lists as an alias of a MAL record are
   folded into that record instead of being added twice.
 
-Only packages whose name looks agent-related are kept (``AGENT_TOKENS``, matched against the name's tokens: see
-``agent_related``), so the file stays small.
+Only packages whose name looks agent-related are kept (``AGENT_TOKENS``, ``AI_TOOL_BRANDS``, ``AI_TOOL_WORDS`` and
+``FAKE_TOOL_BRANDS``, matched against the name's tokens: see ``agent_related``), so the file stays small.
 
 Run from the repo root:   python3 scripts/refresh_mal_advisories.py
 Offline (already downloaded zips named npm.zip / PyPI.zip):   python3 scripts/refresh_mal_advisories.py --from-dir DIR
@@ -46,6 +46,22 @@ SUMMARY_MAX = 160
 # one of these. Substring matching was tried and rejected: "llm" matched every "fulfillment-*" package.
 AGENT_TOKENS = ("mcp", "claude", "codex", "anthropic", "openai", "skill", "agent", "cursor", "copilot", "gemini",
                 "llm", "langchain")
+# Brand names of AI coding tools, agents and model APIs that aren't common words, matched like AGENT_TOKENS (a token
+# starts or ends with one). Fake AI coding CLIs take a real tool's name (codebuff-cli, Dec 2026) and fake SDKs take a
+# misspelled scope (@modelcontextprotcol/*), which the generic tokens above miss. "modelcontext" keeps misspellings
+# of modelcontextprotocol. Measured on the OSV export before adding: every name it added is AI-tool-related.
+AI_TOOL_BRANDS = ("codebuff", "freebuff", "opencode", "kilocode", "roocode", "windsurf", "codeium", "tabnine",
+                  "openhands", "opendevin", "openclaw", "clawdbot", "moltbot", "continuedev", "ampcode",
+                  "modelcontext", "openrouter", "huggingface", "ollama", "deepseek", "mistral", "qwen", "gpt")
+# Brands that are short or also ordinary words/names: kept only as a whole token ("cline", not "decline"; "aider",
+# not "haider"). Left out because they're everyday words in package names: roo (room, root), kilo (kilogram and the
+# NATO-alphabet names npm spam uses), continue (continued_*), goose (mongoose), amp (amplify), warp, zed, bolt,
+# augment, cody, devin, crush, jules. Their compound spellings still count: two adjacent tokens joined
+# ("roo-code" -> "roocode", "kilo-code", "open-router") are compared exactly with every brand here.
+AI_TOOL_WORDS = ("cline", "aider", "kiro", "trae", "lovable", "replit", "groq")
+# Brand names invented by an operator for fake AI coding CLIs, from a primary write-up (whole token only). orbitron:
+# orbitron-cli / orbitron-tui, Corgea, 23 Dec 2026.
+FAKE_TOOL_BRANDS = ("orbitron",)
 
 SOURCES = [
     {"name": "OSV.dev bulk export (MAL-* records from OpenSSF malicious-packages)",
@@ -62,9 +78,20 @@ ATTRIBUTION = ("Contains data from the OpenSSF Malicious Packages project (https
                "Not endorsed by OpenSSF, Google or GitHub.")
 
 
+_AFFIX = AGENT_TOKENS + AI_TOOL_BRANDS
+_WHOLE = frozenset(AI_TOOL_WORDS + FAKE_TOOL_BRANDS)
+_JOINED = _WHOLE | frozenset(AI_TOOL_BRANDS)
+
+
 def agent_related(name: str) -> bool:
     toks = [t for t in re.split(r"[^a-z0-9]+", name.lower()) if t]
-    return any(t.startswith(k) or t.endswith(k) for t in toks for k in AGENT_TOKENS)
+    if any(t.startswith(k) or t.endswith(k) for t in toks for k in _AFFIX):
+        return True
+    if any(t in _WHOLE for t in toks):
+        return True
+    # "roo-code", "kilo-code", "@open-router/x": two adjacent tokens joined, compared exactly (an affix match on the
+    # joined pair would make "ozstesting-pt" a "gpt" and "tomato-llama" an "ollama")
+    return any(a + b in _JOINED for a, b in zip(toks, toks[1:]))
 
 
 def _summary(text: str, name: str) -> str:
@@ -289,8 +316,11 @@ def build(rows: list[dict], generated: str, used_github: bool) -> dict:
         "license": "Apache-2.0 (OpenSSF malicious-packages data via OSV)" + (
             "; CC-BY-4.0 (GitHub Advisory Database)" if used_github else ""),
         "attribution": ATTRIBUTION,
-        "filter": {"agent_tokens": list(AGENT_TOKENS),
-                   "rule": "a name token (split on non-alphanumerics) starts or ends with one of agent_tokens"},
+        "filter": {"agent_tokens": list(AGENT_TOKENS), "ai_tool_brands": list(AI_TOOL_BRANDS),
+                   "ai_tool_words": list(AI_TOOL_WORDS), "fake_tool_brands": list(FAKE_TOOL_BRANDS),
+                   "rule": "split the name on non-alphanumerics (scope included); keep it when a token starts or ends "
+                           "with one of agent_tokens or ai_tool_brands, a token equals one of ai_tool_words or "
+                           "fake_tool_brands, or two adjacent tokens joined equal any brand or word"},
         "count": len(advisories),
         "counts": dict(sorted(counts.items())),
         "advisories": advisories,

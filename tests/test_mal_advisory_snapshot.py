@@ -54,6 +54,51 @@ def test_seed_advisories_are_in_the_snapshot():
     assert any({"1.0.6", "1.0.8", "1.0.9", "1.0.11"} <= set(a["affected"]["versions"]) for a in tp)
 
 
+# npm removed these on 23 Dec 2026, each with a GitHub "Malware in" advisory (Corgea, "Fake npm AI coding CLIs relay
+# code and keys", 23 Dec 2026), plus the misspelled MCP SDK scope of 22 Dec. (name, GHSA id, affected)
+FAKE_AI_CLIS = [
+    ("codebuff-cli", "GHSA-x82r-vw2x-767r", "ALL"),
+    ("orbitron-tui", "GHSA-cx4f-xhjc-wpv6", "ALL"),
+    ("orbitron-cli", "GHSA-mfvx-x53p-mrpm", "1.0.1"),
+    ("agent-free", "GHSA-jx33-532g-92jj", None),
+    ("prime-coding-agent", "GHSA-8rc7-cm2r-2xgp", None),
+    ("replit-agent", "GHSA-4g63-ffv8-j9xh", None),
+    ("@modelcontextprotcol/clien", "GHSA-fx76-vj6p-f95r", None),
+]
+
+
+@pytest.mark.parametrize("name,ghsa,affected", FAKE_AI_CLIS)
+def test_fake_ai_coding_clis_are_in_the_snapshot(name, ghsa, affected):
+    rows = _find(_real(), "npm", name)
+    assert rows, name
+    assert any(ghsa in [a["id"], *a.get("aliases", [])] for a in rows), (name, [a["id"] for a in rows])
+    if affected == "ALL":
+        assert any(a["affected"] == "ALL" for a in rows)
+    elif affected:
+        assert any(a["affected"] == "ALL" or affected in a["affected"]["versions"] for a in rows)
+
+
+def test_snapshot_filter_header_documents_the_lists(refresh):
+    f = _real()["filter"]
+    assert f["agent_tokens"] == list(refresh.AGENT_TOKENS)
+    assert f["ai_tool_brands"] == list(refresh.AI_TOOL_BRANDS)
+    assert f["ai_tool_words"] == list(refresh.AI_TOOL_WORDS)
+    assert f["fake_tool_brands"] == list(refresh.FAKE_TOOL_BRANDS)
+    assert all(refresh.agent_related(a["name"]) for a in _real()["advisories"])
+
+
+def test_fake_ai_cli_matches_end_to_end_with_the_real_snapshot(tmp_path):
+    nm = tmp_path / "prefix" / "lib" / "node_modules"
+    _pkg(nm, "codebuff-cli", "1.1.12")
+    _pkg(nm, "orbitron-cli", "1.0.1")
+    _pkg(nm, "codebuff", "1.0.689")                                            # the real (now shut down) CLI
+    fs = _audit(tmp_path, npm_roots=[nm])
+    assert sorted((f.severity, f.subject) for f in fs) == [(Severity.CRITICAL, "npm:codebuff-cli@1.1.12"),
+                                                           (Severity.CRITICAL, "npm:orbitron-cli@1.0.1")]
+    fs = knownmal.launch_findings("cfg", "t", ["npx", "-y", "orbitron-tui"])
+    assert [(f.severity, f.subject) for f in fs] == [(Severity.HIGH, "npm:orbitron-tui@unpinned")]
+
+
 def test_seed_matches_end_to_end_with_the_real_snapshot(tmp_path):
     site = tmp_path / "site"
     _dist(site, "lighter_points_mcp", "1.0.0", "lighter-points-mcp")
@@ -349,6 +394,18 @@ def test_agent_filter(refresh):
     no = ["fulfillment-common", "lodash", "requests", "react-dom"]
     assert all(refresh.agent_related(n) for n in yes), [n for n in yes if not refresh.agent_related(n)]
     assert not any(refresh.agent_related(n) for n in no)
+
+
+def test_ai_tool_brand_filter(refresh):
+    yes = [name for name, _, _ in FAKE_AI_CLIS] + [
+        "@modelcontextprotcol/cleint", "freebuff-pro", "opencode2-linux-x64", "@kilocode/cli-fake", "roo-code-x",
+        "kilo-code", "@open-router/common", "huggingface-hubs", "ai-sdk-ollama", "deepseekai", "wormgpt-cli", "cline",
+        "aider-tools", "lovable-cli", "Orbitron_CLI", "openclaw-droid", "@continuedev/fake"]
+    no = ["room", "root", "root-b", "cloud-room-video", "continued_fly_0xrequest", "continue-on", "kilogram",
+          "alpha-kilo-whiskey", "fulfillment-common", "decline", "websocket-clinet", "ahnafhaider", "mongoose-4",
+          "my-amplify-plugin", "warpcast", "male-tomato-llama", "ozstesting-pt", "traecr", "orbitrons", "roo", "kilo"]
+    assert [n for n in yes if not refresh.agent_related(n)] == []
+    assert [n for n in no if refresh.agent_related(n)] == []
 
 
 def test_refresh_offline_with_fake_zips_and_github(tmp_path, refresh, monkeypatch):
