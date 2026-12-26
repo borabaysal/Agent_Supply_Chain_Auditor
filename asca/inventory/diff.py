@@ -147,7 +147,8 @@ def diff(prev: dict, items: list[Item], *, approved: set[str], same_limits: bool
     for k, it in sorted(cur.items()):
         p = prev.get(k)
         if p is None and it.kind in ("agent-persona", "agent-access", "agent-hook", "browser-extension",
-                                     "native-messaging-host", "agent-app", "deny-rule", "env-guard") \
+                                     "native-messaging-host", "agent-app", "deny-rule", "env-guard",
+                                     "pi-package", "pi-extension") \
                 and it.kind not in prev_kinds:
             continue                     # first run with these item kinds: learn, don't alert
         if p is None and it.kind in ("deny-rule", "env-guard"):

@@ -60,6 +60,7 @@ def agents_table(home: Path, env: dict) -> list[Agent]:
         Agent("goose", [(home / ".config" / "goose", "")]),
         Agent("OpenCode", [(home / ".config" / "opencode", ""), (home / ".local" / "share" / "opencode", "")]),
         Agent("OpenClaw", [(home / ".openclaw", "")]),
+        Agent("Pi", [over("PI_CODING_AGENT_DIR", home / ".pi" / "agent")], ["Pi sessions"]),
         Agent("Windsurf", [(home / ".codeium" / "windsurf", "")]),
         Agent("VS Code", [(s / "Code" / "User", "") for s in sup]),
         Agent("Meta Muse", [(home / "Library" / "Application Support" / "Muse", ""),

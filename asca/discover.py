@@ -64,7 +64,7 @@ def find_repos(roots: list[Path]) -> list[Path]:
 
 
 PROJECT_MCP = (".mcp.json", ".cursor/mcp.json", ".vscode/mcp.json", ".gemini/settings.json", "opencode.json",
-               "opencode.jsonc", ".opencode/opencode.json", ".opencode/opencode.jsonc")
+               "opencode.jsonc", ".opencode/opencode.json", ".opencode/opencode.jsonc", ".pi/mcp.json")
 
 
 def audit_repo(worktree: Path) -> list[Finding]:
@@ -156,9 +156,11 @@ def load_mcp_doc(path: Path):
         doc = json.loads(text)
     except ValueError:
         doc = json.loads(_strip_jsonc(text))
-    from . import opencode
+    from . import opencode, pi
     if opencode.is_opencode_config(path, doc):         # mcp.servers.<name> (v2) / mcp.<name> (v1), command array
         return opencode.mcp_shape(doc)
+    if pi.is_pi_mcp(path) and pi.mcp_shape_problem(doc):   # Pi: mcpServers only; an unknown shape isn't a pass
+        raise ValueError(f"not Pi's mcp.json format: {pi.mcp_shape_problem(doc)}")
     return doc
 
 
@@ -227,6 +229,7 @@ CLIENT_CONFIGS = [
     ".config/opencode/opencode.jsonc",
     ".config/opencode/config.json",
     ".config/goose/config.yaml",                                       # goose (YAML: parsed via yamlmini)
+    ".pi/agent/mcp.json",                                              # Pi (also $PI_CODING_AGENT_DIR/mcp.json)
     ".config/Claude/claude_desktop_config.json",                       # Claude Desktop (Linux)
     "Library/Application Support/Claude/claude_desktop_config.json",   # Claude Desktop (macOS)
     "AppData/Roaming/Claude/claude_desktop_config.json",               # Claude Desktop (Windows)
@@ -237,7 +240,12 @@ CLIENT_CONFIGS = [
 
 
 def default_client_configs(home: Path) -> list[Path]:
-    return [home / c for c in CLIENT_CONFIGS if (home / c).is_file()]
+    out = [home / c for c in CLIENT_CONFIGS if (home / c).is_file()]
+    from . import pi
+    moved = pi.agent_dir(home) / "mcp.json"            # $PI_CODING_AGENT_DIR (Pi's --agent-dir sets it too)
+    if moved not in out and moved.is_file() and (not fsutil.HOME_ONLY or fsutil.inside(moved, home)):
+        out.append(moved)
+    return out
 
 
 def audit_client_configs(paths: list[Path], stats: dict) -> list[Finding]:
