@@ -10,6 +10,7 @@ Installed versions are read from files only; no agent binary is ever run:
 | Gemini CLI | ``@google/gemini-cli/package.json``; Homebrew ``gemini-cli/<version>`` |
 | goose | Homebrew ``block-goose-cli/<version>`` (the curl installer leaves no version on disk) |
 | OpenCode | ``opencode-ai/package.json`` (1.x) and ``@opencode/cli/package.json`` (2.x); Homebrew ``opencode``/``opencode-v2`` (the curl installer's ``~/.opencode/bin`` has no version on disk) |
+| Continue CLI | ``@continuedev/cli/package.json`` (the ``cn`` command) |
 | Claude Desktop | ``Claude.app/Contents/Info.plist`` (macOS) |
 
 Versions are matched against a bundled table (``asca/agentadv_data.py``) built from the GitHub
@@ -52,6 +53,9 @@ AGENTS: dict[str, dict] = {
                  "brew": ("opencode", "opencode-v2"),
                  "upgrade": "`npm install -g @opencode/cli@latest` (or `opencode-ai@latest` for 1.x) or `brew upgrade opencode`",
                  "bin": "opencode"},
+    "continue": {"label": "Continue CLI", "npm": "@continuedev/cli", "repos": ("continuedev/continue",),
+                 "repo_packages": {"@continuedev/cli"}, "brew": (),
+                 "upgrade": "`npm install -g @continuedev/cli@latest`", "bin": "cn"},
     "claude-desktop": {"label": "Claude Desktop", "npm": None, "repos": ("anthropics/claude-code",),
                        "repo_packages": {"Claude Desktop"}, "brew": (),
                        "upgrade": "Claude menu → Check for Updates, or download it again from claude.ai/download"},
@@ -70,6 +74,23 @@ CURATED: dict[str, list[dict]] = {
                              "with no CVE or advisory (proposed CVSS 9.8)",
                   "source": "Pillar Security; Aviatrix",
                   "url": "https://www.pillar.security/blog/open-and-shut-remote-code-execution-in-opencode-via-mcp-oauth"}],
+    # NVD/VulnCheck only (CNA record, no GitHub advisory): CVE-2026-156922, every release through 1.5.47 (the latest,
+    # 2026-06-18) is affected and the fix PR is still open, so there is no fixed version. "mitigation" replaces the
+    # upgrade line when no advisory in a finding has a fix.
+    "continue": [{"id": "CONTINUE-CLI-SEARCH-EXEC", "cve": "CVE-2026-156922", "severity": "high",
+                  "ranges": ["<= 1.5.47"], "fixed": "",
+                  "summary": ("Search tool runs shell syntax in .gitignore lines or search patterns; no fixed "
+                              "release yet (child_process.exec without confirmation, CVSS 4.0 8.5; fix PR "
+                              "continuedev/continue#13597 not merged)"),
+                  "mitigation": ("There is no fixed release of Continue CLI yet (the fix, "
+                                 "continuedev/continue#13597, isn't merged): don't run `cn` in repos you didn't "
+                                 "write and don't let it use its Search tool on untrusted code, and check repos "
+                                 "before you open them with `asca check-repo <path>` (its "
+                                 "repo.gitignore-shell-substitution rule finds .gitignore lines that would run). "
+                                 "Upgrade with `npm install -g @continuedev/cli@latest` once a release newer than "
+                                 "1.5.47 ships."),
+                  "source": "NVD / VulnCheck",
+                  "url": "https://www.vulncheck.com/advisories/continue-cli-through-1.5.47-os-command-injection-via-search-tool"}],
 }
 
 
@@ -442,6 +463,14 @@ def finding(inst: dict, rows: list[dict], reviewed: str, newer: dict | None = No
     more = f"; … {len(rows) - 8} more" if len(rows) > 8 else ""
     repo_only = sorted(r["id"] for r in rows if all("repository advisory" in s for s in r["sources"] if s))
     ids_key = hashlib.sha256(",".join(sorted(r["id"] for r in rows)).encode()).hexdigest()[:8]
+    mitigations = [r["mitigation"] for r in rows if r.get("mitigation") and not _first_version(r.get("fixed", ""))]
+    if not target and mitigations:      # nothing to upgrade to yet: the advisories' own mitigations are the fix
+        fix = " ".join(dict.fromkeys(mitigations))
+    else:
+        fix = (_fix(spec, inst, target, newer)
+               + (f" No fixed version is listed for {', '.join(unfixed[:4])}; follow those advisories' "
+                  f"mitigations." if unfixed else "")
+               + "".join(f" {m}" for m in dict.fromkeys(mitigations)))
     return Finding(
         rule="agent.vulnerable-version", category="integrity", severity=worst,
         title=f"{spec['label']} {inst['version']} is affected by {len(rows)} known "
@@ -453,9 +482,7 @@ def finding(inst: dict, rows: list[dict], reviewed: str, newer: dict | None = No
                 + (f" Only in the vendor's repository advisories, not in OSV or the global database: "
                    f"{', '.join(repo_only)}." if repo_only else "")
                 + f" Version read from {inst['where']} (nothing was run). Table reviewed {reviewed}."),
-        remediation=_fix(spec, inst, target, newer)
-                    + (f" No fixed version is listed for {', '.join(unfixed[:4])}; follow those advisories' "
-                       f"mitigations." if unfixed else ""))
+        remediation=fix)
 
 
 def audit(stats: dict, *, use_online: bool = False, home: Path | None = None, installs: list[dict] | None = None,

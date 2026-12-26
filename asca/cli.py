@@ -150,6 +150,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-doc-hidden-prompts", action="store_true",
                    help="skip hidden agent instructions (HTML comments, invisible characters) in README, LICENSE, "
                         "COPYING and CONTRIBUTING files of --repos (CopyPasta)")
+    p.add_argument("--no-gitignore-shell-substitution", action="store_true",
+                   help="skip .gitignore lines in --repos that run as shell commands in tools that paste ignore lines "
+                        "into a shell ($(...), backticks, quote breaks; Continue CLI CVE-2026-156922)")
     p.add_argument("--no-vite", action="store_true",
                    help="skip Vite dev servers exposed to the network on a vulnerable Vite in --repos "
                         "(CVE-2026-140097) and the marks its exploit kits leave on this machine")
@@ -525,6 +528,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         if not args.no_doc_hidden_prompts:   # CopyPasta: agent instructions hidden in README/LICENSE comments
             from . import dochidden
             findings += _guard(dochidden.audit_repo)(r, discover.resolve_git_dir(r))
+        if not args.no_gitignore_shell_substitution:   # CVE-2026-156922: Continue CLI runs .gitignore lines in sh
+            from . import gitignoreshell
+            findings += _guard(gitignoreshell.audit_repo)(r, discover.resolve_git_dir(r))
         if not args.no_python_startup:  # lockfiles pinning a known-malicious Python release (pymilvus 3.0.6)
             from . import pypins
             findings += _guard(pypins.audit_repo)(r)

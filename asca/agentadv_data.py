@@ -326,6 +326,7 @@ ADVISORIES = {'claude-code': [{'cve': 'CVE-2025-59828',
             'summary': 'OpenAI Codex CLI enables code execution through malicious MCP (Model Context Protocol) '
                        'configuration files',
             'url': 'https://github.com/advisories/GHSA-xrxf-jgv3-qmrm'}],
+ 'continue': [],
  'gemini-cli': [{'cve': 'CVE-2026-12537',
                  'fixed': '0.39.1, 0.40.0-preview.3',
                  'id': 'GHSA-wpqr-6v78-jr5g',

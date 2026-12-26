@@ -24,6 +24,8 @@ What runs (all static; nothing in the repo is executed, git is never run):
 - PolinRider: code after ``;`` + 200 spaces in build configs, node running "font" files, npm scripts that all
   start with ``node <file> &&``, env-decode + eval (asca.buildconfig)
 - ``.env`` files with secrets that are committed or not git-ignored (asca.envguard)
+- ``.gitignore`` lines that run as shell commands when a tool pastes them into a shell, as Continue CLI <= 1.5.47
+  does (CVE-2026-156922, asca.gitignoreshell)
 - a Vite dev server set to listen on the network on a Vite with CVE-2026-140097 (asca.devserver)
 - settings that switch on tracing of your agent conversations or tool calls to a backend (asca.traceexport)
 - TrojanPony's Windows kit committed to the repo: AIR's malware hashes, the renamed signed GUP.exe, or the
@@ -105,9 +107,10 @@ def audit_instructions(root: Path) -> list[Finding]:
 
 
 def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = None,
-          workflow_run_fork_checkout: bool = True) -> list[Finding]:
+          workflow_run_fork_checkout: bool = True, gitignore_shell: bool = True) -> list[Finding]:
     """lure_hosts: repo.known-lure-remote's host table (None = the built-in one, {} = off).
-    workflow_run_fork_checkout: run repo.workflow-run-fork-checkout (``--no-workflow-run-fork-checkout`` = False)."""
+    workflow_run_fork_checkout: run repo.workflow-run-fork-checkout (``--no-workflow-run-fork-checkout`` = False).
+    gitignore_shell: run repo.gitignore-shell-substitution (``--no-gitignore-shell-substitution`` = False)."""
     stats = stats if stats is not None else {}
     git_dir = discover.resolve_git_dir(root)
     archive = git_dir is None
@@ -134,6 +137,9 @@ def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = No
     findings += audit_package_scripts(root, git_dir, assume_committed=archive)
     findings += wfsecrets.audit_repo(root, git_dir, assume_committed=archive)
     findings += envguard.audit_repo(root, git_dir, assume_committed=archive)
+    if gitignore_shell:                       # CVE-2026-156922: Continue CLI runs .gitignore lines in sh
+        from . import gitignoreshell
+        findings += gitignoreshell.audit_repo(root, git_dir, assume_committed=archive)
     findings += buildconfig.audit_repo(root, git_dir)
     findings += skillbin.audit_repo_tree(root, stats)
     from . import devserver                   # CVE-2026-140097: vulnerable Vite + dev server on the network
@@ -185,10 +191,12 @@ def nested_repos(root: Path, *, depth: int = NEST_DEPTH, budget: int = NEST_DIRS
 
 
 def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None,
-               lure_hosts: dict | None = None, workflow_run_fork_checkout: bool = True) -> tuple[list[Finding], dict]:
+               lure_hosts: dict | None = None, workflow_run_fork_checkout: bool = True,
+               gitignore_shell: bool = True) -> tuple[list[Finding], dict]:
     """check() on PATH and, when PATH isn't a repo, on every repo below it. Returns (findings, info) with
     info = {"is_repo", "repos": [relative paths], "truncated", "repo_of": {fingerprint: relative repo}}."""
-    findings = check(root, stats, lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout)
+    findings = check(root, stats, lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout,
+                     gitignore_shell=gitignore_shell)
     info = {"is_repo": discover.resolve_git_dir(root) is not None, "repos": [], "truncated": False, "repo_of": {},
             "recursed": recurse}
     if info["is_repo"] or not recurse:
@@ -198,7 +206,8 @@ def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None,
     for repo in repos:
         rel = repo.relative_to(root).as_posix()
         info["repos"].append(rel)
-        for f in check(repo, stats, lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout):
+        for f in check(repo, stats, lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout,
+                       gitignore_shell=gitignore_shell):
             key = (f.rule, f.location)
             if key in seen:                     # the top-level pass already read this file
                 info["repo_of"].setdefault(f.fingerprint, rel)
@@ -269,6 +278,9 @@ def run(argv: list[str]) -> int:
                    help="extra fake-recruiter clone hosts, one per line (# comments); repeatable")
     p.add_argument("--no-workflow-run-fork-checkout", action="store_true",
                    help="skip workflow_run / pull_request_target jobs that check out a fork pull request's code and run it")
+    p.add_argument("--no-gitignore-shell-substitution", action="store_true",
+                   help="skip .gitignore lines that run as shell commands in tools that paste ignore lines into a "
+                        "shell (Continue CLI CVE-2026-156922)")
     args = p.parse_args(argv)
     started = time.time()
     if args.ocsf and ("json" if args.json else args.format) != "ndjson":
@@ -290,7 +302,8 @@ def run(argv: list[str]) -> int:
         print(f"asca check-repo: --known-lure-hosts: {exc}", file=sys.stderr)
         return 2
     findings, info = check_tree(root.resolve(), recurse=not args.no_recurse, lure_hosts=lure,
-                                workflow_run_fork_checkout=not args.no_workflow_run_fork_checkout)
+                                workflow_run_fork_checkout=not args.no_workflow_run_fork_checkout,
+                                gitignore_shell=not args.no_gitignore_shell_substitution)
     ok, line = verdict(findings, fail_on, info)
     head = header(root, info)
     fmt = "json" if args.json else args.format
