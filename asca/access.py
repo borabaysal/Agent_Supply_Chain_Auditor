@@ -24,7 +24,9 @@ sandbox settings to say which).
 
 Token-store paths come from each tool's docs or source: Claude Code ``~/.claude/.credentials.json`` (Linux/Windows;
 macOS uses the Keychain), Codex ``$CODEX_HOME/auth.json``, Gemini CLI ``~/.gemini/oauth_creds.json`` and
-``mcp-oauth-tokens.json``, OpenCode ``~/.local/share/opencode/auth.json`` and ``mcp-auth.json``, goose
+``mcp-oauth-tokens.json``, OpenCode ``~/.local/share/opencode/auth.json`` and ``mcp-auth.json``, Pi
+``~/.pi/agent/auth.json`` (``$PI_CODING_AGENT_DIR``; ``!command`` keys aren't stored, so aren't listed), its
+``models.json`` keys and ``mcp-auth.json``, goose
 ``~/.config/goose/secrets.yaml`` (file-based secret storage), mcp-remote ``~/.mcp-auth`` (``MCP_REMOTE_CONFIG_DIR``),
 Hermes ``auth.json`` and ``mcp-tokens/``. Their contents are walked for the usual OAuth fields (``access_token``,
 ``refresh_token``, ``expires_at`` …); nothing else in them is assumed.
@@ -327,6 +329,9 @@ def agent_specs(home: Path, env: dict) -> dict[str, _Spec]:
         "OpenCode": _Spec([home / ".config" / "opencode" / n for n in ("opencode.json", "opencode.jsonc", "config.json")],
                           [(oc_data / "auth.json", "OpenCode provider logins"),
                            (oc_data / "mcp-auth.json", "OpenCode MCP OAuth tokens")]),
+        # Pi (docs/configuration.md, mcp.md): auth.json and models.json are read by _pi_creds
+        "Pi": _Spec([over("PI_CODING_AGENT_DIR", home / ".pi" / "agent") / "mcp.json"],
+                    [(over("PI_CODING_AGENT_DIR", home / ".pi" / "agent") / "mcp-auth.json", "Pi MCP OAuth tokens")]),
         "Windsurf": _Spec([home / ".codeium" / "windsurf" / "mcp_config.json"], []),
         "VS Code": _Spec([s / "Code" / "User" / "mcp.json" for s in sup], []),
         "Hermes Agent": _Spec([hermes / "config.yaml"], [(hermes / "auth.json", "Hermes provider logins"),
@@ -414,6 +419,60 @@ def _codex_env(p: Path, now: datetime, short) -> list[Cred]:
     return [c for k, v in (sets.items() if isinstance(sets, dict) else [])
             if wanted(str(k), v, now) and (c := _from_value(str(k), v, f"{short(p)} (shell_environment_policy.set)",
                                                           now, in_file=True))]
+
+
+def _pi_creds(adir: Path, now: datetime, short) -> list[Cred]:
+    """Pi's ``auth.json`` (``{provider: {"type": "api_key", "key", "env"} | {"type": "oauth", "access", "refresh",
+    "expires"}}``, src/core/auth-storage.ts) and ``models.json`` ``apiKey``/``headers``. A ``!command`` value runs a
+    secret manager when Pi needs the key; nothing is stored, so it isn't listed."""
+    from . import pi
+    out: list[Cred] = []
+    p = adir / "auth.json"
+    text = _read(p)
+    doc = None
+    if text is not None:
+        try:
+            doc = json.loads(text) if text.strip() else {}
+        except ValueError:
+            out.append(Cred(UNKNOWN, "token store (unreadable format)", "Pi auth.json", short(p)))
+    for prov, c in (doc.items() if isinstance(doc, dict) else []):
+        if not isinstance(c, dict):
+            continue
+        if c.get("type") == "oauth":
+            exp = _when(c.get("expires"))
+            if isinstance(c.get("refresh"), str) and c["refresh"]:
+                out.append(Cred(LONG, "OAuth refresh token", f"{prov} login", short(p),
+                                note="Pi provider login; renews access until revoked"
+                                     + (f"; current access token until {_fmt(exp, now)}" if exp else "")))
+            elif isinstance(c.get("access"), str) and c["access"]:
+                out.append(Cred(SHORT if exp else UNKNOWN, "OAuth access token", f"{prov} login", short(p),
+                                expires=_fmt(exp, now), note="Pi provider login"))
+        elif c.get("type") == "api_key":
+            k = c.get("key")
+            if isinstance(k, str) and k.strip() and not k.lstrip().startswith("!"):
+                cr = _from_value(f"{prov} key", k, short(p), now, in_file=True, what="API key")
+                if cr:
+                    cr.note = "Pi provider key"
+                    out.append(cr)
+            envd = c.get("env")
+            for ek, ev in (envd.items() if isinstance(envd, dict) else []):
+                if isinstance(ev, str) and not ev.lstrip().startswith("!") and wanted(str(ek), ev, now):
+                    cr = _from_value(str(ek), ev, f"{short(p)} ({prov} env)", now, in_file=True)
+                    if cr:
+                        out.append(cr)
+    m = adir / "models.json"
+    mtext = _read(m)
+    try:
+        mdoc = json.loads(mtext) if mtext and mtext.strip() else None
+    except ValueError:
+        mdoc = None
+    for loc, k, v in pi.models_values(mdoc):
+        if isinstance(v, str) and not v.lstrip().startswith("!") and (k == "apiKey" or wanted(k, v, now)):
+            cr = _from_value(k, v, f"{short(m)} ({loc})", now, in_file=True,
+                             what="models.json API key" if k == "apiKey" else "models.json header")
+            if cr:
+                out.append(cr)
+    return out
 
 
 def _dotenv(p: Path, now: datetime, short) -> list[Cred]:
@@ -711,6 +770,8 @@ def collect(home: Path, *, env: dict | None = None, root: Path = Path("/"), incl
             a.uses += _settings_env(s, now, short)
         if name == "Codex CLI":
             a.uses += _codex_env(spec.configs[0], now, short)
+        if name == "Pi":
+            a.uses += _pi_creds(spec.configs[0].parent, now, short)
         for e in spec.env_files:
             a.uses += _dotenv(e, now, short)
         for p, label in spec.stores:

@@ -140,6 +140,8 @@ def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = No
     findings += devserver.audit_repo(root)
     from . import mcpapproval                 # repo files that pre-approve MCP tools for whoever opens it
     findings += mcpapproval.audit_repo(root)
+    from . import pi                          # .pi/settings.json packages install when the folder is trusted in Pi
+    findings += pi.audit_repo(root)
     from . import traceexport                 # repo files that switch on tracing of your conversations
     findings += traceexport.audit_repo(root)
     from . import dochidden                  # CopyPasta: agent instructions hidden in README/LICENSE comments
