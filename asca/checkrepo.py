@@ -107,10 +107,13 @@ def audit_instructions(root: Path) -> list[Finding]:
 
 
 def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = None,
-          workflow_run_fork_checkout: bool = True, gitignore_shell: bool = True) -> list[Finding]:
+          workflow_run_fork_checkout: bool = True, gitignore_shell: bool = True, package_sources: bool = True,
+          registry_allow: dict | None = None) -> list[Finding]:
     """lure_hosts: repo.known-lure-remote's host table (None = the built-in one, {} = off).
     workflow_run_fork_checkout: run repo.workflow-run-fork-checkout (``--no-workflow-run-fork-checkout`` = False).
-    gitignore_shell: run repo.gitignore-shell-substitution (``--no-gitignore-shell-substitution`` = False)."""
+    gitignore_shell: run repo.gitignore-shell-substitution (``--no-gitignore-shell-substitution`` = False).
+    package_sources: run config.package-source-redirect (``--no-package-source-redirect`` = False);
+    registry_allow: hosts from ``--registry-allow`` files (reported as info)."""
     stats = stats if stats is not None else {}
     git_dir = discover.resolve_git_dir(root)
     archive = git_dir is None
@@ -154,6 +157,9 @@ def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = No
     findings += lurehosts.audit_repo(root, git_dir, lure_hosts)
     from . import pypins                      # lockfiles/requirements pinning a known-malicious release (pymilvus 3.0.6)
     findings += pypins.audit_repo(root)
+    if package_sources:                       # SkillSpector SC10: repo configs that point installs at another registry
+        from . import pkgsource
+        findings += pkgsource.audit_repo(root, allow=registry_allow, stats=stats)
     uniq: dict[str, Finding] = {}
     for f in findings:
         uniq.setdefault(f.fingerprint, f)
@@ -192,11 +198,13 @@ def nested_repos(root: Path, *, depth: int = NEST_DEPTH, budget: int = NEST_DIRS
 
 def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None,
                lure_hosts: dict | None = None, workflow_run_fork_checkout: bool = True,
-               gitignore_shell: bool = True) -> tuple[list[Finding], dict]:
+               gitignore_shell: bool = True, package_sources: bool = True,
+               registry_allow: dict | None = None) -> tuple[list[Finding], dict]:
     """check() on PATH and, when PATH isn't a repo, on every repo below it. Returns (findings, info) with
     info = {"is_repo", "repos": [relative paths], "truncated", "repo_of": {fingerprint: relative repo}}."""
-    findings = check(root, stats, lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout,
-                     gitignore_shell=gitignore_shell)
+    opts = dict(lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout,
+                gitignore_shell=gitignore_shell, package_sources=package_sources, registry_allow=registry_allow)
+    findings = check(root, stats, **opts)
     info = {"is_repo": discover.resolve_git_dir(root) is not None, "repos": [], "truncated": False, "repo_of": {},
             "recursed": recurse}
     if info["is_repo"] or not recurse:
@@ -206,8 +214,7 @@ def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None,
     for repo in repos:
         rel = repo.relative_to(root).as_posix()
         info["repos"].append(rel)
-        for f in check(repo, stats, lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout,
-                       gitignore_shell=gitignore_shell):
+        for f in check(repo, stats, **opts):
             key = (f.rule, f.location)
             if key in seen:                     # the top-level pass already read this file
                 info["repo_of"].setdefault(f.fingerprint, rel)
@@ -281,6 +288,10 @@ def run(argv: list[str]) -> int:
     p.add_argument("--no-gitignore-shell-substitution", action="store_true",
                    help="skip .gitignore lines that run as shell commands in tools that paste ignore lines into a "
                         "shell (Continue CLI CVE-2026-156922)")
+    p.add_argument("--no-package-source-redirect", action="store_true",
+                   help="skip repo configs that point pip, uv, Poetry, npm, Yarn or Cargo at another registry")
+    p.add_argument("--registry-allow", type=Path, action="append", default=[], metavar="FILE",
+                   help="package registry hosts you approve (one per line, # comments): reported as info only")
     args = p.parse_args(argv)
     started = time.time()
     if args.ocsf and ("json" if args.json else args.format) != "ndjson":
@@ -301,9 +312,16 @@ def run(argv: list[str]) -> int:
     except lurehosts.HostsFileError as exc:
         print(f"asca check-repo: --known-lure-hosts: {exc}", file=sys.stderr)
         return 2
+    from . import pkgsource
+    try:
+        allow = pkgsource.load_allow(args.registry_allow)
+    except lurehosts.HostsFileError as exc:
+        print(f"asca check-repo: --registry-allow: {exc}", file=sys.stderr)
+        return 2
     findings, info = check_tree(root.resolve(), recurse=not args.no_recurse, lure_hosts=lure,
                                 workflow_run_fork_checkout=not args.no_workflow_run_fork_checkout,
-                                gitignore_shell=not args.no_gitignore_shell_substitution)
+                                gitignore_shell=not args.no_gitignore_shell_substitution,
+                                package_sources=not args.no_package_source_redirect, registry_allow=allow)
     ok, line = verdict(findings, fail_on, info)
     head = header(root, info)
     fmt = "json" if args.json else args.format

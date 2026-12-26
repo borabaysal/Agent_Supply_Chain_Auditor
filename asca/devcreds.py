@@ -67,13 +67,9 @@ def targets(home: Path, env: dict | None = None) -> list[tuple[str, Path]]:
     hf_home = Path(env["HF_HOME"]) if env.get("HF_HOME") else xdg_cache / "huggingface"
     docker = Path(env["DOCKER_CONFIG"]) if env.get("DOCKER_CONFIG") else home / ".docker"
     azure = Path(env["AZURE_CONFIG_DIR"]) if env.get("AZURE_CONFIG_DIR") else home / ".azure"
-    out = [("npmrc", p) for p in _first(env.get("NPM_CONFIG_USERCONFIG") or env.get("npm_config_userconfig"),
-                                        home / ".npmrc")]
+    out = [("npmrc", p) for p in npmrc_paths(home, env)]
     out += [("pypirc", home / ".pypirc")]
-    out += [("pipconf", p) for p in _first(env.get("PIP_CONFIG_FILE"), xdg_cfg / "pip" / "pip.conf",
-                                           home / ".pip" / "pip.conf",
-                                           home / "Library" / "Application Support" / "pip" / "pip.conf",
-                                           Path(env["APPDATA"]) / "pip" / "pip.ini" if env.get("APPDATA") else None)]
+    out += [("pipconf", p) for p in pip_conf_paths(home, env)]
     out += [("netrc", p) for p in _first(env.get("NETRC"), home / ".netrc", home / "_netrc")]
     out += [("docker", docker / "config.json")]
     out += [("azure", azure / n) for n in ("msal_token_cache.json", "accessTokens.json",
@@ -88,6 +84,20 @@ def targets(home: Path, env: dict | None = None) -> list[tuple[str, Path]]:
             seen.add(k)
             uniq.append((kind, p))
     return uniq
+
+
+def npmrc_paths(home: Path, env: dict) -> list[Path]:
+    """The user's npm config: ``NPM_CONFIG_USERCONFIG`` (or its lower-case form) and ``~/.npmrc``."""
+    return _first(env.get("NPM_CONFIG_USERCONFIG") or env.get("npm_config_userconfig"), home / ".npmrc")
+
+
+def pip_conf_paths(home: Path, env: dict) -> list[Path]:
+    """pip's user config files: ``PIP_CONFIG_FILE``, ``$XDG_CONFIG_HOME/pip/pip.conf``, ``~/.pip/pip.conf``, macOS
+    ``~/Library/Application Support/pip/pip.conf`` and Windows ``%APPDATA%\\pip\\pip.ini``."""
+    xdg_cfg = Path(env.get("XDG_CONFIG_HOME") or home / ".config")
+    return _first(env.get("PIP_CONFIG_FILE"), xdg_cfg / "pip" / "pip.conf", home / ".pip" / "pip.conf",
+                  home / "Library" / "Application Support" / "pip" / "pip.conf",
+                  Path(env["APPDATA"]) / "pip" / "pip.ini" if env.get("APPDATA") else None)
 
 
 def terraform_files(home: Path, env: dict) -> list[Path]:
