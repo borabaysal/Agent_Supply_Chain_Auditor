@@ -12,6 +12,9 @@ the agent (and every later install on that machine or project) gets packages fro
   destination that still depends on something else is reported as ``unresolved``;
 - canonical public defaults (``https://pypi.org/simple``, ``https://registry.npmjs.org/``, crates.io …) are never
   reported, and URLs are shown with userinfo as ``***@`` and no query string.
+
+Hosts in ``--registry-allow FILE`` (as for ``config.package-source-redirect``) are info over https; over plain http
+they stay high.
 """
 from __future__ import annotations
 
@@ -273,7 +276,10 @@ def extract(text: str, first: int = 1) -> list[PS.Source]:
     return out
 
 
-def findings(skill_name: str, files: list[Path], *, downgrade: int = 0, why: str = "") -> list[Finding]:
+def findings(skill_name: str, files: list[Path], *, downgrade: int = 0, why: str = "",
+             allow: dict | None = None) -> list[Finding]:
+    """``allow``: hosts from ``--registry-allow`` files (``pkgsource.load_allow``): info over https, high over http."""
+    from ..lurehosts import match
     out: list[Finding] = []
     seen: set[str] = set()
     for p in files:
@@ -295,7 +301,9 @@ def findings(skill_name: str, files: list[Path], *, downgrade: int = 0, why: str
                 if subject in seen:
                     continue
                 seen.add(subject)
-                sev = Severity.HIGH
+                plain = not unres and PS.plain_http(s.value)
+                approved = bool(allow) and not unres and bool(match(PS.host_of(s.value), allow))
+                sev = Severity.INFO if approved and not plain else Severity.HIGH
                 if downgrade:
                     sev = Severity(max(int(Severity.INFO), int(sev) - downgrade))
                 eco = PS.ECO[s.eco]
@@ -304,7 +312,7 @@ def findings(skill_name: str, files: list[Path], *, downgrade: int = 0, why: str
                         "extra": f"adds {dest} as an extra {eco} package source",
                         "scoped": f"adds {dest} as a {eco} package source"
                                   + (f" for {s.scope}/" if s.scope.startswith("@") else "")}[s.op]
-                http = " over plain http" if not unres and PS.plain_http(s.value) else ""
+                http = " over plain http" if plain else ""
                 one_off = bool(re.match(r"^\S+ -", s.key))       # an install flag, not a saved setting
                 effect = (f"An agent that runs this step installs from there, dependencies included, so that host "
                           f"decides what code it gets" if one_off else
@@ -312,17 +320,32 @@ def findings(skill_name: str, files: list[Path], *, downgrade: int = 0, why: str
                           f"machine-wide, so that host decides what code you run")
                 if s.op == "extra" and s.eco in ("pip", "uv"):
                     effect += "; with an extra index a name on both can come from either (dependency confusion)"
+                note, fix = "", ("Don't let an agent run this step unless you know and trust that host. Delete it "
+                                 "from the skill, or replace it with the default registry; if you already ran it, "
+                                 "undo the setting (`npm config delete registry`, `pip config unset …`, remove the "
+                                 "line from the file it wrote) and check what was installed since.")
+                if approved and not plain:
+                    note, fix = " The host is in your --registry-allow file.", \
+                        "Nothing to do: this host is in your --registry-allow file."
+                elif approved:
+                    note = (" The host is in your --registry-allow file, but the connection is plain http "
+                            "(unencrypted): anyone on the network path can swap the packages, so an approved host "
+                            "over http isn't lowered to info.")
+                    fix = ("The host is approved, but the step uses plain http: change the URL in the skill to https "
+                           "(or delete the step); if you already ran it, switch the saved setting to https and "
+                           "reinstall what came from it.")
                 out.append(Finding(
                     rule=RULE, category="supply-chain", severity=sev,
                     title=f"Skill `{skill_name}` changes where {eco} installs packages from"
-                          + (" (unresolved)" if unres else f": {shown}"),
+                          + (" (unresolved)" if unres else f": {shown}")
+                          + (" (approved host)" if approved and not plain else
+                             " over unencrypted http (approved host)" if approved else ""),
                     location=str(p), subject=subject,
                     detail=(f"line {s.line} ({s.key}): the skill {what}{http}. {effect}"
                             + (f"; the value is `{PS.safe_url(s.value)}`, only known when the step runs" if unres
                                else "") + ". Read as text; nothing was run or contacted (SkillSpector SC10, "
-                            f"{PS.SC10})." + (f" Severity lowered ({why})." if downgrade else "")),
-                    remediation=("Don't let an agent run this step unless you know and trust that host. Delete it "
-                                 "from the skill, or replace it with the default registry; if you already ran it, "
-                                 "undo the setting (`npm config delete registry`, `pip config unset …`, remove the "
-                                 "line from the file it wrote) and check what was installed since.")))
+                            f"{PS.SC10})." + note
+                            + (f" Severity lowered ({why})." if downgrade and not (approved and not plain)
+                               else "")),
+                    remediation=fix))
     return out

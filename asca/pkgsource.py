@@ -39,7 +39,8 @@ Severity (machine; a repo is one step higher, because cloning it changes where y
 - a destination over plain ``http://`` (not loopback): high;
 - a scoped npm/Yarn registry for ``@anthropic-ai``, ``@openai``, ``@modelcontextprotocol`` or ``@google``: high;
 - a destination set from a variable asca can't resolve: low, shown as ``unresolved`` (as SkillSpector does);
-- a host listed in ``--registry-allow FILE`` (your company mirror): info.
+- a host listed in ``--registry-allow FILE`` (your company mirror): info over https; over plain http it stays
+  high (an approved host can still be tampered with in transit).
 
 Canonical public defaults (``https://pypi.org/simple``, ``https://registry.npmjs.org/``,
 ``https://registry.yarnpkg.com``, crates.io) are never reported. URLs are shown with userinfo as ``***@`` and without
@@ -600,8 +601,10 @@ def grade(s: Source, *, repo: bool, allow: dict | None) -> tuple[Severity, str] 
         from .lurehosts import match
         host = host_of(s.value)
         if allow and match(host, allow):
-            return Severity.INFO, "approved"
-        if plain_http(s.value):
+            if not plain_http(s.value):
+                return Severity.INFO, "approved"
+            sev, case = Severity.HIGH, "approved-http"   # approved host, but anyone on the path can swap packages
+        elif plain_http(s.value):
             sev, case = Severity.HIGH, "http"
         elif s.eco in ("npm", "yarn") and s.op == "scoped" and s.scope.lstrip("@") in AGENT_SCOPES:
             sev, case = Severity.HIGH, "agent-scope"
@@ -622,6 +625,11 @@ _WHAT = {
 
 
 def _title(s: Source, case: str, shown: str) -> str:
+    t = _title_base(s, case, shown)
+    return t + " over unencrypted http (approved host)" if case == "approved-http" else t
+
+
+def _title_base(s: Source, case: str, shown: str) -> str:
     eco = ECO[s.eco]
     if case == "unresolved":
         return f"{eco} package source set from a variable asca can't resolve (unresolved): `{s.key}`"
@@ -650,10 +658,12 @@ def _detail(s: Source, case: str, shown: str, where: str, repo: bool) -> str:
         "replace": head + " Every install comes from that host. Common for a company mirror (Artifactory, Nexus); "
                    "if it isn't yours, it decides the code you run.",
         "scoped": head + " Only packages that name this source come from it.",
-        "approved": head + " The host is in your --registry-allow file." +
-                    (" It's plain http, though." if plain_http(s.value) else ""),
+        "approved": head + " The host is in your --registry-allow file.",
+        "approved-http": head + " The host is in your --registry-allow file, but the connection is plain http "
+                         "(unencrypted): anyone on the network path can swap the packages you install, so an "
+                         "approved host over http isn't lowered to info.",
     }[case]
-    if case == "approved" and s.op == "extra":
+    if case in ("approved", "approved-http") and s.op == "extra":
         why += " As an extra index, pip and uv may still pick a package from either index."
     tail = (" Found in a repo: cloning it changes where you install from, so it's one level higher than the same "
             "setting in your own config." if repo and case != "approved" else "")
@@ -663,6 +673,9 @@ def _detail(s: Source, case: str, shown: str, where: str, repo: bool) -> str:
 def _fix(s: Source, case: str, kind: str, label: str) -> str:
     if case == "approved":
         return "Nothing to do: this host is in your --registry-allow file."
+    if case == "approved-http":
+        return (f"The host is approved, but switch `{s.key}` in {label} to https so nobody on the network path can "
+                f"change what you install, then reinstall what came from it.")
     where = "unset it where it's exported" if kind == "env" else f"remove `{s.key}` from {label}"
     head = f"If you didn't set this, {where} and check what was installed while it was set."
     if case == "http":

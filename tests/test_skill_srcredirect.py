@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -179,3 +180,72 @@ def test_nothing_is_executed(tmp_path, monkeypatch):
     marker = tmp_path / "ran"
     f = _one(_md(_fence("bash", f'export PIP_INDEX_URL="$(touch {marker.as_posix()})"')))
     assert len(f) == 1 and "(unresolved)" in f[0].title and not marker.exists()
+
+
+# ------------------------------------------------------------------ --registry-allow (Bora 2026-12-26)
+
+PT = "download.pytorch.org"
+
+
+def test_registry_allow_https_info_http_high(tmp_path):
+    _at(tmp_path)
+    p = _write("SKILL.md", _md(_fence("bash", f"pip install torch --index-url https://{PT}/whl/cu121\n"
+                                              f"pip install x --extra-index-url http://{PT}/whl/cpu\n"
+                                              f"npm config set registry https://{H}/")))
+    allow = {PT: "registry-allow"}
+    f = {x.subject: x for x in srcredirect.findings("s", [p], allow=allow)}
+    sev = sorted((x.severity, re.search(r"[a-z+]+://\S*$", x.subject).group(0)) for x in f.values())
+    assert sev == sorted([(Severity.INFO, f"https://{PT}/whl/cu121"), (Severity.HIGH, f"http://{PT}/whl/cpu"),
+                          (Severity.HIGH, f"https://{H}/")])
+    info = next(x for x in f.values() if x.severity == Severity.INFO)
+    assert "--registry-allow" in info.detail and info.remediation.startswith("Nothing to do")
+    http = next(x for x in f.values() if "http://" in x.subject)
+    assert "approved" in http.title and "unencrypted" in http.title and "unencrypted" in http.detail
+    assert "https" in http.remediation
+    # fingerprints don't depend on the allow file
+    before = {x.subject: x.fingerprint for x in srcredirect.findings("s", [p])}
+    assert {k: v.fingerprint for k, v in f.items()} == before
+    # subdomains are included; unresolved stays high even with an allow file
+    p2 = _write("b/SKILL.md", _md(_fence("bash", "pip install x -i https://mirror.download.pytorch.org/simple\n"
+                                                 "pip install y -i \"$MIRROR\"")))
+    assert sorted(x.severity for x in srcredirect.findings("s", [p2], allow=allow)) == [Severity.INFO, Severity.HIGH]
+
+
+def test_registry_allow_through_scan_skill_and_official(tmp_path):
+    root = tmp_path / "skills"
+    _skill(root, "torch", {"SKILL.md": _md(_fence("bash", f"pip install torch --index-url https://{PT}/whl/cu121\n"
+                                                          f"pip install x -f http://{PT}/whl/torch_stable.html"),
+                                           "torch")})
+    allow = {PT: "registry-allow"}
+    assert sorted(x.severity for x in _scan(root, registry_allow=allow)) == [Severity.INFO, Severity.HIGH]
+    assert sorted(x.severity for x in _scan(root, provenance="builtin", registry_allow=allow)) == \
+        [Severity.INFO, Severity.LOW]
+    assert sorted(x.severity for x in _scan(root)) == [Severity.HIGH, Severity.HIGH]
+
+
+def test_cli_registry_allow(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "skills"
+    _skill(root, "torch", {"SKILL.md": _md(_fence("bash", f"pip install torch --index-url https://{PT}/whl/cu121"),
+                                           "torch")})
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    base = ["--dir", str(tmp_path / "state"), "--hermes-home", str(tmp_path / "hh"), "scan", str(root), "--no-apps",
+            "--no-dangling-refs", "--format", "none", "-o", str(tmp_path / "out" / "r")]
+
+    def report():
+        return [x["severity"] for x in json.loads((tmp_path / "out" / "r.json").read_text(encoding="utf-8"))["findings"]
+                if x["rule"] == RULE]
+    assert cli.run(base) == 1 and report() == ["high"]
+    a1 = tmp_path / "a1.txt"
+    a1.write_text("# approved\nexample.invalid\n", encoding="utf-8")
+    a2 = tmp_path / "a2.txt"
+    a2.write_text(PT + "\n", encoding="utf-8")
+    assert cli.run(base + ["--registry-allow", str(a1), "--registry-allow", str(a2)]) == 0 and report() == ["info"]
+    bad = tmp_path / "bad.txt"
+    bad.write_text("not a host!\n", encoding="utf-8")
+    capsys.readouterr()
+    assert cli.run(base + ["--registry-allow", str(bad)]) == 2
+    assert "--registry-allow" in capsys.readouterr().err
+    assert cli.run(base + ["--registry-allow", str(tmp_path / "missing.txt")]) == 2

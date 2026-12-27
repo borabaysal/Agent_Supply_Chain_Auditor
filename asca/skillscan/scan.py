@@ -617,12 +617,14 @@ def _ref_text(p: Path) -> str | None:
 
 def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher, *, charset: bool = True,
                dangling: bool = True, rotsquat: "refs.Snapshot | None" = None, run_on_install: bool = True,
-               node_modules: bool = True, source_redirect: bool = True) -> list[Finding]:
+               node_modules: bool = True, source_redirect: bool = True,
+               registry_allow: dict | None = None) -> list[Finding]:
     """All checks for one skill. `dangling` (default on) adds skill.dangling-reference / skill.unpinned-install
     from the install and fetch commands in the skill's files; `rotsquat` is the optional rotsquatting list.
     `run_on_install` adds skill.mandatory-run-on-install / skill.vm-compressed-exec and `node_modules`
     skill.bundled-node-modules (asca.skillscan.runonload, JFrog's LeaderboardCoup). `source_redirect` adds
-    skill.package-source-redirect (shell steps that change a package-manager source, SkillSpector SC10)."""
+    skill.package-source-redirect (shell steps that change a package-manager source, SkillSpector SC10);
+    `registry_allow` holds hosts from --registry-allow files (info over https, still high over http)."""
     findings: list[Finding] = []
     hits: list[_Hit] = []
     runs_things = False
@@ -702,7 +704,7 @@ def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher, *, cha
     if source_redirect:   # SkillSpector SC10: lowered only for official skills, like runonload
         from . import srcredirect
         findings += srcredirect.findings(skill.name, files, downgrade=2 if skill.official_provenance else 0,
-                                         why="official skill, likely documentation")
+                                         why="official skill, likely documentation", allow=registry_allow)
     findings += name_findings(skill, skills_matcher, official)
     if dangling:     # not lowered for official/security skills: a claimable name is just as claimable there
         findings += refs.findings(skill.name, texts, rotsquat)

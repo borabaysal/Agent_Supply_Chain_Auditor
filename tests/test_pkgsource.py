@@ -418,3 +418,38 @@ def test_yarnrc_yml_yamlmini_cant_read_still_gives_the_keys(tmp_path):
                           "npmScopes:\n  openai:\n    npmRegistryServer: https://y6.example.invalid  # scope\n")
     got = {(x.severity, _dest(x)) for x in _audit(h)}
     assert got == {(Severity.LOW, "https://y5.example.invalid"), (Severity.HIGH, "https://y6.example.invalid")}
+
+
+def test_registry_allow_keeps_plain_http_high(tmp_path):
+    """Bora 2026-12-26: an approved host over plain http can still be tampered with in transit."""
+    h = _home(tmp_path)
+    _w(h / ".npmrc", f"registry=http://{CORP}/npm/\n")
+    _w(h / ".config" / "pip" / "pip.conf", f"[global]\nextra-index-url = https://mirror.{CORP}/simple\n")
+    _w(h / ".yarnrc", "registry \"http://localhost:4873/\"\n")       # loopback http: graded as before (low)
+    allow_file = _w(tmp_path / "allow.txt", CORP + "\n")
+    allow = pkgsource.load_allow([allow_file])
+    f = _audit(h, allow=allow)
+    by = {_dest(x): x for x in f}
+    assert {d: x.severity for d, x in by.items()} == {
+        f"http://{CORP}/npm/": Severity.HIGH, f"https://mirror.{CORP}/simple": Severity.INFO,
+        "http://localhost:4873/": Severity.LOW}
+    hx = by[f"http://{CORP}/npm/"]
+    assert "approved" in hx.title and "unencrypted" in hx.title
+    assert "--registry-allow" in hx.detail and "unencrypted" in hx.detail and "plain http" in hx.detail
+    assert "https" in hx.remediation and "Nothing to do" not in hx.remediation
+    # the fingerprint is the same as without the allow file (subject holds no grade)
+    plain = {_dest(x): x.fingerprint for x in _audit(h)}
+    assert plain[f"http://{CORP}/npm/"] == hx.fingerprint
+    # the stats count the approved-over-http finding (info ones aren't counted)
+    st: dict = {}
+    pkgsource.audit(h, st, env={}, allow=allow)
+    assert st["package_source_redirects"] == 2
+
+
+def test_registry_allow_http_in_repo_is_one_higher(tmp_path):
+    repo = tmp_path / "r"
+    _w(repo / ".npmrc", f"registry=http://{CORP}/\n")
+    _w(repo / "requirements.txt", f"--extra-index-url https://{CORP}/simple\nx==1\n")
+    allow = {CORP: "registry-allow"}
+    sev = {_dest(x): x.severity for x in pkgsource.audit_repo(repo, allow=allow) if x.rule == RULE}
+    assert sev == {f"http://{CORP}/": Severity.CRITICAL, f"https://{CORP}/simple": Severity.INFO}

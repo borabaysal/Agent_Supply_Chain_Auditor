@@ -291,7 +291,8 @@ def run(argv: list[str]) -> int:
     p.add_argument("--no-package-source-redirect", action="store_true",
                    help="skip repo configs that point pip, uv, Poetry, npm, Yarn or Cargo at another registry")
     p.add_argument("--registry-allow", type=Path, action="append", default=[], metavar="FILE",
-                   help="package registry hosts you approve (one per line, # comments): reported as info only")
+                   help="package registry hosts you approve (one per line, # comments): reported as info over "
+                        "https; plain http stays high")
     args = p.parse_args(argv)
     started = time.time()
     if args.ocsf and ("json" if args.json else args.format) != "ndjson":

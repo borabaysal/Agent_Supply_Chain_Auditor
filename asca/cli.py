@@ -202,7 +202,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "point installs at another registry (config.package-source-redirect)")
     p.add_argument("--registry-allow", type=Path, action="append", default=[], metavar="FILE",
                    help="package registry hosts you approve, e.g. your company mirror (one per line, # comments): "
-                        "config.package-source-redirect reports them as info only (repeatable)")
+                        "config.package-source-redirect reports them as info over https; plain http stays high "
+                        "(repeatable)")
     p.add_argument("--no-dev-credentials", action="store_true",
                    help="skip developer credential files (.npmrc, .pypirc, pip.conf, .netrc, Docker, Azure CLI, "
                         "Hugging Face, .git-credentials)")

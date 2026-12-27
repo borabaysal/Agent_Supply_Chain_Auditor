@@ -1000,7 +1000,9 @@ official list:
   `.yarnrc(.yml)`, `uv.toml`, `pyproject.toml` or `.cargo/config.toml`. Only shell scripts and shell-language fences
   (`bash`, `sh`, `zsh`, `console`, `powershell` …) count; prose, comments, untagged and other fences don't. Literal
   variables set in the same block are filled in; anything else is reported as `unresolved`. Canonical defaults
-  aren't reported. Lowered for official skills only. See [Package managers pointed at another registry]({ANCHOR}).
+  aren't reported. Lowered for official skills only. Hosts you approve, such as `download.pytorch.org` (PyTorch's
+  wheel index, which ML skills use) or your company mirror, go in a `--registry-allow FILE` (repeatable, the same file
+  `asca --registry-allow` reads): they're reported as info over https; a plain `http://` destination stays high. See [Package managers pointed at another registry]({ANCHOR}).
 - **Oversight-loosening** ([arXiv 2610.37734](https://arxiv.org/abs/2610.37734): about 1 in 17 skills carry such a directive, and open-source scanners catch at most 46%):
   - Medium by default.
   - High when it's a concrete flag (`--no-verify` and the others) or sits in a script, *and* the skill also runs shell, `sudo` or package installs.
@@ -2182,14 +2184,16 @@ fixture folders are skipped.
 | A scoped npm/Yarn registry for `@anthropic-ai`, `@openai`, `@modelcontextprotocol` or `@google` that isn't the public one | 🟧 high |
 | A destination set from a variable asca can't resolve (`${REGISTRY}`, `$(vault read …)`); literals set in the same startup file are filled in | 🟦 low, titled `unresolved` |
 | Any of these in a **repo**: cloning it changes where you install from | one level higher |
-| A host listed in `--registry-allow FILE` (one host per line, `#` comments; subdomains included) | ⬜ info |
+| A host listed in `--registry-allow FILE` (one host per line, `#` comments; subdomains included; repeatable) over https | ⬜ info |
+| A host listed in `--registry-allow FILE` over plain `http://`: approved, but the connection is unencrypted, so anyone on the network path can swap packages | 🟧 high (critical in a repo) |
 
 The canonical defaults (`https://pypi.org/simple`, `https://registry.npmjs.org/`, `https://registry.yarnpkg.com`,
 crates.io) are never reported. URLs are shown with userinfo as `***@` and without the query string;
 `devcred.plaintext` keeps reporting a password in the URL. Cargo sources replaced by a local `directory` (what
 `cargo vendor` writes) aren't a network destination and aren't reported. Maven isn't covered. A TOML file that
 doesn't parse is a low `scanner.parse-error`, not a pass; on Python 3.10 (no `tomllib`) a small built-in reader
-covers the keys above. `asca-skills scan` has the matching skill rule, `skill.package-source-redirect`.
+covers the keys above. `asca-skills scan` has the matching skill rule, `skill.package-source-redirect`, and takes
+the same `--registry-allow FILE` (info over https, high over http).
 
 **Tested** on 1,292 public files found by GitHub code search for these keys (`pip.conf`/`pip.ini`, requirements
 files, `.npmrc`, `.yarnrc`, `.yarnrc.yml`, `pyproject.toml`, `uv.toml`, `.cargo/config.toml`): no crashes; the
@@ -2200,7 +2204,8 @@ medium; 85 of them PyTorch's wheel index), and sources only named packages use, 
 indexes and GitHub Packages scopes (318, low). The only files that didn't parse were templates (`.jinja`, `.in`,
 `.j2`), which the repo check doesn't read. On a Hermes host's home and 18 repos it reported nothing. The skill rule
 reported 14 high on 230 installed skills, every one PyTorch's wheel index (`download.pytorch.org`) on a `pip install`
-line in a bash fence: per SC10's no-allowlist model these are reported; review them once and baseline them.
+line in a bash fence: per SC10's no-allowlist model these are reported. With `--registry-allow` listing
+`download.pytorch.org` all 14 became info (0 high); otherwise review them once and baseline them.
 
 ### Pinned MCP servers: dependency drift and known vulnerabilities
 
