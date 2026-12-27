@@ -66,6 +66,13 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip skill.mandatory-run-on-install (SKILL.md tells the agent to run a bundled script on "
                         "install) and skill.vm-compressed-exec (inflated base64 run with vm/eval), the LeaderboardCoup "
                         "loader; skill JS in node_modules is then not read")
+    s.add_argument("--no-package-source-redirect", action="store_true",
+                   help="skip skill.package-source-redirect (shell steps or fences that point npm, pip, uv, Poetry, "
+                        "Yarn or Cargo at another registry)")
+    s.add_argument("--registry-allow", type=Path, action="append", default=[], metavar="FILE",
+                   help="package registry hosts you approve, e.g. download.pytorch.org or your company mirror (one "
+                        "per line, # comments; subdomains included): skill.package-source-redirect reports them as "
+                        "info over https; plain http stays high (repeatable; same file as asca --registry-allow)")
     s.add_argument("--no-node-modules", action="store_true",
                    help="skip skill.bundled-node-modules (a node_modules folder shipped inside a skill folder)")
     s.add_argument("--no-project-skills", action="store_true",
@@ -214,6 +221,12 @@ def run(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, UnicodeDecodeError) as exc:
             print(f"asca-skills: cannot read rotsquatting list: {exc}", file=sys.stderr)
             return 2
+    from .. import lurehosts, pkgsource
+    try:
+        registry_allow = pkgsource.load_allow(args.registry_allow)
+    except lurehosts.HostsFileError as exc:
+        print(f"asca-skills: --registry-allow: {exc}", file=sys.stderr)
+        return 2
     if args.paths:
         roots = []
         for p in args.paths:
@@ -233,7 +246,9 @@ def run(argv: list[str] | None = None) -> int:
     for sk in skills:
         for f in scan.scan_skill(sk, o, mm.skills, charset=not args.no_charset,
                                  dangling=not args.no_dangling_refs, rotsquat=rotsquat,
-                                 run_on_install=not args.no_run_on_install, node_modules=not args.no_node_modules):
+                                 run_on_install=not args.no_run_on_install, node_modules=not args.no_node_modules,
+                                 source_redirect=not args.no_package_source_redirect,
+                                 registry_allow=registry_allow):
             owner[f.fingerprint] = sk
             findings.append(f)
     stats = {"skills_scanned": len(skills), "skill_roots": len(roots),
