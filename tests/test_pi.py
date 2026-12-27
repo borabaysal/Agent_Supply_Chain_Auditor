@@ -431,7 +431,7 @@ def test_agent_list_reads_the_npm_package(tmp_path):
     assert [(i["agent"], i["version"]) for i in inst] == [("pi", "1.12.0")]
     rows = discovery.collect(tmp_path / "home", installs=inst, app_dirs=[])
     assert [(r["name"], r["kind"]) for r in rows] == [("Pi", "CLI")]
-    assert agentvers.audit({}, installs=inst) == []           # no advisory rows bundled yet
+    assert agentvers.audit({}, installs=inst) == []           # 1.12.0 is past every bundled fix
     assert "npm install -g --prefix" in agentvers.install_method(inst[0]["where"])["upgrade"]
 
 

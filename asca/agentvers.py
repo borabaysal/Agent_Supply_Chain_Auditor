@@ -9,7 +9,7 @@ Installed versions are read from files only; no agent binary is ever run:
 | Codex | ``@openai/codex/package.json``; Homebrew ``Cellar``/``Caskroom`` ``codex/<version>`` |
 | Gemini CLI | ``@google/gemini-cli/package.json``; Homebrew ``gemini-cli/<version>`` |
 | goose | Homebrew ``block-goose-cli/<version>`` (the curl installer leaves no version on disk) |
-| Pi | ``@earendil-works/pi-coding-agent/package.json`` (the package name checked on registry.npmjs.org) |
+| Pi | ``@earendil-works/pi-coding-agent/package.json`` (the package name checked on registry.npmjs.org); the old, deprecated ``@mariozechner/pi-coding-agent/package.json`` as its own row |
 | OpenCode | ``opencode-ai/package.json`` (1.x) and ``@opencode/cli/package.json`` (2.x); Homebrew ``opencode``/``opencode-v2`` (the curl installer's ``~/.opencode/bin`` has no version on disk) |
 | Continue CLI | ``@continuedev/cli/package.json`` (the ``cn`` command) |
 | Claude Desktop | ``Claude.app/Contents/Info.plist`` (macOS) |
@@ -52,6 +52,15 @@ AGENTS: dict[str, dict] = {
     "pi": {"label": "Pi", "npm": "@earendil-works/pi-coding-agent", "repos": ("earendil-works/pi",),
            "repo_packages": {"@earendil-works/pi-coding-agent"}, "brew": (),
            "upgrade": "`npm install -g @earendil-works/pi-coding-agent@latest`", "bin": "pi"},
+    # Pi's old npm name: deprecated on npm ("please use @earendil-works/pi-coding-agent instead going forward"), last
+    # release 0.73.1. Its own row (not npm_alt) because the advisories give it its own ranges and no patched version,
+    # and GHSA-mqxh-6gq7-558m doesn't list it; the fix is moving to the new name ("renamed_to").
+    "pi-mariozechner": {"label": "Pi (@mariozechner/pi-coding-agent)", "npm": "@mariozechner/pi-coding-agent",
+                        "repos": ("earendil-works/pi",), "repo_packages": {"@mariozechner/pi-coding-agent"},
+                        "brew": (), "renamed_to": "pi", "last_release": "0.73.1",
+                        "deprecated": "please use @earendil-works/pi-coding-agent instead going forward",
+                        "upgrade": "`npm uninstall -g @mariozechner/pi-coding-agent && "
+                                   "npm install -g @earendil-works/pi-coding-agent@latest`", "bin": "pi"},
     "opencode": {"label": "OpenCode", "npm": "opencode-ai", "npm_alt": ("@opencode/cli",),
                  "repos": ("anomalyco/opencode",), "repo_packages": {"opencode-ai", "@opencode/cli", "opencode"},
                  "brew": ("opencode", "opencode-v2"),
@@ -460,6 +469,28 @@ def _fix(spec: dict, inst: dict, target: str, newer: dict | None) -> str:
     return f"Upgrade {spec['label']}{to}: {spec['upgrade']}."
 
 
+def _renamed_fix(spec: dict, inst: dict, newer: dict | None) -> str:
+    """Fix for a package that moved to a new npm name and got no patched release under the old one: move to the
+    new name, at the newest fixed version across the new name's bundled rows (not only the ones this copy matches)."""
+    key = spec["renamed_to"]
+    new = AGENTS[key]
+    _, table = bundled()
+    fixes = [f for f in (_first_version(r.get("fixed", "")) for r in table.get(key, []) + CURATED.get(key, [])) if f]
+    target = max(fixes, key=parse) if fixes else ""
+    m = install_method(inst["where"])
+    remove = m.get("remove") or f"npm uninstall -g {spec['npm']}"
+    install = (m["upgrade"].replace(f"{spec['npm']}@latest", f"{new['npm']}@latest") if m.get("upgrade")
+               else f"npm install -g {new['npm']}@latest")
+    head = (f"{spec['npm']} has no fixed release: Pi moved to {new['npm']}, and npm marks the old name deprecated "
+            f"(\"{spec['deprecated']}\"), so its last release, {spec['last_release']}, is still affected.")
+    if newer:
+        which = f" `which -a {spec['bin']}` lists the copies on your PATH in the order they run." if spec.get("bin") else ""
+        return (f"{head} {new['npm']} {newer['version']} is also installed at {newer['where']}.{which} "
+                f"Remove this old copy: `{remove}`.")
+    to = f" {target} or later" if target else ""
+    return f"{head} Move to {new['npm']}{to} (uninstall first, both install a `{spec.get('bin', 'pi')}` command): `{remove} && {install}`."
+
+
 def finding(inst: dict, rows: list[dict], reviewed: str, newer: dict | None = None) -> Finding:
     spec = AGENTS[inst["agent"]]
     rows = sorted(_merge(rows), key=lambda r: (-int(_SEV.get(r["severity"], Severity.MEDIUM)), r["id"]))
@@ -477,7 +508,9 @@ def finding(inst: dict, rows: list[dict], reviewed: str, newer: dict | None = No
     repo_only = sorted(r["id"] for r in rows if all("repository advisory" in s for s in r["sources"] if s))
     ids_key = hashlib.sha256(",".join(sorted(r["id"] for r in rows)).encode()).hexdigest()[:8]
     mitigations = [r["mitigation"] for r in rows if r.get("mitigation") and not _first_version(r.get("fixed", ""))]
-    if not target and mitigations:      # nothing to upgrade to yet: the advisories' own mitigations are the fix
+    if spec.get("renamed_to"):         # old package name with no patched release: move to the new name
+        fix = _renamed_fix(spec, inst, newer)
+    elif not target and mitigations:      # nothing to upgrade to yet: the advisories' own mitigations are the fix
         fix = " ".join(dict.fromkeys(mitigations))
     else:
         fix = (_fix(spec, inst, target, newer)
@@ -520,8 +553,13 @@ def audit(stats: dict, *, use_online: bool = False, home: Path | None = None, in
                                    remediation="Check network access to osv.dev / api.github.com; set "
                                                "ASCA_GITHUB_TOKEN if rate-limited."))
         if rows:
-            newer = max((o for o in installs if o["agent"] == inst["agent"] and o is not inst
-                         and parse(o["version"]) and parse(o["version"]) > parse(inst["version"])),
-                        key=lambda o: parse(o["version"]), default=None)
+            moved = AGENTS[inst["agent"]].get("renamed_to")
+            if moved:       # any copy under the new name is "newer" than the old name's copy
+                newer = max((o for o in installs if o["agent"] == moved and parse(o["version"])),
+                            key=lambda o: parse(o["version"]), default=None)
+            else:
+                newer = max((o for o in installs if o["agent"] == inst["agent"] and o is not inst
+                             and parse(o["version"]) and parse(o["version"]) > parse(inst["version"])),
+                            key=lambda o: parse(o["version"]), default=None)
             out.append(finding(inst, rows, reviewed, newer))
     return out
