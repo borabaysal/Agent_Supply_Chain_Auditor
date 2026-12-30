@@ -34,7 +34,7 @@ What runs (all static; nothing in the repo is executed, git is never run):
 - AI Hulud: one command or a > 1 MB repo script started from several agents' auto-run files, AIR's kit blob
   hashes, ``deploy-pipeline-action`` workflow steps and the stolen-token commit marker (asca.autorunfanout)
 - ``requirements*.txt``, ``uv.lock``, ``poetry.lock``, ``Pipfile.lock`` and ``pdm.lock`` pinning a known-malicious Python
-  release such as hijacked pymilvus 3.0.6 (asca.pypins)
+  release such as hijacked pymilvus 3.0.6 or adalflow 1.1.5-1.1.13 (asca.pypins)
 
 A folder without ``.git`` (a zip) is treated as if every file were committed. When PATH isn't a repo, the folders
 below it are searched for repos (4 levels, no symlinks, dependency folders skipped) and each one found is checked as

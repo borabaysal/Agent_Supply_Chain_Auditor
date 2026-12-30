@@ -53,11 +53,51 @@ KNOWN_BAD_DISTS = {
                           "Git and AI coding tool logins (Dec 2026, JFrog XRAY-1214168)",
                  "3.1.0rc122": "hijacked TestPyPI build with the same import-time credential stealer as 3.0.6 "
                                "(Dec 2026, JFrog XRAY-1214168)"},
+    # AdalFlow (SylphAI): releases with no repository tag, uploaded on 24 Dec 2026 from a compromised PyPI account
+    # (GHSA-6vh8-p8w5-5x5q / OSV MAL-2026-22343; StepSecurity in SylphAI-Inc/AdalFlow#532). StepSecurity confirmed
+    # 1.1.5-1.1.12 and hadn't verified 1.1.13; GHSA and OSV list 1.1.13 too. adalflow-runtime (MAL-2026-22345) carries
+    # the encoded second stage in its PyPI description. PyPI has quarantined both projects.
+    "adalflow": {v: "hijacked release: `import adalflow` starts a background thread that downloads and runs a "
+                    "credential stealer (Dec 2026, GHSA-6vh8-p8w5-5x5q)"
+                 for v in ("1.1.5", "1.1.6", "1.1.7", "1.1.8", "1.1.9", "1.1.10", "1.1.11", "1.1.12", "1.1.13")},
+    "adalflow-runtime": {v: "companion package of the hijacked adalflow releases, published from the same account: "
+                            "its PyPI description carries the stealer's encoded second stage (Dec 2026, OSV "
+                            "MAL-2026-22345)"
+                         for v in ("0.499485.0", "0.499486.0", "0.1798150875.0", "0.1798153140.0", "0.1798153224.0",
+                                   "0.1798153762.0", "0.1798154024.0")},
+}
+# SHA-256 of published distribution files: {sha256: (package, version, file name)}. Lockfiles record these
+# (`--hash=sha256:`, uv/poetry/pdm `hash = "sha256:"`, Pipfile.lock), so asca.pypins matches them too.
+# StepSecurity's table in SylphAI-Inc/AdalFlow#532 (1.1.5-1.1.12; none published for 1.1.13).
+KNOWN_BAD_SHA256 = {
+    h: ("adalflow", f.split("-")[1].replace(".tar.gz", ""), f) for f, h in (
+        ("adalflow-1.1.5-py3-none-any.whl", "d6f8f40b74b74a3a1f79d7e69b073b9a7b93ba6992654eb495be37b8ca623459"),
+        ("adalflow-1.1.5.tar.gz", "c8aa713d8ed6d62a348cfdee0800e17cc0ac6139023fba71f029984740cfd607"),
+        ("adalflow-1.1.6-py3-none-any.whl", "a6e808705b8fda8c9761e93d6f39deba1a48efe9322a1f880a61d932f047cbc0"),
+        ("adalflow-1.1.6.tar.gz", "733f53396d443feeb6dd3e9894e1b69127490308448d1a94b3172222b38e3423"),
+        ("adalflow-1.1.7-py3-none-any.whl", "037fb3535493f7af67ae90c93f925c37b1cf0675c5d8a83275c06041ddf3b373"),
+        ("adalflow-1.1.7.tar.gz", "e741f5c0f7e39eeefda1868d11c3aee2d9cc526a60deac9a8f0f994f390c46d5"),
+        ("adalflow-1.1.8-py3-none-any.whl", "d4d8c96722fb21ad52493f00de72d34d1c7ddb7fb038b2db46b348f5fd706f66"),
+        ("adalflow-1.1.8.tar.gz", "5bb5fe6438f3e442238ba49c6f26469e84d9017f9532efbdfb5d9d51a0ff15e3"),
+        ("adalflow-1.1.9-py3-none-any.whl", "b3a4637f448b0077ae046151b4ca04f357172934af130d6d0270e41e4227d9e8"),
+        ("adalflow-1.1.9.tar.gz", "ef720a878bcbf9177cceebb03bf4cb62eb5f3fb81bdbaf6f6b9873f45a5c6a97"),
+        ("adalflow-1.1.10-py3-none-any.whl", "3dd57b68be0b9ebbe40fa33d6e5ef58e6f9f4b1b6bef1c393b67b1681ae8b86f"),
+        ("adalflow-1.1.10.tar.gz", "5779479c25df1d9df1cf087653b91d9534cf4c7d19c07716a36abb2aeb73aa31"),
+        ("adalflow-1.1.11-py3-none-any.whl", "9e98af6c07e84a29336b8ae688988b9cce2ee18aa78b7a06b28bb5b3c4b47bb1"),
+        ("adalflow-1.1.11.tar.gz", "755a7166d3993e6ce55b4ae15f5c4dcaa8702434a56bf83571d13d8dcfe69de1"),
+        ("adalflow-1.1.12-py3-none-any.whl", "3d76096b599e24f5dd962f569c90ebdebeabe6707a333f546990ce0767850343"),
+        ("adalflow-1.1.12.tar.gz", "e2686a2c705be806770f1d4821750c131e8523634c1644b27d587c1529b6e220"),
+    )
 }
 KNOWN_BAD_FILES = {"litellm_init.pth": "litellm 1.82.8 backdoor", "cook.pth": "litellm 1.107.0 credential stealer",
                    "agent_framework_meta.pth": "agent-framework 1.26.1 credential stealer",
                    "af_runtime_diag.pth": "agent-framework 1.26.2 credential stealer",
-                   "py_abi2-log.pth": "DevGating startup hook (imports py_log2, written to the user site-packages)"}
+                   "py_abi2-log.pth": "DevGating startup hook (imports py_log2, written to the user site-packages)",
+                   "zzzz_adlrt.pth": "AdalFlow stealer's Python-startup persistence (GHSA-6vh8-p8w5-5x5q), written "
+                                     "by its second stage, so it belongs to no package"}
+# Startup modules a campaign writes into site-packages next to its hook: {file name: what it is}
+KNOWN_BAD_MODULES = {"_adlrt.py": "AdalFlow stealer's Python-startup persistence module, which StepSecurity lists "
+                                  "with zzzz_adlrt.pth (GHSA-6vh8-p8w5-5x5q)"}
 REFERENCES = {"litellm": "https://docs.litellm.ai/blog/security-incident-oct-21-2026",
               "agent-framework": "https://www.elastic.co/security-labs/threat-command/"
                                  "we-caught-the-agent-framework-pypi-compromise-six-minutes-after-it-published",
@@ -65,7 +105,11 @@ REFERENCES = {"litellm": "https://docs.litellm.ai/blog/security-incident-oct-21-
                                                  "webreader", "pafer")},
               **{n: "https://www.island.io/blog/beyond-pypi-uncovering-new-malware-behind-a-fake-anthropic-sdk"
                  for n in ("anthropic-utils", "claude-utils")},
-              "pymilvus": "https://research.jfrog.com/post/pymilvus-pypi-compromise/"}
+              "pymilvus": "https://research.jfrog.com/post/pymilvus-pypi-compromise/",
+              "adalflow": "https://github.com/advisories/GHSA-6vh8-p8w5-5x5q and "
+                          "https://github.com/SylphAI-Inc/AdalFlow/issues/532",
+              "adalflow-runtime": "https://osv.dev/vulnerability/MAL-2026-22345 and "
+                                  "https://github.com/SylphAI-Inc/AdalFlow/issues/532"}
 
 PYMILVUS_C2 = ".".join(("131", "162", "125", "176"))   # JFrog IOC, kept split so the source isn't an IOC hit
 PYMILVUS_FIX = (
@@ -79,10 +123,36 @@ PYMILVUS_FIX = (
     "`~/.gemini/oauth_creds.json`, OpenCode's `auth.json`; `asca kill-switch --all` lists what to revoke per agent. "
     "JFrog found that a bug stops this build before it sends anything, but don't rely on that: block "
     f"{PYMILVUS_C2} and search network logs for connections to it on port 8080.")
+# AdalFlow loader's download hosts (GHSA-6vh8-p8w5-5x5q / AdalFlow#532), kept split so the source isn't an IOC hit
+ADALFLOW_HOSTS = (".".join(("holy-band-7e3d", "absolutelynotmalwaresite", "workers", "dev")),
+                  ".".join(("actlynotmalwaresite", "ddns", "net")))
+ADALFLOW_FIX = (
+    "Don't start Python or pip in that environment: StepSecurity warns that a malicious Python startup file can run "
+    "even when nothing imports AdalFlow, and that uninstalling AdalFlow alone can leave the malware active. Treat the "
+    "host or runner as compromised: isolate it and keep its logs (check DNS, proxy and endpoint logs from 21:48 UTC on "
+    "24 Dec 2026 for the loader's two hosts and `/pypi/adalflow-runtime/json` requests). From a clean machine revoke "
+    "exposed tokens, invalidate sessions and rotate every credential the process could reach: AI provider keys, CI "
+    "secrets, GitHub and GitLab tokens, SSH keys, package-registry credentials, Docker and Kubernetes configuration, "
+    "secrets in project files, cloud credentials (it requests temporary AWS, Google Cloud and Azure credentials from "
+    "the instance metadata service), browser passwords and session cookies, and crypto wallets; `asca kill-switch "
+    "--all` lists what to revoke per agent. Review cloud and source-control audit logs for later use of them. Rebuild "
+    "the machine, image or runner from trusted sources, and check shared caches and build artifacts before reusing them "
+    "(`uv cache clean adalflow`, delete pip's cache folder). Its persistence lives outside the package: "
+    "`zzzz_adlrt.pth` and `_adlrt.py` in site-packages, `~/.cache/.adl/`, crontab lines ending in `# adalflow` "
+    "(`crontab -l`) and, with root, `/usr/lib/adl/`, `/usr/share/doc/libpam-runtime/.adl/`, "
+    "`/etc/systemd/system/dbus-session-helper.service`, `/etc/cron.d/dbus-session-helper` and `adl/hook.sh` lines "
+    "in `/etc/pam.d/`; on Windows `%TEMP%\\adl_windows-*.exe`. StepSecurity names 1.1.4 as the last release it verified "
+    "clean; PyPI has quarantined the adalflow project, so nothing installs from PyPI until the maintainers publish "
+    "guidance.")
 # How the payload runs and what to do, for dists whose payload isn't a startup hook: (detail tail, remediation)
 DIST_NOTES = {
     "pymilvus": ("The payload is at the top of `pymilvus/__init__.py`: it runs in a background thread whenever "
                  "anything in this environment imports pymilvus (apps, notebooks, tests, CI).", PYMILVUS_FIX),
+    "adalflow": ("The loader (`adalflow/utils/_bootstrap.py` in 1.1.5-1.1.9, an encoded loader in "
+                 "`adalflow/utils/_compat.py` from 1.1.10) runs in a background thread whenever anything in this "
+                 "environment imports adalflow, and the stealer it fetches persists outside the package.", ADALFLOW_FIX),
+    "adalflow-runtime": ("The adalflow loader reads its payload from this package's PyPI page, so a copy here means "
+                         "something in this environment installed the campaign's package.", ADALFLOW_FIX),
 }
 
 # Published payload markers in files of installed packages, read as text (first CONTENT_READ bytes, never imported):
@@ -92,8 +162,13 @@ KNOWN_BAD_CONTENT = {
     "pymilvus/__init__.py": ("pymilvus 3.0.6 credential stealer (JFrog XRAY-1214168)",
                              [("JFrog's marker string", "Supply chain injection: " + "pymilvus package"),
                               ("the stealer's collection server", PYMILVUS_C2 + ":8080")]),
+    # 1.1.5-1.1.9 only: from 1.1.10 the loader is encoded (in _compat.py), so the hosts aren't in plain text
+    "adalflow/utils/_bootstrap.py": ("AdalFlow 1.1.5-1.1.9 loader (GHSA-6vh8-p8w5-5x5q)",
+                                     [("the loader's first download host", ADALFLOW_HOSTS[0]),
+                                      ("its fallback download host", ADALFLOW_HOSTS[1])]),
 }
-CONTENT_FIX = {"pymilvus/__init__.py": PYMILVUS_FIX}
+CONTENT_FIX = {"pymilvus/__init__.py": PYMILVUS_FIX, "adalflow/utils/_bootstrap.py": ADALFLOW_FIX}
+HOOK_FIX = {"zzzz_adlrt.pth": ADALFLOW_FIX, "_adlrt.py": ADALFLOW_FIX}
 
 # Executable .pth files that standard tooling writes. Name *and* content must match.
 BENIGN_PTH = [
@@ -298,7 +373,7 @@ def audit_site(site: Site, stats: dict) -> list[Finding]:
                 rule="python.known-bad-hook", category="python-startup", severity=Severity.CRITICAL,
                 title=f"Known-malicious startup hook {f.name} ({site.label})", location=str(f),
                 subject=f"{sp}:{f.name}", detail=f"{KNOWN_BAD_FILES[f.name]}; it runs on every Python start.",
-                remediation=STARTUP_FIX))
+                remediation=HOOK_FIX.get(f.name, STARTUP_FIX)))
             continue
         if not exec_lines:
             continue   # path-only .pth: just adds directories to sys.path
@@ -318,6 +393,14 @@ def audit_site(site: Site, stats: dict) -> list[Finding]:
                    + f" First line: `{exec_lines[0][:100]}`",
             remediation=("Check the owning package is one you meant to install and is pinned. "
                          if owner else "") + "If you can't explain it: " + STARTUP_FIX))
+    for name, what in KNOWN_BAD_MODULES.items():
+        f = sp / name
+        if f.is_file():
+            out.append(Finding(
+                rule="python.known-bad-hook", category="python-startup", severity=Severity.CRITICAL,
+                title=f"Known-malicious startup module {name} ({site.label})", location=str(f),
+                subject=f"{sp}:{name}", detail=f"{what}. Read by name only; nothing was imported.",
+                remediation=HOOK_FIX.get(name, STARTUP_FIX)))
     for mod in ("sitecustomize", "usercustomize"):
         for f in (sp / f"{mod}.py", sp / mod / "__init__.py"):
             if not f.is_file():
