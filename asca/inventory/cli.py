@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .. import __version__, report
 from ..model import Finding, Severity
-from . import collect, diff
+from . import collect, diff, permsurface
 from .hashing import MiB, Budget, Limits
 from .. import fsutil
 
@@ -45,6 +45,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--home", type=Path, default=Path.home(), help="home dir to discover IDEs/agents in")
     p.add_argument("--hermes-home", type=Path, help="Hermes data dir (default $HERMES_HOME or ~/.hermes)")
     p.add_argument("--no-hermes", action="store_true")
+    p.add_argument("--hermes-install", type=Path,
+                   help="Hermes install dir, for its version in the upgrade permission diff (default: found like asca)")
     p.add_argument("--no-skills", action="store_true", help="don't inventory agent skills")
     p.add_argument("--ide-dir", action="append", default=[], metavar="LABEL=PATH",
                    help="extra extensions folder, e.g. trae=~/.trae/extensions (repeatable)")
@@ -214,6 +216,22 @@ def run(argv: list[str] | None = None) -> int:
     findings: list[Finding] = diff.state_findings(col.items, known_bad)
     if not first_run:
         findings += diff.diff(prev_items, col.items, approved=approved, same_limits=same_limits)
+    # effective permission surface per agent version (inventory.upgrade-permission-diff); a state file written
+    # before it existed has no "permissions" key, so the first run with it learns silently
+    prev_perms = prev_state.get("permissions") if isinstance(prev_state.get("permissions"), dict) else None
+    perms = prev_perms
+    try:
+        install = None if args.no_hermes else (args.hermes_install or permsurface.default_hermes_install())
+        perms = permsurface.collect(args.home, hermes_home, hermes_install=install)
+        if not first_run:
+            findings += permsurface.diff(prev_perms, perms)
+    except OSError as exc:
+        findings.append(Finding(rule="scanner.check-skipped", category="scanner", severity=Severity.LOW,
+                                title="Upgrade permission diff stopped early: the system refused access to a path",
+                                location=str(getattr(exc, "filename", "") or "permsurface"), subject="permsurface",
+                                detail=f"{type(exc).__name__}: {exc.strerror or exc}. The last recorded permission "
+                                       f"settings are kept for the next run.",
+                                remediation="Run asca as the user who owns the agent's settings files."))
     for loc, msg in col.errors:
         findings.append(Finding(rule="scanner.parse-error", category="scanner", severity=Severity.HIGH,
                                 title=f"Couldn't read {Path(loc).name}", location=loc, subject=loc, detail=msg,
@@ -271,6 +289,7 @@ def run(argv: list[str] | None = None) -> int:
             return 2   # state not saved: the same changes alert again next run
     new_state = {"version": STATE_VERSION, "generated_at": generated, "limits": limits.to_dict(),
                  "items": {i.key: i.to_dict() for i in col.items},
+                 "permissions": perms or {},
                  # keep known-bad / persistent findings from re-alerting every day in `change` mode
                  "alerted": sorted(alertable)}
     _write_private(state_file, json.dumps(new_state, indent=1, ensure_ascii=False) + "\n")

@@ -1298,6 +1298,7 @@ python3 -m asca inventory --baseline ~/.config/asca/inventory-baseline.json
 | Desktop agent apps (macOS) | `/Applications`, `~/Applications`: Claude Desktop, ChatGPT, Codex, Meta Muse | version (short + build), signing Team ID as publisher (read from the code signature, not verified), hash of the CodeDirectory |
 | Agent guardrails | Claude Code `permissions.deny` in `~/.claude/settings*.json`, managed settings and, with `--repos DIR`, each repo's `.claude/settings*.json`; `.env` lines in each repo's `.gitignore`, `.cursorignore`, `.qwenignore`, `.crushignore`, `.geminiignore`, `.aiderignore` | one item per rule or line; credential rules (`.env`, `.ssh`, `.aws` …) noted |
 | Local models and LoRA adapters | Hugging Face hub cache (`HF_HUB_CACHE`, `HF_HOME/hub`, `~/.cache/huggingface/hub`), Ollama (`OLLAMA_MODELS`, `~/.ollama/models`) | HF org / Ollama namespace as publisher, revision (commit or manifest digest), hash over the content hashes the cache stores files under; an `adapter_config.json` makes it a `model-adapter` with its base model noted. A new publisher, a publisher change, or files changing under the same revision (`inventory.tamper`) alert like any other item. Weights are never read here. |
+| Agent permission settings, per agent version | every agent whose version asca reads (Claude Code, Codex, Gemini CLI, goose, Pi, OpenCode, Continue CLI, Claude Desktop, Hermes, Kiro Crew) | stored in `state.json` under `permissions`, not as items; see [upgrade permission diff](#upgrade-permission-diff) |
 
 Each extension and plugin is hashed over its **code and manifests** (JS/TS, Python, shell,
 native binaries, `package.json`, `plugin.yaml`…), not docs or images. Skills are hashed over all
@@ -1319,8 +1320,10 @@ still compared like for like, and it's listed as a LOW `hash-budget` finding.
 | Extension switched from marketplace to side-loaded VSIX | 🟨 medium |
 | Claude Code deny rule removed (`inventory.deny-removed`): high when it protected credentials. A permission answer from a plugin hook or relay can delete deny rules, and the deletion looks like your own edit ([arXiv 2611.32195](https://arxiv.org/abs/2611.32195)) | 🟧 high / 🟨 medium |
 | `.env` guard line removed from an ignore file (`inventory.guard-removed`); agents have deleted these before reading or committing the key (Apiiro) | 🟨 medium |
+| Agent upgraded and something now runs without asking: a looser approval/sandbox mode (set by you or a new version default), new allow rules or MCP auto-approvals, deny rules or hooks gone (`inventory.upgrade-permission-diff`) | 🟨 medium |
+| Agent upgraded and its permission settings changed otherwise (tighter, or the old default is unknown) | 🟦 low |
 | Bundled Hermes skill edited locally | 🟦 low |
-| Version updated, your own skill edited, item removed | digest only, no alert |
+| Version updated, your own skill edited, item removed, agent upgraded with no permission change | digest only, no alert |
 
 - **Approving publishers:** `approved_publishers` in the `--baseline` file stops the
   new-publisher finding for publishers you trust. The new item itself is still reported.
@@ -1347,6 +1350,50 @@ still compared like for like, and it's listed as a LOW `hash-budget` finding.
 - **macOS (launchd):** see [docs/macos.md](docs/macos.md). It sets up the inventory together with the full audit and the skills scan.
 - **Linux:** `scripts/asca-daily.sh`, or a cron line such as
   `15 8 * * * cd ~/Projects/Agent_Supply_Chain_Auditor && python3 -m asca inventory --format none --telegram change --env-file ~/.config/asca/telegram.env`.
+
+### Upgrade permission diff
+
+Agent defaults move between releases with no config edit, so a routine upgrade can change what runs without asking.
+For each agent whose version asca reads, the inventory records the permission settings in effect and, when the version
+changes between runs, compares them before and after (`inventory.upgrade-permission-diff`, one finding per upgrade).
+The Telegram line reads like `Codex CLI 0.179.0 → 0.180.0: approval reviewer user → auto_review (eligible sessions)
+(default changed)`.
+
+| Agent | Recorded |
+|---|---|
+| Claude Code | `permissions.defaultMode` (managed settings win), `disableSkillShellExecution`, allow and deny/ask rules, user and managed hooks (hash of the command), guard hooks that won't run (from `agent.guard-hook-effective`) |
+| Codex | `approval_policy`, `sandbox_mode` (the active profile wins), `approvals_reviewer` |
+| Gemini CLI | user and managed hooks |
+| OpenCode | `permission` / `permissions` rules |
+| Hermes | `approvals.mode`, `approvals.deny` (hash of each entry); version from the install (`--hermes-install`, or found like `asca` does) |
+| Kiro Crew | built-in denied-command rules, version default only (asca doesn't read Kiro Crew's settings); version from the `kirocrew` dist-info (pipx, uv tool, or the installer's `~/.kiro/crew-venv`) |
+| every agent above | the MCP tools that run without asking, as `mcp.effective-approval` reports them |
+
+A setting you don't set takes the version's default from a curated table built only from vendor sources, each row
+citing its URL in `asca/inventory/permsurface.py`:
+
+| Agent | Setting | Default by version | Source |
+|---|---|---|---|
+| Claude Code | permission mode | `auto` from 2.1.284 ("on every plan and provider"); earlier it depended on plan and provider, so unknown | [CHANGELOG 2.1.284](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) |
+| Claude Code | skill shell execution | on from 2.1.91 (`disableSkillShellExecution` turns it off) | [CHANGELOG 2.1.91](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) |
+| Codex | approval reviewer | `user` before 0.175.0; `auto_review` for eligible sessions in 0.175.x; `user` in 0.176.0–0.179.x; `auto_review` for eligible `workspace-write` sessions from 0.180.0 | [schema 0.174.0](https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/core/config.schema.json), [#65236](https://github.com/openai/codex/pull/65236), [#66480](https://github.com/openai/codex/pull/66480), [0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0) |
+| Kiro Crew | built-in denied commands | on before 0.17.0, off from 0.17.0 | [v0.17.0](https://github.com/kirodotdev/KiroCrew/releases/tag/v0.17.0) |
+
+A version no row covers is reported as "default unknown", never guessed. For Codex, a config that rules auto review
+out (another `model_provider`, `features.guardian_approval = false`, `approval_policy` `never`/`untrusted`, a
+`read-only` or `danger-full-access` sandbox) keeps `user`.
+
+- **Medium** when something now runs without asking: a mode that approves without you (`auto`, `bypassPermissions`,
+  `acceptEdits`, Codex `never`/`danger-full-access`/`auto_review`, Hermes `smart`/`off`, Kiro's built-in denies
+  off), new allow rules or MCP auto-approvals, or deny rules, hooks or Hermes deny entries that are gone.
+- **Low** when the settings changed otherwise, or when the old default is unknown.
+- **Digest only** when nothing asca records changed.
+- **First run and older state files:** the settings are learned silently. A `state.json` written before this
+  existed has no `permissions` key, so upgrading asca doesn't report every agent as changed. An agent that's new
+  since the last run is learned too.
+- **Not covered:** Cursor and other IDE-hosted agents (asca doesn't read their app version), CLI flags such as
+  `--dangerously-skip-permissions` (they leave no file), server-managed settings, and defaults no vendor source
+  states.
 
 ## Agent config tamper and Python startup hooks (part of `asca`)
 
