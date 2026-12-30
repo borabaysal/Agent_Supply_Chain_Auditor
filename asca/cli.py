@@ -106,6 +106,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-python-data-pickles", action="store_true",
                    help="in the Python startup check, don't look for pickles that call eval/exec/os.system hidden in "
                         "installed packages' data files (DevGating)")
+    p.add_argument("--no-key-custody", action="store_true",
+                   help="skip the key custody map: third-party gateways, routers and observability services "
+                        "(PromptLayer, Helicone, Portkey, OpenRouter, LiteLLM, Langfuse, LangSmith, custom *_BASE_URL) "
+                        "that hold or receive your provider keys (access.key-custody)")
     p.add_argument("--no-trace-export", action="store_true",
                    help="skip tracing/telemetry exporters that send prompts or tool output off the machine (Claude Code "
                         "OpenTelemetry, Codex [otel], LangSmith/Langfuse) and literal tracing keys")
@@ -621,6 +625,12 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     if not args.no_mcp_approval:              # which MCP tools run without asking, and which setting causes it
         from . import mcpapproval
         findings += _guard(mcpapproval.audit)(Path.home(), home, stats, env=env_or_none)
+    custody = None
+    if not args.no_key_custody:               # PromptLayer (22 Dec 2026): third parties that hold or proxy your keys
+        from . import keycustody
+        custody = []
+        findings += _guard(keycustody.audit)(Path.home(), home, stats, env=env_or_none,
+                                             root=fsutil.NO_ROOT if args.home_only else Path("/"), collect_out=custody)
 
     if not args.no_agent_account:             # company or personal login per agent (email domain only)
         from . import accounttype
@@ -830,7 +840,7 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     targets["host_audit"] = True
     rep = Report(targets=targets, findings=findings, stats=stats, fail_on=fail_on,
                  generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), version=__version__,
-                 discovery=agents)
+                 discovery=agents, custody=custody)
 
     md_path = args.output.with_suffix(".md") if args.output.suffix != ".md" else args.output
     json_path = md_path.with_suffix(".json")
@@ -912,6 +922,10 @@ def _print_summary(rep: Report, md: Path, js: Path, took: float | None = None) -
         from . import discovery
         for line in discovery.text_lines(rep.discovery):
             print(line)
+        if rep.custody:
+            from . import keycustody
+            for line in keycustody.text_lines(rep.custody, compact=True):
+                print(line)
     for f in rep.failing[:15]:
         print(f"  [{f.severity.name}] {f.title}\n      {f.location}")
         if f.remediation:             # the fix used to be only in the report file; wrapped, never cut

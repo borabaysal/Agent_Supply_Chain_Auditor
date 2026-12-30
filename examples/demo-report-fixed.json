@@ -63,6 +63,7 @@
     "session_secrets_sent_to_provider": 0,
     "trace_exporters": 0,
     "mcp_silent_approvals": 0,
+    "key_custody_services": 0,
     "agent_accounts": 0,
     "agent_accounts_personal": 0,
     "user_hooks": 0,
@@ -153,6 +154,7 @@
       "fingerprint": "a1825bab6e99628a"
     }
   ],
+  "key_custody": [],
   "demo": {
     "asca_version": "0.17.0",
     "fixed": true,

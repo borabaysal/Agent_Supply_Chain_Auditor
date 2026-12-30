@@ -362,6 +362,50 @@ def _card(j: Job, now: datetime, root: Path | None = None) -> str:
             + (f"<div class='mut'><code>{e(_rel(j.path, root))}</code></div>" if j.path else "") + "</div>")
 
 
+_URL = re.compile(r"https://[^\s,;()<>`]+[^\s,;()<>`.]")
+
+
+def _linked(text: str) -> str:
+    """Escaped text with its https:// URLs as links (revoke pages)."""
+    out, pos = [], 0
+    for m in _URL.finditer(text or ""):
+        out += [e(text[pos:m.start()]), f'<a href="{e(m.group(0))}" rel="noreferrer noopener">{e(m.group(0))}</a>']
+        pos = m.end()
+    return "".join(out) + e((text or "")[pos:])
+
+
+def _custody_html(j: Job | None) -> str:
+    """Key custody (asca.keycustody, from the audit JSON): third parties holding or receiving your keys, with each
+    provider's revoke page."""
+    entries = (j.data.get("key_custody") if j and isinstance(j.data, dict) else None) or []
+    entries = [x for x in entries if isinstance(x, dict)]
+    if not entries:
+        return ""
+    h = ["<h2>Key custody: third parties holding your keys</h2>",
+         "<div class='mut'>Gateways, routers and observability services that receive a provider key through a base "
+         "URL, or hold your service key (and may hold provider keys you stored there). Names and masked values "
+         "only.</div>"]
+    for x in entries:
+        sev = x.get("severity") if x.get("severity") in SEV_RANK else "info"
+        rows = ""
+        for r in x.get("routes") or []:
+            keys = [k for k in ([r.get("key")] if r.get("key") else []) + list(r.get("keys") or []) if isinstance(k, dict)]
+            rows += (f"<tr><td>{e(r.get('via'))}</td><td><code>{e(r.get('var'))}</code>"
+                     + (f" <code>{e(r.get('base_url'))}</code>" if r.get("base_url") else "")
+                     + f"</td><td><code>{e(r.get('source'))}</code></td><td>"
+                     + ", ".join(f"{e(k.get('name'))} <code>{e(k.get('shown'))}</code>" for k in keys) + "</td></tr>")
+        inc = x.get("incident") if isinstance(x.get("incident"), dict) else None
+        rev = "".join(f"<dt>revoke</dt><dd>{_linked(str(v.get('steps', '')))}</dd>" for v in x.get("revoke") or []
+                      if isinstance(v, dict))
+        h.append(f"<div class='f'><h4><span class='pill sev {sev}'>{sev.upper()}</span><b>{e(x.get('service'))}</b>"
+                 f" <span class='mut'>{e(x.get('kind'))}</span></h4>"
+                 + (f"<div>{e(inc.get('name'))} incident: {e(inc.get('what'))} · {_linked(str(inc.get('source', '')))}"
+                    "</div>" if inc else "")
+                 + "<table><tr><th>how</th><th>setting</th><th>where</th><th>keys</th></tr>" + rows + "</table>"
+                 + (f"<dl>{rev}</dl>" if rev else "") + "</div>")
+    return "\n".join(h)
+
+
 def _trend(hist: list[dict]) -> str:
     if len(hist) < 2:
         return ""
@@ -485,6 +529,7 @@ def render(jobs: dict[str, Job], *, host: str, now: datetime, mem: dict, history
                  + "".join(_finding_html(f, j, mem, now) for j, f in later) + "</details>")
 
     h.append(blastradius.render(jobs, _fkey, mem, now, live or {}, e, _parse_time))
+    h.append(_custody_html(jobs.get("audit")))
 
     resolved = []
     for k, rec in mem["seen"].items():

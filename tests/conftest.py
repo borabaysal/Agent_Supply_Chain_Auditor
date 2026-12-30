@@ -369,6 +369,19 @@ def _no_host_pi_dirs(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_key_custody(monkeypatch):
+    """access.key-custody reads this shell's environment and /etc/environment: tests see only their own home unless
+    they pass env."""
+    from asca import keycustody
+    real = keycustody.audit
+
+    def isolated(home, hermes_home, stats, env=None, root=None, collect_out=None):
+        return real(home, hermes_home, stats, env={} if env is None else env,
+                    root=_fsutil.NO_ROOT if env is None else root, collect_out=collect_out)
+    monkeypatch.setattr(keycustody, "audit", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_localappdata(monkeypatch):
     """host.leaderboardcoup reads %LOCALAPPDATA% on Windows: tests see only their own home unless they pass env."""
     from asca import hostmalware

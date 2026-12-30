@@ -68,6 +68,7 @@ class Report:
     generated_at: str = ""
     version: str = ""
     discovery: list = field(default_factory=list)      # agents found on the host (asca.discovery)
+    custody: list | None = None                         # asca.keycustody entries (host audit only; None = not run)
 
     def active(self) -> list[Finding]:
         return [f for f in self.findings if not f.suppressed]

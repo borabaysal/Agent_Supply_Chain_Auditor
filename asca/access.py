@@ -805,6 +805,12 @@ def collect(home: Path, *, env: dict | None = None, root: Path = Path("/"), incl
          "any_process_counts": _counts(shared), "limits": LIMITS}
     if boundaries:
         _boundaries(d, home, env, short, root, repos or [], sbx_installs, totals, _dedupe(shared + readable))
+    from . import keycustody          # third parties that hold or receive these keys (PromptLayer, Dec 2026)
+    hh = Path(env["HERMES_HOME"]).expanduser() if env.get("HERMES_HOME") else home / ".hermes"
+    if fsutil.HOME_ONLY and not fsutil.inside(hh, home):    # --home-only: a $HERMES_HOME elsewhere isn't read
+        hh = home / ".hermes"
+    d["key_custody"] = keycustody.collect(home, env=env, hermes_home=hh if fsutil.is_dir(hh) else None, root=root,
+                                          include_env=include_env, now=now)
     return d
 
 
@@ -952,6 +958,9 @@ def text(d: dict) -> str:
         out += ["", "No agents found in this home folder."]
     if "boundaries" in d:
         out += _boundary_text(d)
+    if "key_custody" in d:
+        from . import keycustody
+        out += [""] + keycustody.text_lines(d["key_custody"], indent="")
     import textwrap
     out += ["", "Limits:"] + [textwrap.fill(x, 100, initial_indent="  - ", subsequent_indent="    ")
                               for x in d["limits"]]
@@ -988,6 +997,9 @@ def markdown(d: dict) -> str:
             out += ["", "## Mounts that re-expose credentials", ""]
             for f in d["boundary_findings"]:
                 out += [f"- **{f['severity']}** {f['title']} (`{f['location']}`): {f['detail']} Fix: {f['remediation']}"]
+    if "key_custody" in d:
+        from . import keycustody
+        out += [""] + keycustody.markdown(d["key_custody"])
     out += ["", "## Limits", ""] + [f"- {x}" for x in d["limits"]]
     return "\n".join(out) + "\n"
 
@@ -1090,7 +1102,8 @@ def main(argv: list[str]) -> int:
             print("asca access: telegram: missing bot token or chat id", file=sys.stderr)
             return 2
         ok, desc = report.send_telegram(drift_mod.telegram(findings, host=a.host_label or socket.gethostname(),
-                                                           alert_on=alert_on), token=token, chat_id=chat)
+                                                           alert_on=alert_on, custody=d.get("key_custody")),
+                                        token=token, chat_id=chat)
         print(f"asca access: telegram: {desc}", file=sys.stderr)
         if not ok:
             return 2   # state not saved: the same changes alert again next run
