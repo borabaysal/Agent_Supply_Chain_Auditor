@@ -194,6 +194,24 @@ def _no_host_guard_hooks(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_skill_shell(monkeypatch):
+    """agent.skill-shell-unrestricted reads the same managed sources as guardhook (/Library, /etc/claude-code,
+    %ProgramFiles%, the registry). A CLI run (root "/") reports nothing in tests: on an empty root the check would add
+    an info finding ("neither key set") to every exact-list CLI test with a ~/.claude folder. Tests that pass their
+    own root get the real check, with no registry and never the real home."""
+    from asca import skillshell
+    real = skillshell.audit
+
+    def isolated(home, stats, *, env=None, root=None, platform=None, registry=None):
+        if pathlib.Path(home).resolve() == REAL_HOME or root == pathlib.Path("/"):
+            return []
+        return real(home, stats, env={} if env is None else env, root=root, platform=platform,
+                    registry={} if registry is None else registry)
+
+    monkeypatch.setattr(skillshell, "audit", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_hook_safety(monkeypatch, tmp_path_factory):
     """agent.hook-script-unsafe / agent.guard-hook-dead read /etc/codex, /etc/qwen-code, managed Claude/Cursor/Gemini
     settings and look interpreters up on the process PATH: tests see an empty root, no PATH and no real home unless they

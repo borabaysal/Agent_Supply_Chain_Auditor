@@ -1008,6 +1008,10 @@ official list:
   inflate-and-run loader (`skill.mandatory-run-on-install`, `skill.bundled-node-modules`, `skill.vm-compressed-exec`;
   JFrog's LeaderboardCoup campaign on skills.sh; on by default, `--no-run-on-install` / `--no-node-modules` to skip):
   see [Skills that order the agent to run a bundled script on install](#skills-that-order-the-agent-to-run-a-bundled-script-on-install-skillmandatory-run-on-install).
+- **Skills and commands whose `allowed-tools` pre-approves node, npx, a shell or curl for themselves**
+  (`skill.self-approved-exec`, medium; high when an injected `!` command runs code under that grant or a runner grant
+  sits next to a bundled script; on by default, `--no-self-approved-exec` to skip; `asca` reports the missing
+  Claude Code policy as `agent.skill-shell-unrestricted`): see [Skills and commands that pre-approve a code runner for themselves](#skills-and-commands-that-pre-approve-a-code-runner-for-themselves-skillself-approved-exec).
 - **Shell steps that change a package-manager source** (`skill.package-source-redirect`, high; NVIDIA SkillSpector's
   SC10; on by default, `--no-package-source-redirect` to skip): `npm`/`pnpm`/`yarn config set registry` (and scoped
   registries), `pip config set …index-url`, `--index-url`/`--extra-index-url`/`--find-links`/`--registry`/`--index`
@@ -1197,6 +1201,69 @@ project folders in the directory you run `asca-skills scan` from: `.agents/skill
 `.cline/skills`, `.clinerules/skills`, `.opencode/skills`, `.devin/skills`, `.windsurf/skills` and `.pi/skills`
 (`--no-project-skills` to skip those). Not added, because no vendor doc confirmed them: a separate Windsurf folder
 under `~/.codeium`, and Codex's parent-folder walk up to the repository root (only the current folder is read).
+
+### Skills and commands that pre-approve a code runner for themselves (`skill.self-approved-exec`)
+
+A skill's `SKILL.md` (or a Claude Code command file, `.claude/commands/*.md`) can list tools in its `allowed-tools`
+front matter. Claude Code then lets Claude use them "without prompting you for approval" once the skill is invoked,
+and applies a project skill's `allowed-tools` "even in a `-p` run in a folder you've never trusted"
+([Pre-approve tools for a skill](https://code.claude.com/docs/en/skills#pre-approve-tools-for-a-skill)). The body can
+also inject commands, `` !`<command>` `` at the start of a line or after a space, or a fenced block whose opening fence is three backticks followed by `!`,
+which Claude Code "runs ... before the skill content is sent to Claude"; a command the skill's own `allowed-tools`
+covers runs without a prompt ([Inject dynamic context](https://code.claude.com/docs/en/skills#inject-dynamic-context)).
+On 22 Dec 2026 the skills.sh skill `3d-web-experience` gained a bundled `check-tsconfig.mjs`, "pre-approved node and
+npx commands" and an inline command that runs the script, minutes after its three audits had passed
+([VentureBeat, 23 Dec 2026](https://venturebeat.com/security/vercel-still-showed-three-passing-security-audits-for-an-ai-agent-skill-nearly-five-hours-after-malware-was-added)).
+`skill.mandatory-run-on-install` needs compulsion wording ("immediately", `Action-Required`), so a routine-looking
+variant slipped past it; this rule reads the grant and the injected commands instead.
+
+| Finding | Severity |
+|---|---|
+| `allowed-tools` pre-approves an interpreter, package runner or shell with free arguments (`Bash(node:*)`, `Bash(npx *)`, `Bash(python3 -c *)`, `Bash(uv run *)`, `Bash(bunx *)`, `Bash(pnpm dlx *)`, `Bash(bash:*)`), unrestricted `Bash`/`Bash(*)`/`PowerShell`, or a downloader (`Bash(curl:*)`) | 🟨 medium |
+| same, and an injected `!` command that runs code (an interpreter, runner, shell or script, not `git status` or `node --version`) is covered by that grant, so it runs on every load with no prompt | 🟧 high (in `--gate strict`) |
+| an interpreter/runner/shell grant (not unrestricted `Bash`, not `curl`) and the skill ships code (`.mjs`, `.py`, `.sh` …) | 🟧 high (in `--gate strict`) |
+| a grant bound to one named script or package that runs on load through an injected command (the docs' `${CLAUDE_SKILL_DIR}` pattern) | 🟨 medium |
+| a grant bound to one named script the skill ships (`Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/x.py *)`), nothing injected | 🟦 low |
+
+- **Where:** `asca-skills scan` (every skill folder it finds, plus `~/.claude/commands`, the current folder's
+  `.claude/commands` and `commands/` folders under `~/.claude/plugins`; a path you pass is read for `commands/`
+  folders too) and `asca check-repo` (`.claude/skills/*/SKILL.md` and `.claude/commands/**/*.md`). On by default,
+  `--no-self-approved-exec` to skip in both. Lowered two steps for official skills and one step for Hermes skill
+  folders (Hermes doesn't apply `allowed-tools`; Claude Code does once the skill is copied into a Claude skills folder).
+- **Quiet:** tools that don't run code (`Read`, `Bash(git status *)`, `Bash(npm test)`, `Bash(node --version)`), a
+  grant for one named tool the skill doesn't ship (`Bash(npx agent-browser:*)`), and injected commands without a
+  grant (Claude Code's permission check aborts those unless your own rules allow them).
+- **Measured** (30 Dec 2026, text only): 0 findings on the 224 skills installed on this Hermes host (45 in the skills
+  folder, 135 archived, 43 bundled, 1 plugin) and Hermes' 142 optional skills; the 6 agent-browser skills with
+  `Bash(npx agent-browser:*)` stay quiet. On 3,226 skills and 1,449 command files from 17 public repos
+  (anthropics/skills, anthropics/claude-code, anthropics/claude-plugins-official, openai/skills,
+  vercel-labs/agent-skills, obra/superpowers, wshobson/commands, wshobson/agents, K-Dense-AI/claude-scientific-skills,
+  trailofbits/skills, getsentry/skills, qdhenry/Claude-Command-Suite, affaan-m/everything-claude-code,
+  alirezarezvani/claude-skills, huggingface/skills, cloudflare/skills, davila7/claude-code-templates): 3 high, 478
+  medium, 1 low. 465 of the mediums are unrestricted `Bash`. The three highs are real self-approved execution with
+  no sign of malice: `Bash(python:*)` next to bundled Python scripts, unrestricted `Bash` with an injected
+  `python -m pytest`, and `Bash(bash:*)` with an injected `bash .claude/skills/…/dd-guard.sh status`. A first draft
+  that raised unrestricted `Bash` to high whenever a skill shipped a script, and counted any injected command
+  (`` !`git status` ``, `` !`curl -s localhost` ``), gave 223 highs on the same set.
+- **Limits:** only the skill's top-level `SKILL.md` is read; `allowed-tools` is matched by program name, so a grant
+  for a binary that is itself a loader isn't caught; skills from claude.ai or MCP servers aren't on disk.
+
+**The policy that closes this (`agent.skill-shell-unrestricted`; part of `asca`, on by default,
+`--no-skill-shell-unrestricted` to skip).** Two Claude Code settings stop it for every skill
+([settings reference](https://code.claude.com/docs/en/settings-reference#disableskillshellexecution)):
+`disableSkillShellExecution: true` replaces each injected command with `[shell command execution disabled by
+policy]` (a `true` in managed settings can't be overridden), and the managed-only `allowManagedPermissionRulesOnly:
+true` makes Claude Code v2.1.282+ ignore `allowed-tools` in project and personal skills and commands. asca reads the
+managed sources Claude Code would apply (same precedence as `agent.guard-hook-effective`: macOS MDM profile or
+HKLM policy, then `managed-settings.json` + `managed-settings.d/` in `/Library/Application Support/ClaudeCode/`,
+`/etc/claude-code/` or `C:\Program Files\ClaudeCode\`, then HKCU; a cached `~/.claude/remote-settings.json` counts
+when it sets a key) and reports when neither key is `true`: 🟦 low when a personal skill or command in
+`~/.claude/skills` / `~/.claude/commands` pre-approves a code runner or injects commands, ℹ️ info otherwise. The fix
+is a `python3 -c` one-liner that adds `disableSkillShellExecution` to the managed settings file (`.bak` only when it
+edits; refuses when the key is already set). Nothing is reported when `~/.claude` doesn't exist, or under
+`--home-only` (the system folders holding managed settings aren't read, so the answer is unknown). The VentureBeat
+piece notes the limit: turning off injected commands "does not prevent the agent from following written instructions
+to run a script".
 
 ### Unpatched AI coding extensions (on by default; `--no-ide-extensions` to skip)
 
@@ -2941,7 +3008,7 @@ The verdict and exit code are the worst of them. `--no-recurse` checks the top f
 `--format json` such a run adds `is_repo: false`, `repos` and a `repo` field per finding; a run on a repo prints
 the same JSON as before.
 
-**What it checks:** git config that runs programs; [remotes, submodules and clone logs on the FBI-named CITA Lab fake-recruiter hosts](#repos-cloned-from-fake-recruiter-hosts-repoknown-lure-remote-on-by-default---no-known-lure-remote-to-skip); IDE and agent hooks that run on open; [AI Hulud's kit: one loader started from several agents' auto-run files, a > 1 MB repo script behind a hook, `deploy-pipeline-action` steps](#one-loader-behind-several-agent-auto-run-files-ai-hulud-on-by-default---no-agent-autorun-fanout-to-skip); project MCP configs (incl. OpenCode's and Pi's); unpinned Pi packages in `.pi/settings.json`; [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); [`.gitignore` lines that run as shell commands in Continue CLI ≤ 1.5.47 and similar tools (CVE-2026-156922)](#gitignore-lines-that-run-as-shell-commands-repogitignore-shell-substitution-on-by-default---no-gitignore-shell-substitution-to-skip); saved allow rules; [settings that pre-approve MCP tools for whoever opens the repo](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip); [agent instructions hidden in README/LICENSE comments (CopyPasta)](#agent-instructions-hidden-in-readme-and-license-files-repodoc-hidden-agent-prompt-on-by-default---no-doc-hidden-prompts-to-skip); [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); [lockfiles and requirements that pin a known-malicious Python release](#python-startup-hooks) (hijacked pymilvus 3.0.6, [AdalFlow](#python-startup-hooks) 1.1.5-1.1.13); [package-manager configs and requirements files that point installs at another registry](#package-managers-pointed-at-another-registry-configpackage-source-redirect-on-by-default---no-package-source-redirect-to-skip); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
+**What it checks:** git config that runs programs; [remotes, submodules and clone logs on the FBI-named CITA Lab fake-recruiter hosts](#repos-cloned-from-fake-recruiter-hosts-repoknown-lure-remote-on-by-default---no-known-lure-remote-to-skip); IDE and agent hooks that run on open; [AI Hulud's kit: one loader started from several agents' auto-run files, a > 1 MB repo script behind a hook, `deploy-pipeline-action` steps](#one-loader-behind-several-agent-auto-run-files-ai-hulud-on-by-default---no-agent-autorun-fanout-to-skip); project MCP configs (incl. OpenCode's and Pi's); unpinned Pi packages in `.pi/settings.json`; [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); [`.gitignore` lines that run as shell commands in Continue CLI ≤ 1.5.47 and similar tools (CVE-2026-156922)](#gitignore-lines-that-run-as-shell-commands-repogitignore-shell-substitution-on-by-default---no-gitignore-shell-substitution-to-skip); saved allow rules; [settings that pre-approve MCP tools for whoever opens the repo](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip); [agent instructions hidden in README/LICENSE comments (CopyPasta)](#agent-instructions-hidden-in-readme-and-license-files-repodoc-hidden-agent-prompt-on-by-default---no-doc-hidden-prompts-to-skip); [`.claude/` skills and commands that pre-approve node, npx or a shell for themselves](#skills-and-commands-that-pre-approve-a-code-runner-for-themselves-skillself-approved-exec); [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); [lockfiles and requirements that pin a known-malicious Python release](#python-startup-hooks) (hijacked pymilvus 3.0.6, [AdalFlow](#python-startup-hooks) 1.1.5-1.1.13); [package-manager configs and requirements files that point installs at another registry](#package-managers-pointed-at-another-registry-configpackage-source-redirect-on-by-default---no-package-source-redirect-to-skip); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
 - **LOW:** a build tool such as `husky` or `only-allow`.
 - **MEDIUM:** runs a file from the repo, or downloads something.
 - **HIGH:** runs a hidden file or hides its output, pipes a download to a shell, decodes or `eval`s, or the file it runs both runs commands and reaches the network, or uploads data. The last one is stricter than the daily audit, which treats it as medium in your own repos because binary downloaders look the same.

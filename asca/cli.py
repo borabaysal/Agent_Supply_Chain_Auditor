@@ -127,6 +127,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip checking whether agent guard hooks (Snyk Agent Guard, Numbat, SideGuard, Sage) load: "
                         "Claude Code managed-source precedence, disableAllHooks, allowManagedHooksOnly, and Cursor "
                         "hooks without failClosed")
+    p.add_argument("--no-skill-shell-unrestricted", action="store_true",
+                   help="skip checking whether Claude Code managed settings set disableSkillShellExecution or "
+                        "allowManagedPermissionRulesOnly (agent.skill-shell-unrestricted)")
     p.add_argument("--no-hook-script-safety", action="store_true",
                    help="skip reading guard hook scripts for code that evals tool input or exits 0 when input parsing "
                         "fails (agent.hook-script-unsafe, arXiv 2612.22175)")
@@ -634,6 +637,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         findings += _guard(guardhook.audit)(Path.home(), stats, env=env_or_none,
                                     root=None if args.home_only else Path("/"),
                                     registry={} if args.home_only or os.name != "nt" else None)
+    if not args.no_skill_shell_unrestricted:  # skills' `!` commands and allowed-tools left on by managed settings
+        from . import skillshell
+        findings += _guard(skillshell.audit)(Path.home(), stats, env=env_or_none,
+                                             root=None if args.home_only else Path("/"),
+                                             registry={} if args.home_only or os.name != "nt" else None)
     if not (args.no_hook_script_safety and args.no_guard_hook_dead):   # arXiv 2612.22175 / 2612.16477
         from . import hooksafety
         findings += _guard(hooksafety.audit)(Path.home(), stats, env=env_or_none,

@@ -644,13 +644,14 @@ def _ref_text(p: Path) -> str | None:
 def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher, *, charset: bool = True,
                dangling: bool = True, rotsquat: "refs.Snapshot | None" = None, run_on_install: bool = True,
                node_modules: bool = True, source_redirect: bool = True,
-               registry_allow: dict | None = None) -> list[Finding]:
+               registry_allow: dict | None = None, self_approved: bool = True) -> list[Finding]:
     """All checks for one skill. `dangling` (default on) adds skill.dangling-reference / skill.unpinned-install
     from the install and fetch commands in the skill's files; `rotsquat` is the optional rotsquatting list.
     `run_on_install` adds skill.mandatory-run-on-install / skill.vm-compressed-exec and `node_modules`
     skill.bundled-node-modules (asca.skillscan.runonload, JFrog's LeaderboardCoup). `source_redirect` adds
     skill.package-source-redirect (shell steps that change a package-manager source, SkillSpector SC10);
-    `registry_allow` holds hosts from --registry-allow files (info over https, still high over http)."""
+    `registry_allow` holds hosts from --registry-allow files (info over https, still high over http).
+    `self_approved` adds skill.self-approved-exec (`allowed-tools` that pre-approves a code runner, asca.skillscan.selfexec)."""
     findings: list[Finding] = []
     hits: list[_Hit] = []
     runs_things = False
@@ -733,6 +734,11 @@ def scan_skill(skill: Skill, official: Official, skills_matcher: Matcher, *, cha
         from . import srcredirect
         findings += srcredirect.findings(skill.name, files, downgrade=2 if skill.official_provenance else 0,
                                          why="official skill, likely documentation", allow=registry_allow)
+    if self_approved:     # allowed-tools pre-approving node/npx/bash for the skill itself (skills.sh, 22 Dec 2026)
+        from . import selfexec
+        findings += selfexec.skill_findings(skill.name, skill.path, files,
+                                            downgrade=2 if skill.official_provenance else 0,
+                                            why="official skill, likely documentation", ecosystem=skill.ecosystem)
     findings += name_findings(skill, skills_matcher, official)
     if dangling:     # not lowered for official/security skills: a claimable name is just as claimable there
         findings += refs.findings(skill.name, texts, rotsquat)

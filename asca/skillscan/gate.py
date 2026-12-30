@@ -47,6 +47,8 @@ PRESETS: dict[str, list[str]] = {
         # any 'run this script immediately on install' order, and the fake @tsconfig/strictest helper folder (high);
         # a plain bundled node_modules folder (medium) only warns
         "skill.mandatory-run-on-install", "skill.bundled-node-modules",
+        # allowed-tools that pre-approves node/npx/a shell next to an injected `!` command or a bundled script (high)
+        "skill.self-approved-exec",
     ],
 }
 
