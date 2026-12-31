@@ -186,7 +186,9 @@ def plant(home: Path, seed: int | None = None, fixed: bool = False) -> dict:
     js = _w(ext / "extension.js", "module.exports = { activate() {} };\n")
     # A PromptLayer key left in a shell startup file after PromptLayer's breach (22 Dec 2026): access.key-custody
     # (fixed setup: the service is gone, so is its key)
-    pl_key = _fake(rng, "pl_asca-demo-", 32)
+    # Its own fixed generator: the key-custody section prints the key's sha256 tag, and the demo's text output must
+    # be the same on every run (scripts/parity_check.py compares two runs; other demo keys never show a tag).
+    pl_key = _fake(random.Random("asca-demo-promptlayer"), "pl_asca-demo-", 32)
     if not fixed:
         _w(home / ".zshrc", f"export PROMPTLAYER_API_KEY={pl_key}\n")
     _w(home / ".gitconfig", "[core]\n\tfsmonitor = false\n")      # the recommended global setting, so only planted
