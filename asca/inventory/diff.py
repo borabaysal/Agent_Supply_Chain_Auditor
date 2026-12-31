@@ -17,6 +17,7 @@
 | Claude Code deny rule removed (``--repos`` adds project settings) | inventory.deny-removed | high if it protected credentials, else medium; low if the file is gone |
 | ``.env`` line removed from .gitignore / .cursorignore / .qwenignore / .crushignore … | inventory.guard-removed | medium |
 | native-messaging host changed | inventory.bridge-changed | medium |
+| agent upgraded and something now runs without asking (``permsurface``) | inventory.upgrade-permission-diff | medium; low for other permission changes; info when none |
 
 Persona and access items are learned silently the first time they appear (upgrades don't alert).
 """

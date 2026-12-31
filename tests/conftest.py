@@ -396,6 +396,22 @@ def _no_host_localappdata(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_permission_surface(monkeypatch):
+    """inventory.upgrade-permission-diff reads the Hermes install (/opt/hermes, $HERMES_INSTALL_DIR), Claude Code
+    managed settings and the process environment ($CODEX_HOME, $KIROCREW_HOME ...): tests see none of the host's
+    unless they pass their own install / env / managed=True."""
+    from asca.inventory import permsurface
+    real = permsurface.collect
+    monkeypatch.setattr(permsurface, "default_hermes_install", lambda: None)
+
+    def isolated(home, hermes_home, *, env=None, installs=None, hermes_install=None, managed=None):
+        return real(home, hermes_home, env={} if env is None else env, installs=installs,
+                    hermes_install=hermes_install, managed=False if managed is None else managed)
+
+    monkeypatch.setattr(permsurface, "collect", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_apps_in_discovery(monkeypatch):
     """The "agents on this host" section reads /Applications; tests see only apps they plant in their home."""
     from asca import discovery
