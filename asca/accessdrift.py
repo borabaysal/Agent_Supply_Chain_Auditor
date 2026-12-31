@@ -318,7 +318,8 @@ def markdown(drift: dict) -> str:
     return "\n".join(out)
 
 
-def telegram(findings: list[Finding], *, host: str, alert_on: Severity, max_items: int = 8) -> str:
+def telegram(findings: list[Finding], *, host: str, alert_on: Severity, max_items: int = 8,
+             custody: list | None = None) -> str:
     e = html.escape
     loud = [f for f in _sorted(findings) if f.severity >= alert_on]
     worst = loud[0].severity.name.lower() if loud else "info"
@@ -327,6 +328,9 @@ def telegram(findings: list[Finding], *, host: str, alert_on: Severity, max_item
     parts += [f"{report.ICON[f.severity.name.lower()]} {e(f.title)}" for f in loud[:max_items]]
     if len(loud) > max_items:
         parts.append(f"…and {len(loud) - max_items} more")
+    if custody:                              # one context line: third parties holding these keys (keycustody)
+        from . import keycustody
+        parts += ["", keycustody.telegram_line(custody)]
     parts += ["", "Details: <code>asca access --state</code>"]
     t = "\n".join(parts)
     return report.with_dashboard_tg(t if len(t) <= 4096 else t[:4076] + "\n…(truncated)")

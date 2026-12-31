@@ -15,12 +15,15 @@ ICON = {"critical": "🟥", "high": "🟧", "medium": "🟨", "low": "🟦", "in
 
 
 def to_json(r: Report) -> str:
-    return json.dumps({
+    doc = {
         "tool": "agent-supply-chain-auditor", "version": r.version, "generated_at": r.generated_at,
         "result": "PASS" if r.passed else "FAIL", "fail_on": r.fail_on.name.lower(),
         "targets": r.targets, "agents": r.discovery, "stats": r.stats, "counts": r.counts(),
         "findings": [f.to_dict() for f in r.sorted_findings()],
-    }, indent=2, ensure_ascii=False) + "\n"
+    }
+    if r.targets.get("host_audit") and r.custody is not None:
+        doc["key_custody"] = r.custody                  # asca.keycustody: names and redact() forms only
+    return json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
 
 
 # ------------------------------------------------------------------- dashboard pointer
@@ -80,6 +83,9 @@ def to_markdown(r: Report) -> str:
     if r.targets.get("host_audit"):
         from . import discovery
         lines += discovery.markdown(r.discovery)
+        if r.custody is not None:
+            from . import keycustody
+            lines += keycustody.markdown(r.custody)
 
     active = [f for f in r.sorted_findings() if not f.suppressed]
     if r.failing:
@@ -145,6 +151,9 @@ def telegram_text(r: Report, *, host: str, report_path: str | None, max_items: i
     if r.targets.get("host_audit"):
         from . import discovery
         parts.append(discovery.telegram_line(r.discovery))
+        if r.custody:
+            from . import keycustody
+            parts.append(keycustody.telegram_line(r.custody))
     items = r.failing or []
     if items:
         parts.append("")

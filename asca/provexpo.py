@@ -110,6 +110,16 @@ INCIDENTS = [
              "MiniMax M3, M2.7 and M3.1 Flash requests went to MiniMax's API, whose security system logged and opened "
              "URLs in them; Atlas Cloud says to treat any secret sent to those models as exposed",
              "https://www.atlascloud.ai/blog/ai-updates/security-and-privacy-commitment"),
+    # Not an inference provider: a prompt-management / observability service that stored customers' provider keys.
+    # Its incident report (linked from https://www.promptlayer.com/, fetched 30 Dec 2026). Used by asca access's key
+    # custody section (access.key-custody); no route is ever classified as PromptLayer, so the provider checks above
+    # never match it.
+    Incident("PromptLayer", ("promptlayer",), ("promptlayer.com",), "2026-12-18", "2026-12-19",
+             "an attacker took the provider API keys customers stored in PromptLayer together with the key that "
+             "encrypted them (OpenAI and Anthropic keys confirmed decrypted; PromptLayer considers all stored "
+             "provider credentials compromised); PromptLayer closed and says to revoke every key ever stored there "
+             "directly with each provider",
+             "https://docs.google.com/document/d/16wFwo4O3GJU-HvmZ2vqo0UtzBjVEdu6rI_wLTUm_1Zs"),
 ]
 
 
@@ -138,6 +148,7 @@ class Route:
     pinned: list[tuple[str, str]] = field(default_factory=list)   # (location, provider name) from only/order
     ignored: list[str] = field(default_factory=list)
     data_collection: str = ""
+    url: str = ""           # the configured base URL (empty for a provider slug); shown masked by asca access
 
 
 def classify(url: str) -> str:
@@ -187,7 +198,7 @@ def _hermes_routes(cfg: Path, agent: str) -> list[Route]:
         if slug in HERMES_SLUGS and HERMES_SLUGS[slug][2] == "router" and kind == "unknown":
             kind = "router"
         host = agentcfg._host(url)
-        r = Route(agent, _router_name(host) if kind == "router" else host, host, kind, f"{cfg}#model.base_url")
+        r = Route(agent, _router_name(host) if kind == "router" else host, host, kind, f"{cfg}#model.base_url", url=url)
     elif slug in HERMES_SLUGS:
         name, host, kind = HERMES_SLUGS[slug]
         r = Route(agent, name, host, kind, f"{cfg}#model.provider")
@@ -263,7 +274,7 @@ def _claude_routes(home: Path, env: dict, extra: list[Path]) -> list[Route]:
 def _route(agent: str, loc: str, url: str) -> Route:
     kind = classify(url)
     host = agentcfg._host(url)
-    return Route(agent, _router_name(host) if kind == "router" else host, host, kind, loc)
+    return Route(agent, _router_name(host) if kind == "router" else host, host, kind, loc, url=url)
 
 
 def routes(home: Path, hermes_home: Path | None, env: dict | None = None,

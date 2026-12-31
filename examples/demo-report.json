@@ -65,6 +65,7 @@
     "session_secrets_sent_to_provider": 0,
     "trace_exporters": 0,
     "mcp_silent_approvals": 0,
+    "key_custody_services": 1,
     "agent_accounts": 0,
     "agent_accounts_personal": 0,
     "user_hooks": 0,
@@ -110,7 +111,7 @@
   "counts": {
     "critical": 2,
     "high": 9,
-    "medium": 4,
+    "medium": 5,
     "low": 0,
     "info": 1,
     "suppressed": 0
@@ -260,6 +261,19 @@
       "fingerprint": "b5c52056be968b3a"
     },
     {
+      "rule": "access.key-custody",
+      "category": "agent-config",
+      "severity": "medium",
+      "title": "PromptLayer holds or receives your keys and published a key-exposure incident",
+      "location": "/home/demo/.zshrc",
+      "subject": "custody:promptlayer",
+      "detail": "PromptLayer (observability, api.promptlayer.com) has your service key, so it may hold provider keys you stored there. service key PROMPTLAYER_API_KEY (pl_a… (len=45, sha256:78512ede), ~/.zshrc:1). It kept the API keys customers stored for third-party model providers (https://www.promptlayer.com/). PromptLayer published an incident (2026-12-18 to 2026-12-19): an attacker took the provider API keys customers stored in PromptLayer together with the key that encrypted them (OpenAI and Anthropic keys confirmed decrypted; PromptLayer considers all stored provider credentials compromised); PromptLayer closed and says to revoke every key ever stored there directly with each provider (https://docs.google.com/document/d/16wFwo4O3GJU-HvmZ2vqo0UtzBjVEdu6rI_wLTUm_1Zs).",
+      "remediation": "Revoke every provider key you ever stored in or sent through PromptLayer directly with the provider, put the new keys in your apps, and check usage and billing; then remove the PromptLayer settings listed above. Steps: Anthropic: create a new key and delete this one at https://console.anthropic.com/settings/keys, then check Usage for spend you don't recognise. OpenAI (sk-…): revoke it at https://platform.openai.com/api-keys and create a new one; check Usage. Other providers that use sk- keys (DeepSeek, Moonshot …) have the same page in their console. For OpenAI, give the new key a hard spend limit (API keys → edit the key → Monthly spend limit → Set hard limit): only a hard limit stops a stolen key's burst. `asca spend --caps` (needs OPENAI_ADMIN_KEY) lists every key without one.",
+      "suppressed": false,
+      "suppress_reason": "",
+      "fingerprint": "ef7bce25e38c8d22"
+    },
+    {
       "rule": "agent.endpoint-override",
       "category": "agent-config",
       "severity": "medium",
@@ -323,6 +337,59 @@
       "suppressed": false,
       "suppress_reason": "",
       "fingerprint": "075f732009987fa5"
+    }
+  ],
+  "key_custody": [
+    {
+      "id": "promptlayer",
+      "service": "PromptLayer",
+      "kind": "observability",
+      "hosts": [
+        "api.promptlayer.com"
+      ],
+      "holds": "kept the API keys customers stored for third-party model providers",
+      "docs": [
+        "https://docs.promptlayer.com/features/observability/traces/auto-instrumentation/openai",
+        "https://www.promptlayer.com/"
+      ],
+      "routes": [
+        {
+          "via": "service key",
+          "var": "PROMPTLAYER_API_KEY",
+          "source": "~/.zshrc:1",
+          "agent": "",
+          "base_url": "",
+          "key": {
+            "name": "PROMPTLAYER_API_KEY",
+            "source": "~/.zshrc:1",
+            "label": "",
+            "live": true,
+            "shown": "pl_a… (len=45, sha256:78512ede)"
+          },
+          "keys": [],
+          "file": "/home/demo/.zshrc",
+          "live": true
+        }
+      ],
+      "live": true,
+      "incident": {
+        "name": "PromptLayer",
+        "what": "an attacker took the provider API keys customers stored in PromptLayer together with the key that encrypted them (OpenAI and Anthropic keys confirmed decrypted; PromptLayer considers all stored provider credentials compromised); PromptLayer closed and says to revoke every key ever stored there directly with each provider",
+        "start": "2026-12-18",
+        "end": "2026-12-19",
+        "source": "https://docs.google.com/document/d/16wFwo4O3GJU-HvmZ2vqo0UtzBjVEdu6rI_wLTUm_1Zs"
+      },
+      "severity": "medium",
+      "revoke": [
+        {
+          "label": "Anthropic API key",
+          "steps": "Anthropic: create a new key and delete this one at https://console.anthropic.com/settings/keys, then check Usage for spend you don't recognise."
+        },
+        {
+          "label": "OpenAI-style API key",
+          "steps": "OpenAI (sk-…): revoke it at https://platform.openai.com/api-keys and create a new one; check Usage. Other providers that use sk- keys (DeepSeek, Moonshot …) have the same page in their console. For OpenAI, give the new key a hard spend limit (API keys → edit the key → Monthly spend limit → Set hard limit): only a hard limit stops a stolen key's burst. `asca spend --caps` (needs OPENAI_ADMIN_KEY) lists every key without one."
+        }
+      ]
     }
   ],
   "demo": {
