@@ -13,7 +13,8 @@ What runs (all static; nothing in the repo is executed, git is never run):
   ``.cursor/hooks.json``, ``.gemini/settings.json``) and saved allow rules
 - agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, .github/copilot-instructions.md,
   .claude/ commands and skills …) against the skill-content rules (hidden text, payloads,
-  "run this curl", credential access)
+  "run this curl", credential access), and ``.claude/`` skills and commands whose ``allowed-tools`` pre-approves
+  node, npx, a shell or curl for themselves (asca.skillscan.selfexec)
 - agent instructions hidden in README/LICENSE/COPYING/CONTRIBUTING files (HTML comments, invisible characters;
   CopyPasta, asca.dochidden)
 - coding agents in ``.github/workflows`` that strangers can trigger
@@ -108,12 +109,14 @@ def audit_instructions(root: Path) -> list[Finding]:
 
 def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = None,
           workflow_run_fork_checkout: bool = True, gitignore_shell: bool = True, package_sources: bool = True,
-          registry_allow: dict | None = None) -> list[Finding]:
+          registry_allow: dict | None = None, self_approved_exec: bool = True) -> list[Finding]:
     """lure_hosts: repo.known-lure-remote's host table (None = the built-in one, {} = off).
     workflow_run_fork_checkout: run repo.workflow-run-fork-checkout (``--no-workflow-run-fork-checkout`` = False).
     gitignore_shell: run repo.gitignore-shell-substitution (``--no-gitignore-shell-substitution`` = False).
     package_sources: run config.package-source-redirect (``--no-package-source-redirect`` = False);
-    registry_allow: hosts from ``--registry-allow`` files (reported as info)."""
+    registry_allow: hosts from ``--registry-allow`` files (reported as info).
+    self_approved_exec: run skill.self-approved-exec on .claude/skills and .claude/commands (``--no-self-approved-exec``
+    = False)."""
     stats = stats if stats is not None else {}
     git_dir = discover.resolve_git_dir(root)
     archive = git_dir is None
@@ -137,6 +140,9 @@ def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = No
     findings += allowlist.audit_repo(root, git_dir, stats)
     findings += symlinks.audit_tree(root, git_dir=git_dir, stats=stats, assume_committed=archive)
     findings += audit_instructions(root)
+    if self_approved_exec:                    # .claude/ skills and commands that pre-approve node/npx/a shell
+        from .skillscan import selfexec
+        findings += selfexec.audit_repo(root)
     findings += audit_package_scripts(root, git_dir, assume_committed=archive)
     findings += wfsecrets.audit_repo(root, git_dir, assume_committed=archive)
     findings += envguard.audit_repo(root, git_dir, assume_committed=archive)
@@ -201,11 +207,12 @@ def nested_repos(root: Path, *, depth: int = NEST_DEPTH, budget: int = NEST_DIRS
 def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None,
                lure_hosts: dict | None = None, workflow_run_fork_checkout: bool = True,
                gitignore_shell: bool = True, package_sources: bool = True,
-               registry_allow: dict | None = None) -> tuple[list[Finding], dict]:
+               registry_allow: dict | None = None, self_approved_exec: bool = True) -> tuple[list[Finding], dict]:
     """check() on PATH and, when PATH isn't a repo, on every repo below it. Returns (findings, info) with
     info = {"is_repo", "repos": [relative paths], "truncated", "repo_of": {fingerprint: relative repo}}."""
     opts = dict(lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout,
-                gitignore_shell=gitignore_shell, package_sources=package_sources, registry_allow=registry_allow)
+                gitignore_shell=gitignore_shell, package_sources=package_sources, registry_allow=registry_allow,
+                self_approved_exec=self_approved_exec)
     findings = check(root, stats, **opts)
     info = {"is_repo": discover.resolve_git_dir(root) is not None, "repos": [], "truncated": False, "repo_of": {},
             "recursed": recurse}
@@ -292,6 +299,9 @@ def run(argv: list[str]) -> int:
                         "shell (Continue CLI CVE-2026-156922)")
     p.add_argument("--no-package-source-redirect", action="store_true",
                    help="skip repo configs that point pip, uv, Poetry, npm, Yarn or Cargo at another registry")
+    p.add_argument("--no-self-approved-exec", action="store_true",
+                   help="skip .claude/ skills and commands whose allowed-tools pre-approves node, npx, a shell, curl or "
+                        "unrestricted Bash (skill.self-approved-exec)")
     p.add_argument("--registry-allow", type=Path, action="append", default=[], metavar="FILE",
                    help="package registry hosts you approve (one per line, # comments): reported as info over "
                         "https; plain http stays high")
@@ -324,7 +334,8 @@ def run(argv: list[str]) -> int:
     findings, info = check_tree(root.resolve(), recurse=not args.no_recurse, lure_hosts=lure,
                                 workflow_run_fork_checkout=not args.no_workflow_run_fork_checkout,
                                 gitignore_shell=not args.no_gitignore_shell_substitution,
-                                package_sources=not args.no_package_source_redirect, registry_allow=allow)
+                                package_sources=not args.no_package_source_redirect, registry_allow=allow,
+                                self_approved_exec=not args.no_self_approved_exec)
     ok, line = verdict(findings, fail_on, info)
     head = header(root, info)
     fmt = "json" if args.json else args.format

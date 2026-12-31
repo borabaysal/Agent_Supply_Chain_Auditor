@@ -73,6 +73,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="package registry hosts you approve, e.g. download.pytorch.org or your company mirror (one "
                         "per line, # comments; subdomains included): skill.package-source-redirect reports them as "
                         "info over https; plain http stays high (repeatable; same file as asca --registry-allow)")
+    s.add_argument("--no-self-approved-exec", action="store_true",
+                   help="skip skill.self-approved-exec (a skill's or command's allowed-tools front matter pre-approves "
+                        "node, npx, python, a shell, curl or unrestricted Bash for itself); .claude/commands files are "
+                        "then not read")
     s.add_argument("--no-node-modules", action="store_true",
                    help="skip skill.bundled-node-modules (a node_modules folder shipped inside a skill folder)")
     s.add_argument("--no-project-skills", action="store_true",
@@ -248,11 +252,22 @@ def run(argv: list[str] | None = None) -> int:
                                  dangling=not args.no_dangling_refs, rotsquat=rotsquat,
                                  run_on_install=not args.no_run_on_install, node_modules=not args.no_node_modules,
                                  source_redirect=not args.no_package_source_redirect,
-                                 registry_allow=registry_allow):
+                                 registry_allow=registry_allow, self_approved=not args.no_self_approved_exec):
             owner[f.fingerprint] = sk
             findings.append(f)
     stats = {"skills_scanned": len(skills), "skill_roots": len(roots),
              "official_skills": len(o.skills), "official_plugins": len(o.plugins)}
+    if not args.no_self_approved_exec:        # Claude Code commands carry the same allowed-tools front matter
+        from . import selfexec
+        if args.paths:
+            croots = [(p, p.name == "commands") for p in args.paths]
+        else:
+            croots = selfexec.default_command_roots(Path.home(), None if args.no_project_skills else _cwd())
+        cfiles: list[Path] = []
+        for r, inside in croots:
+            cfiles += [c for c in selfexec.command_files(r, inside_commands=inside) if c not in cfiles]
+        findings += selfexec.command_findings(cfiles)
+        stats["commands_scanned"] = len(cfiles)
     if rotsquat is not None:
         stats["rotsquat_list_names"] = len(rotsquat.entries)
     if not args.no_apps:
