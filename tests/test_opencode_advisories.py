@@ -50,7 +50,11 @@ def test_patched_install_is_quiet(tmp_path, version):
 
 
 def test_1x_install_unchanged(tmp_path):
-    """The 2.x row doesn't touch 1.x: opencode-ai 1.18.21 still gets only GHSA-632h-h47v-g4x4 and its 1.18.22 fix."""
+    """The 2.x row doesn't touch 1.x: opencode-ai 1.18.21 still gets GHSA-632h-h47v-g4x4 and its 1.18.22 fix.
+    On Windows and WSL the curated MCP OAuth row (fixed in 1.18.33, those platforms only) also applies, so the
+    upgrade target there is 1.18.33; either way it is never the 2.x fix."""
     [f] = _audit(tmp_path, "opencode-ai", "1.18.21")
     assert GHSA not in f.detail and "GHSA-632h-h47v-g4x4" in f.detail
-    assert "Upgrade OpenCode to 1.18.22 or later" in f.remediation and "opencode-ai@latest" in f.remediation
+    target = "1.18.33" if agentvers.host_platforms() & {"windows", "wsl"} else "1.18.22"
+    assert f"Upgrade OpenCode to {target} or later" in f.remediation and "opencode-ai@latest" in f.remediation
+    assert "2.2.6" not in f.remediation
