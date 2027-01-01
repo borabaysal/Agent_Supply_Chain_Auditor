@@ -4,7 +4,8 @@ One row per install, read from files only (nothing is run):
 
 - Hermes Agent: the install-stamp / package version asca already reads for its advisory check;
 - coding-agent CLIs and Claude Desktop: everything ``asca.agentvers`` finds (Claude Code, Codex, Gemini CLI, goose,
-  OpenCode, Continue CLI, Claude Desktop), including every copy in a different place (two npm prefixes = two rows);
+  OpenCode, Continue CLI, Claude Desktop, the Cursor / Grok Build app), including every copy in a different place
+  (two npm prefixes = two rows);
 - desktop agent apps on macOS (ChatGPT, Codex app, Meta Muse): ``/Applications`` and ``~/Applications``.
 
 Each row says how many known vulnerabilities the run found for that version, so the section doubles as a one-glance
@@ -32,7 +33,8 @@ def collect(home: Path, *, hermes_install: str | None = None, hermes_version: st
     for i in installs:
         spec = agentvers.AGENTS.get(i["agent"], {})
         rows.append({"agent": i["agent"], "name": spec.get("label", i["agent"]), "version": i["version"],
-                     "kind": "desktop app" if i["agent"] == "claude-desktop" else "CLI", "where": i["where"]})
+                     "kind": "desktop app" if i["agent"] == "claude-desktop" or spec.get("app") else "CLI",
+                     "where": i["where"]})
     seen_agents = {r["agent"] for r in rows}
     dirs = app_dirs if app_dirs is not None else fsutil.system(*SYSTEM_APP_DIRS) + [home / "Applications"]
     for a in macapp.agent_apps(dirs):

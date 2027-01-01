@@ -54,9 +54,10 @@ def _no_host_agent_installs(monkeypatch):
     machine with a real (old) Claude Code would see it. Tests get an empty host unless they pass their own."""
     real = agentvers.installed
 
-    def isolated(home=None, env=None, brew_dirs=None, app_dirs=None):
+    def isolated(home=None, env=None, brew_dirs=None, app_dirs=None, cursor_roots=None):
         return real(home, env={} if env is None else env, brew_dirs=[] if brew_dirs is None else brew_dirs,
-                    app_dirs=[] if app_dirs is None else app_dirs)
+                    app_dirs=[] if app_dirs is None else app_dirs,
+                    cursor_roots=[] if cursor_roots is None else cursor_roots)   # /usr/share/cursor, /opt/Cursor
 
     monkeypatch.setattr(agentvers, "installed", isolated)
 

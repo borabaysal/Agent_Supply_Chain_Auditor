@@ -13,12 +13,16 @@ Installed versions are read from files only; no agent binary is ever run:
 | OpenCode | ``opencode-ai/package.json`` (1.x) and ``@opencode/cli/package.json`` (2.x); Homebrew ``opencode``/``opencode-v2`` (the curl installer's ``~/.opencode/bin`` has no version on disk) |
 | Continue CLI | ``@continuedev/cli/package.json`` (the ``cn`` command) |
 | Claude Desktop | ``Claude.app/Contents/Info.plist`` (macOS) |
+| Cursor (Grok Build) | ``Cursor.app`` / ``Grok Build.app`` ``Contents/Info.plist`` (macOS, bundle id ``com.todesktop.230313mzl4w4u92``); ``resources/app/product.json`` in ``/usr/share/cursor`` (.deb), ``/opt/Cursor``, ``/opt/cursor``, ``%LOCALAPPDATA%\\Programs\\cursor`` and ``%ProgramFiles%\\cursor``; the file name of ``Cursor-<version>-<arch>.AppImage`` in ``~/Applications``, ``~/.local/bin``, ``~/Downloads`` or home |
 
 Versions are matched against a bundled table (``asca/agentadv_data.py``) built from the GitHub
 Advisory Database **and the vendors' own repository advisories**, which don't always reach the
 global database or OSV (GHSA-5j29-h97v-84ch for Claude Code and GHSA-r5pp-p5r8-466r for goose
 exist only there). With ``--online-advisories`` the same three sources are queried live:
 OSV.dev, the GitHub Advisory Database and the vendor's repository advisories.
+
+Cursor's advisories (cursor/cursor repository advisories and CVE-2026-156671) are curated in ``asca/cursor_data.py``:
+the vendor's range field is free text (\"1.7.52\", \"<=1.6\"), so the generator doesn't copy it.
 
 One finding per installed agent and version, listing every advisory that affects it.
 """
@@ -33,7 +37,7 @@ import urllib.error
 from pathlib import Path
 
 from . import advisories as adv
-from . import fsutil
+from . import cursor_data, fsutil
 from .model import Finding, Severity
 
 AGENTS: dict[str, dict] = {
@@ -72,6 +76,13 @@ AGENTS: dict[str, dict] = {
     "claude-desktop": {"label": "Claude Desktop", "npm": None, "repos": ("anthropics/claude-code",),
                        "repo_packages": {"Claude Desktop"}, "brew": (),
                        "upgrade": "Claude menu → Check for Updates, or download it again from claude.ai/download"},
+    # The Cursor desktop app, renamed Grok Build on 2026-11-30 (same bundle id and product.json, still "Cursor"
+    # inside). Its repository advisories give free-text ranges, so the rows are curated (asca/cursor_data.py) and
+    # the generator gets no repo ("repos": ()); --online-advisories still reads the vendor's list ("online_repos").
+    "cursor": {"label": "Cursor (Grok Build)", "npm": None, "repos": (), "online_repos": ("cursor/cursor",),
+               "repo_packages": {"Cursor", "cursor", "Cursor (Desktop App)"}, "brew": (), "app": True,
+               "upgrade": "use Check for Updates in the app, or download the newest release from "
+                          "https://cursor.com/download"},
 }
 # Hand-curated: vulnerabilities fixed without a published advisory, so the generated table can't have them.
 CURATED: dict[str, list[dict]] = {
@@ -105,6 +116,10 @@ CURATED: dict[str, list[dict]] = {
                   "source": "NVD / VulnCheck",
                   "url": "https://www.vulncheck.com/advisories/continue-cli-through-1.5.47-os-command-injection-via-search-tool"}],
 }
+CURATED["cursor"] = cursor_data.ROWS   # cursor/cursor repository advisories + CVE-2026-156671, hand-checked
+CURSOR_BUNDLE_ID = "com.todesktop.230313mzl4w4u92"
+CURSOR_APPS = ("Cursor.app", "Grok Build.app")     # fresh installs of 3.33+ land at /Applications/Grok Build.app
+_APPIMAGE = re.compile(r"^(?:Cursor|cursor|Grok[ _-]?Build)-(\d+(?:\.\d+){1,3})-(?:x86_64|aarch64|arm64)\.AppImage$")
 
 
 def host_platforms() -> set[str]:
@@ -261,8 +276,54 @@ def _pkg_version(p: Path) -> str | None:
     return v if isinstance(v, str) and parse(v) else None
 
 
+def cursor_dirs(home: Path, env: dict) -> list[Path]:
+    """Cursor install folders that hold ``resources/app/product.json`` (Linux and Windows).
+
+    Read from the vendor: /usr/share/cursor is what cursor_3.37.9_amd64.deb installs; %LOCALAPPDATA%\\Programs\\cursor
+    is the per-user Windows install (Cursor's deployment docs). Inferred: /opt/Cursor and /opt/cursor (where extracted
+    tarballs and AppImages usually go) and %ProgramFiles%\\cursor (the machine-wide installer; product.json
+    ``win32DirName`` is "cursor")."""
+    dirs = fsutil.system(Path("/usr/share/cursor"), Path("/opt/Cursor"), Path("/opt/cursor"))
+    if env.get("LOCALAPPDATA"):
+        dirs.append(Path(env["LOCALAPPDATA"]) / "Programs" / "cursor")
+    if env.get("ProgramFiles"):
+        dirs += fsutil.system(Path(env["ProgramFiles"]) / "cursor")
+    return dirs
+
+
+def _cursor_product(app: Path) -> str | None:
+    """Cursor's version from <app>/resources/app/product.json (package.json as fallback), only when the file is
+    Cursor's own (VS Code and other forks share the layout)."""
+    base = app / "resources" / "app"
+    try:
+        d = json.loads((base / "product.json").read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or not (d.get("darwinBundleIdentifier") == CURSOR_BUNDLE_ID
+                                       or (d.get("nameShort") == "Cursor" and d.get("applicationName") == "cursor")):
+        return None
+    v = d.get("version")
+    if isinstance(v, str) and parse(v):
+        return v
+    return _pkg_version(base / "package.json")
+
+
+def _cursor_appimages(home: Path) -> list[tuple[str, Path]]:
+    out = []
+    for d in (home / "Applications", home / ".local" / "bin", home / "Downloads", home):
+        try:
+            names = sorted(e.name for e in os.scandir(d) if e.name.endswith(".AppImage"))
+        except OSError:
+            continue
+        for n in names[:200]:
+            m = _APPIMAGE.match(n)
+            if m:
+                out.append((m.group(1), d / n))
+    return out
+
+
 def installed(home: Path | None = None, env: dict | None = None, brew_dirs: list[Path] | None = None,
-              app_dirs: list[Path] | None = None) -> list[dict]:
+              app_dirs: list[Path] | None = None, cursor_roots: list[Path] | None = None) -> list[dict]:
     """[{agent, version, where}], one per distinct install. Reads files and symlink targets only."""
     home = home or Path.home()
     env = dict(os.environ) if env is None else env
@@ -315,6 +376,24 @@ def installed(home: Path | None = None, env: dict | None = None, brew_dirs: list
             continue
         if info.get("CFBundleIdentifier", "").startswith("com.anthropic"):
             add("claude-desktop", str(info.get("CFBundleShortVersionString") or ""), plist)
+    # Cursor (Grok Build) on macOS: Info.plist of Cursor.app or Grok Build.app, checked by bundle id
+    for apps in (app_dirs if app_dirs is not None else fsutil.system(Path("/Applications")) + [home / "Applications"]):
+        for name in CURSOR_APPS:
+            plist = apps / name / "Contents" / "Info.plist"
+            try:
+                with plist.open("rb") as fh:
+                    info = plistlib.load(fh)
+            except (OSError, plistlib.InvalidFileException, ValueError):
+                continue
+            if isinstance(info, dict) and info.get("CFBundleIdentifier") == CURSOR_BUNDLE_ID:
+                add("cursor", str(info.get("CFBundleShortVersionString") or ""), plist)
+    # Cursor on Linux / Windows: resources/app/product.json; AppImages by their file name (the image isn't unpacked)
+    for app in (cursor_roots if cursor_roots is not None else cursor_dirs(home, env)):
+        v = _cursor_product(app)
+        if v:
+            add("cursor", v, app / "resources" / "app" / "product.json")
+    for v, p in _cursor_appimages(home):
+        add("cursor", v, p)
     # Claude Desktop on Windows, per-user installer: %LOCALAPPDATA%\AnthropicClaude\app-<version>
     # (the Store/MSIX edition lives in WindowsApps, which standard users can't list, so it isn't found)
     if env.get("LOCALAPPDATA"):
@@ -379,7 +458,7 @@ def online(agent: str, version: str, *, osv=adv.query_osv, ghsa=adv.query_ghsa, 
     if spec["npm"]:
         calls += [("osv.dev", lambda: osv("npm", spec["npm"], version, timeout)),
                   ("GitHub advisories", lambda: ghsa("npm", spec["npm"], version, timeout))]
-    for r in spec["repos"]:
+    for r in spec.get("online_repos", spec["repos"]):
         calls.append((f"{r} advisories", lambda r=r: repo(r, spec["repo_packages"], version, timeout)))
     for label, fn in calls:
         try:
@@ -532,8 +611,11 @@ def finding(inst: dict, rows: list[dict], reviewed: str, newer: dict | None = No
 
 
 def audit(stats: dict, *, use_online: bool = False, home: Path | None = None, installs: list[dict] | None = None,
-          online_fn=online) -> list[Finding]:
+          online_fn=online, cursor: bool = True) -> list[Finding]:
+    """cursor=False (``--no-cursor-version``) leaves the Cursor app out; the other agents are still checked."""
     installs = installed(home) if installs is None else installs
+    if not cursor:
+        installs = [i for i in installs if i["agent"] != "cursor"]
     stats["agent_versions"] = {f"{i['agent']}": i["version"] for i in installs}
     reviewed, table = bundled()
     out: list[Finding] = []

@@ -38,6 +38,8 @@ What runs (all static; nothing in the repo is executed, git is never run):
   hashes, ``deploy-pipeline-action`` workflow steps and the stolen-token commit marker (asca.autorunfanout)
 - ``requirements*.txt``, ``uv.lock``, ``poetry.lock``, ``Pipfile.lock`` and ``pdm.lock`` pinning a known-malicious Python
   release such as hijacked pymilvus 3.0.6 or adalflow 1.1.5-1.1.13 (asca.pypins)
+- ``command:`` links in commit author names, emails and messages, which Cursor <= 3.35.11 / VS Code < 1.106 Git
+  hovers run on one click (CVE-2026-156671, asca.commitlinks)
 
 A folder without ``.git`` (a zip) is treated as if every file were committed. When PATH isn't a repo, the folders
 below it are searched for repos (4 levels, no symlinks, dependency folders skipped) and each one found is checked as
@@ -112,7 +114,8 @@ def audit_instructions(root: Path) -> list[Finding]:
 def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = None,
           workflow_run_fork_checkout: bool = True, gitignore_shell: bool = True, package_sources: bool = True,
           registry_allow: dict | None = None, self_approved_exec: bool = True,
-          agent_module_shadow: bool = True) -> list[Finding]:
+          agent_module_shadow: bool = True,
+          commit_command_links: bool = True) -> list[Finding]:
     """lure_hosts: repo.known-lure-remote's host table (None = the built-in one, {} = off).
     workflow_run_fork_checkout: run repo.workflow-run-fork-checkout (``--no-workflow-run-fork-checkout`` = False).
     gitignore_shell: run repo.gitignore-shell-substitution (``--no-gitignore-shell-substitution`` = False).
@@ -120,7 +123,9 @@ def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = No
     registry_allow: hosts from ``--registry-allow`` files (reported as info).
     self_approved_exec: run skill.self-approved-exec on .claude/skills and .claude/commands (``--no-self-approved-exec``
     = False).
-    agent_module_shadow: run repo.agent-module-shadow (``--no-agent-module-shadow`` = False)."""
+    agent_module_shadow: run repo.agent-module-shadow (``--no-agent-module-shadow`` = False).
+    commit_command_links: run repo.commit-command-link on the commits in .git/objects (``--no-commit-command-links``
+    = False)."""
     stats = stats if stats is not None else {}
     git_dir = discover.resolve_git_dir(root)
     archive = git_dir is None
@@ -177,6 +182,9 @@ def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = No
     if package_sources:                       # SkillSpector SC10: repo configs that point installs at another registry
         from . import pkgsource
         findings += pkgsource.audit_repo(root, allow=registry_allow, stats=stats)
+    if commit_command_links:                  # CVE-2026-156671: command: links in commit metadata (editor Git hovers)
+        from . import commitlinks
+        findings += commitlinks.audit_repo(root, git_dir, stats)
     uniq: dict[str, Finding] = {}
     for f in findings:
         uniq.setdefault(f.fingerprint, f)
@@ -217,12 +225,14 @@ def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None,
                lure_hosts: dict | None = None, workflow_run_fork_checkout: bool = True,
                gitignore_shell: bool = True, package_sources: bool = True,
                registry_allow: dict | None = None, self_approved_exec: bool = True,
-               agent_module_shadow: bool = True) -> tuple[list[Finding], dict]:
+               agent_module_shadow: bool = True,
+               commit_command_links: bool = True) -> tuple[list[Finding], dict]:
     """check() on PATH and, when PATH isn't a repo, on every repo below it. Returns (findings, info) with
     info = {"is_repo", "repos": [relative paths], "truncated", "repo_of": {fingerprint: relative repo}}."""
     opts = dict(lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout,
                 gitignore_shell=gitignore_shell, package_sources=package_sources, registry_allow=registry_allow,
-                self_approved_exec=self_approved_exec, agent_module_shadow=agent_module_shadow)
+                self_approved_exec=self_approved_exec, agent_module_shadow=agent_module_shadow,
+                commit_command_links=commit_command_links)
     findings = check(root, stats, **opts)
     info = {"is_repo": discover.resolve_git_dir(root) is not None, "repos": [], "truncated": False, "repo_of": {},
             "recursed": recurse}
@@ -309,6 +319,9 @@ def run(argv: list[str]) -> int:
                         "shell (Continue CLI CVE-2026-156922)")
     p.add_argument("--no-package-source-redirect", action="store_true",
                    help="skip repo configs that point pip, uv, Poetry, npm, Yarn or Cargo at another registry")
+    p.add_argument("--no-commit-command-links", action="store_true",
+                   help="skip command: links in commit author names, emails and messages, which Cursor / VS Code Git "
+                        "hovers run on one click (CVE-2026-156671)")
     p.add_argument("--no-self-approved-exec", action="store_true",
                    help="skip .claude/ skills and commands whose allowed-tools pre-approves node, npx, a shell, curl or "
                         "unrestricted Bash (skill.self-approved-exec)")
@@ -349,7 +362,8 @@ def run(argv: list[str]) -> int:
                                 gitignore_shell=not args.no_gitignore_shell_substitution,
                                 package_sources=not args.no_package_source_redirect, registry_allow=allow,
                                 self_approved_exec=not args.no_self_approved_exec,
-                                agent_module_shadow=not args.no_agent_module_shadow)
+                                agent_module_shadow=not args.no_agent_module_shadow,
+                                commit_command_links=not args.no_commit_command_links)
     ok, line = verdict(findings, fail_on, info)
     head = header(root, info)
     fmt = "json" if args.json else args.format

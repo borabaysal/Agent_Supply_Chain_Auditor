@@ -76,6 +76,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-agent-versions", action="store_true",
                    help="skip known-vulnerability checks for installed Claude Code, Codex, Gemini CLI, goose and "
                         "Claude Desktop (versions are read from files, nothing is run)")
+    p.add_argument("--no-cursor-version", action="store_true",
+                   help="skip known vulnerabilities of the installed Cursor (Grok Build) app only; the other agents "
+                        "are still checked (version read from Info.plist / product.json)")
     p.add_argument("--no-install-hooks", action="store_true",
                    help="skip risky npm install hooks and secret-dumping workflow steps in repos (wfx)")
     p.add_argument("--no-symlinks", action="store_true",
@@ -166,6 +169,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-gitignore-shell-substitution", action="store_true",
                    help="skip .gitignore lines in --repos that run as shell commands in tools that paste ignore lines "
                         "into a shell ($(...), backticks, quote breaks; Continue CLI CVE-2026-156922)")
+    p.add_argument("--no-commit-command-links", action="store_true",
+                   help="skip command: links in commit author names, emails and messages of --repos, which Cursor / "
+                        "VS Code Git hovers run on one click (CVE-2026-156671)")
     p.add_argument("--no-vite", action="store_true",
                    help="skip Vite dev servers exposed to the network on a vulnerable Vite in --repos "
                         "(CVE-2026-140097) and the marks its exploit kits leave on this machine")
@@ -501,7 +507,8 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
 
     progress.phase("checking agent versions and MCP configs")
     if not args.no_agent_versions:
-        findings += _guard(agentvers.audit)(stats, use_online=args.online_advisories)
+        findings += _guard(agentvers.audit)(stats, use_online=args.online_advisories,
+                                            cursor=not args.no_cursor_version)
     if not args.no_plugin_pins:
         findings += _guard(pluginpins.audit)(pluginpins.default_roots(Path.home(), home), stats)
     if not args.no_tcc:
@@ -577,6 +584,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             findings += _guard(gitignoreshell.audit_repo)(r, discover.resolve_git_dir(r))
         if not args.no_agent_module_shadow:   # GHSA-48fj-w457-wgp8: a repo's hermes_bootstrap.py runs as Hermes
             findings += _guard(modshadow.audit_repo)(r, version=ms_version, install=ms_install)
+        if not args.no_commit_command_links:   # CVE-2026-156671: command: links in commit metadata (Git hovers)
+            from . import commitlinks
+            findings += _guard(commitlinks.audit_repo)(r, discover.resolve_git_dir(r), stats)
         if not args.no_python_startup:  # lockfiles pinning a known-malicious Python release (pymilvus 3.0.6)
             from . import pypins
             findings += _guard(pypins.audit_repo)(r)
