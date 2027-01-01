@@ -189,6 +189,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-leaderboardcoup", action="store_true",
                    help="skip host.leaderboardcoup: dxgibudget.exe / icmhost.exe in %%LOCALAPPDATA%% or a folder "
                         "directly under it (JFrog's skills.sh LeaderboardCoup stealer; names only)")
+    p.add_argument("--no-wallet-mcp", action="store_true",
+                   help="skip the wallet-stealing MCP servers' host traces (host.known-malware): SafeDep's fake wallet "
+                        "servers' mcpw autostart entries, Run value WalletMCP and delayed-start stamps, and the "
+                        "mcp-*-kit servers' staged stealer")
     p.add_argument("--no-agent-autorun-fanout", action="store_true",
                    help="skip AI Hulud checks: one command or a >1 MB repo script started from several agent "
                         "auto-run files, AIR's kit hashes, deploy-pipeline-action steps and the commit marker in "
@@ -725,6 +729,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     if not args.no_leaderboardcoup:           # JFrog, 21 Dec 2026: the skills.sh loader's dropped stealer
         from . import hostmalware
         findings += _guard(hostmalware.audit_leaderboardcoup)(Path.home(), env=env_or_none)
+
+    if not args.no_wallet_mcp:                # SafeDep / Phoenix, 29-31 Dec 2026: wallet-stealing MCP servers' traces
+        from . import hostmalware
+        findings += _guard(hostmalware.audit_wallet_mcp)(Path.home(), env=env_or_none,
+                                                         run_keys=[] if args.home_only else None)
 
     if not args.no_vite:                      # the Vite kits' SSH key, sudoers file and dropped files (Lupovis)
         from . import devserver
