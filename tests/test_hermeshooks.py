@@ -270,7 +270,9 @@ def test_interpreter_and_launcher_resolve_the_script(tmp_path):
     script = write(tmp_path / "h" / "guard.py", "print(1)\n")
     cmd = f"env FOO=1 timeout 30 python3 -u {script} --strict"
     assert hermeshooks.executed_file(cmd, user_home=tmp_path, env={}) == str(script)
-    assert hermeshooks.executed_file("~/h/guard.py", user_home=tmp_path, env={}) == str(script)
+    # `~/…` keeps the command's forward slashes after the home part on Windows (os.path.expanduser, as Hermes
+    # does); compare the file, not the spelling.
+    assert os.path.normpath(hermeshooks.executed_file("~/h/guard.py", user_home=tmp_path, env={})) == str(script)
     bindir = tmp_path / "bin"
     tee = write(bindir / "tee", "#!/bin/sh\n")
     assert hermeshooks.executed_file("tee -a audit.log", user_home=tmp_path, env={"PATH": str(bindir)}) == str(tee)
