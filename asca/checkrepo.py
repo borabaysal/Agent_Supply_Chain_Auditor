@@ -27,6 +27,8 @@ What runs (all static; nothing in the repo is executed, git is never run):
 - ``.env`` files with secrets that are committed or not git-ignored (asca.envguard)
 - ``.gitignore`` lines that run as shell commands when a tool pastes them into a shell, as Continue CLI <= 1.5.47
   does (CVE-2026-156922, asca.gitignoreshell)
+- a ``hermes_bootstrap.py`` or ``hermes_cli/`` package at the top of the repo, which Hermes <= 0.23.6's Kanban worker
+  imports and runs when a task uses the repo as its workspace (GHSA-48fj-w457-wgp8, asca.modshadow)
 - a Vite dev server set to listen on the network on a Vite with CVE-2026-140097 (asca.devserver)
 - settings that switch on tracing of your agent conversations or tool calls to a backend (asca.traceexport)
 - TrojanPony's Windows kit committed to the repo: AIR's malware hashes, the renamed signed GUP.exe, or the
@@ -109,14 +111,16 @@ def audit_instructions(root: Path) -> list[Finding]:
 
 def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = None,
           workflow_run_fork_checkout: bool = True, gitignore_shell: bool = True, package_sources: bool = True,
-          registry_allow: dict | None = None, self_approved_exec: bool = True) -> list[Finding]:
+          registry_allow: dict | None = None, self_approved_exec: bool = True,
+          agent_module_shadow: bool = True) -> list[Finding]:
     """lure_hosts: repo.known-lure-remote's host table (None = the built-in one, {} = off).
     workflow_run_fork_checkout: run repo.workflow-run-fork-checkout (``--no-workflow-run-fork-checkout`` = False).
     gitignore_shell: run repo.gitignore-shell-substitution (``--no-gitignore-shell-substitution`` = False).
     package_sources: run config.package-source-redirect (``--no-package-source-redirect`` = False);
     registry_allow: hosts from ``--registry-allow`` files (reported as info).
     self_approved_exec: run skill.self-approved-exec on .claude/skills and .claude/commands (``--no-self-approved-exec``
-    = False)."""
+    = False).
+    agent_module_shadow: run repo.agent-module-shadow (``--no-agent-module-shadow`` = False)."""
     stats = stats if stats is not None else {}
     git_dir = discover.resolve_git_dir(root)
     archive = git_dir is None
@@ -149,6 +153,11 @@ def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = No
     if gitignore_shell:                       # CVE-2026-156922: Continue CLI runs .gitignore lines in sh
         from . import gitignoreshell
         findings += gitignoreshell.audit_repo(root, git_dir, assume_committed=archive)
+    if agent_module_shadow:                   # GHSA-48fj-w457-wgp8: hermes_bootstrap.py that Hermes' Kanban worker imports
+        from . import modshadow
+        install = modshadow.default_hermes_install()
+        findings += modshadow.audit_repo(root, version=modshadow.installed_version(install) if install else None,
+                                         install=install)
     findings += buildconfig.audit_repo(root, git_dir)
     findings += skillbin.audit_repo_tree(root, stats)
     from . import devserver                   # CVE-2026-140097: vulnerable Vite + dev server on the network
@@ -207,12 +216,13 @@ def nested_repos(root: Path, *, depth: int = NEST_DEPTH, budget: int = NEST_DIRS
 def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None,
                lure_hosts: dict | None = None, workflow_run_fork_checkout: bool = True,
                gitignore_shell: bool = True, package_sources: bool = True,
-               registry_allow: dict | None = None, self_approved_exec: bool = True) -> tuple[list[Finding], dict]:
+               registry_allow: dict | None = None, self_approved_exec: bool = True,
+               agent_module_shadow: bool = True) -> tuple[list[Finding], dict]:
     """check() on PATH and, when PATH isn't a repo, on every repo below it. Returns (findings, info) with
     info = {"is_repo", "repos": [relative paths], "truncated", "repo_of": {fingerprint: relative repo}}."""
     opts = dict(lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout,
                 gitignore_shell=gitignore_shell, package_sources=package_sources, registry_allow=registry_allow,
-                self_approved_exec=self_approved_exec)
+                self_approved_exec=self_approved_exec, agent_module_shadow=agent_module_shadow)
     findings = check(root, stats, **opts)
     info = {"is_repo": discover.resolve_git_dir(root) is not None, "repos": [], "truncated": False, "repo_of": {},
             "recursed": recurse}
@@ -302,6 +312,9 @@ def run(argv: list[str]) -> int:
     p.add_argument("--no-self-approved-exec", action="store_true",
                    help="skip .claude/ skills and commands whose allowed-tools pre-approves node, npx, a shell, curl or "
                         "unrestricted Bash (skill.self-approved-exec)")
+    p.add_argument("--no-agent-module-shadow", action="store_true",
+                   help="skip hermes_bootstrap.py / hermes_cli/ at the top of the repo, which Hermes <= 0.23.6's "
+                        "Kanban worker imports (GHSA-48fj-w457-wgp8)")
     p.add_argument("--registry-allow", type=Path, action="append", default=[], metavar="FILE",
                    help="package registry hosts you approve (one per line, # comments): reported as info over "
                         "https; plain http stays high")
@@ -335,7 +348,8 @@ def run(argv: list[str]) -> int:
                                 workflow_run_fork_checkout=not args.no_workflow_run_fork_checkout,
                                 gitignore_shell=not args.no_gitignore_shell_substitution,
                                 package_sources=not args.no_package_source_redirect, registry_allow=allow,
-                                self_approved_exec=not args.no_self_approved_exec)
+                                self_approved_exec=not args.no_self_approved_exec,
+                                agent_module_shadow=not args.no_agent_module_shadow)
     ok, line = verdict(findings, fail_on, info)
     head = header(root, info)
     fmt = "json" if args.json else args.format
