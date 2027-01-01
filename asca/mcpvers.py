@@ -305,6 +305,8 @@ def audit(location: str, name: str, argv: list[str], env: dict | None = None) ->
             remediation="Set DOCUMENT_BASE_DIR to the folder that holds your documents."))
     from . import circlecimcp                # REQUIRE_REQUEST_TOKEN=false undoes CircleCI's auth fix
     out.extend(circlecimcp.audit_launch(location, name, argv, env))
+    from . import uitarsmcp                  # CVE-2026-81735: UI-TARS servers in HTTP mode, no auth, '::' default
+    out.extend(uitarsmcp.audit_launch(location, name, argv))
     from . import mcpshell                   # git on a shell server's allowlist runs what git's config names
     out.extend(mcpshell.audit_launch(location, name, argv, env, launch["version"] if launch else None))
     if not launch:
