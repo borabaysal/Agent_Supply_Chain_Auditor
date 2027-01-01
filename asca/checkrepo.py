@@ -36,6 +36,9 @@ What runs (all static; nothing in the repo is executed, git is never run):
   raw IP (asca.wfsecrets)
 - AI Hulud: one command or a > 1 MB repo script started from several agents' auto-run files, AIR's kit blob
   hashes, ``deploy-pipeline-action`` workflow steps and the stolen-token commit marker (asca.autorunfanout)
+- repo settings that run code before the first prompt once the folder is trusted: ``.claude/settings*.json`` ``env``
+  setting PATH, BASH_ENV, NODE_OPTIONS, PYTHONPATH, LD_PRELOAD or DYLD_* (at a repo folder: critical), and
+  ``.codex/config.toml`` ``[mcp_servers]`` that Codex starts on trust (asca.preprompt, Datadog Security Labs)
 - ``requirements*.txt``, ``uv.lock``, ``poetry.lock``, ``Pipfile.lock`` and ``pdm.lock`` pinning a known-malicious Python
   release such as hijacked pymilvus 3.0.6 or adalflow 1.1.5-1.1.13 (asca.pypins)
 - ``command:`` links in commit author names, emails and messages, which Cursor <= 3.35.11 / VS Code < 1.106 Git
@@ -115,7 +118,8 @@ def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = No
           workflow_run_fork_checkout: bool = True, gitignore_shell: bool = True, package_sources: bool = True,
           registry_allow: dict | None = None, self_approved_exec: bool = True,
           agent_module_shadow: bool = True,
-          commit_command_links: bool = True) -> list[Finding]:
+          commit_command_links: bool = True,
+          pre_prompt_exec: bool = True) -> list[Finding]:
     """lure_hosts: repo.known-lure-remote's host table (None = the built-in one, {} = off).
     workflow_run_fork_checkout: run repo.workflow-run-fork-checkout (``--no-workflow-run-fork-checkout`` = False).
     gitignore_shell: run repo.gitignore-shell-substitution (``--no-gitignore-shell-substitution`` = False).
@@ -125,7 +129,8 @@ def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = No
     = False).
     agent_module_shadow: run repo.agent-module-shadow (``--no-agent-module-shadow`` = False).
     commit_command_links: run repo.commit-command-link on the commits in .git/objects (``--no-commit-command-links``
-    = False)."""
+    = False).
+    pre_prompt_exec: run repo.claude-settings-env-exec and repo.codex-mcp-servers (``--no-pre-prompt-exec`` = False)."""
     stats = stats if stats is not None else {}
     git_dir = discover.resolve_git_dir(root)
     archive = git_dir is None
@@ -169,6 +174,9 @@ def check(root: Path, stats: dict | None = None, *, lure_hosts: dict | None = No
     findings += devserver.audit_repo(root)
     from . import mcpapproval                 # repo files that pre-approve MCP tools for whoever opens it
     findings += mcpapproval.audit_repo(root)
+    if pre_prompt_exec:                       # Datadog: env PATH/BASH_ENV, Codex project MCP servers start on trust
+        from . import preprompt
+        findings += preprompt.audit_repo(root, git_dir, assume_committed=archive)
     from . import pi                          # .pi/settings.json packages install when the folder is trusted in Pi
     findings += pi.audit_repo(root)
     from . import traceexport                 # repo files that switch on tracing of your conversations
@@ -226,13 +234,15 @@ def check_tree(root: Path, *, recurse: bool = True, stats: dict | None = None,
                gitignore_shell: bool = True, package_sources: bool = True,
                registry_allow: dict | None = None, self_approved_exec: bool = True,
                agent_module_shadow: bool = True,
-               commit_command_links: bool = True) -> tuple[list[Finding], dict]:
+               commit_command_links: bool = True,
+               pre_prompt_exec: bool = True) -> tuple[list[Finding], dict]:
     """check() on PATH and, when PATH isn't a repo, on every repo below it. Returns (findings, info) with
     info = {"is_repo", "repos": [relative paths], "truncated", "repo_of": {fingerprint: relative repo}}."""
     opts = dict(lure_hosts=lure_hosts, workflow_run_fork_checkout=workflow_run_fork_checkout,
                 gitignore_shell=gitignore_shell, package_sources=package_sources, registry_allow=registry_allow,
                 self_approved_exec=self_approved_exec, agent_module_shadow=agent_module_shadow,
-                commit_command_links=commit_command_links)
+                commit_command_links=commit_command_links,
+                pre_prompt_exec=pre_prompt_exec)
     findings = check(root, stats, **opts)
     info = {"is_repo": discover.resolve_git_dir(root) is not None, "repos": [], "truncated": False, "repo_of": {},
             "recursed": recurse}
@@ -328,6 +338,10 @@ def run(argv: list[str]) -> int:
     p.add_argument("--no-agent-module-shadow", action="store_true",
                    help="skip hermes_bootstrap.py / hermes_cli/ at the top of the repo, which Hermes <= 0.23.6's "
                         "Kanban worker imports (GHSA-48fj-w457-wgp8)")
+    p.add_argument("--no-pre-prompt-exec", action="store_true",
+                   help="skip repo settings that run code once the folder is trusted, before the first prompt: "
+                        ".claude/settings*.json env PATH/BASH_ENV/NODE_OPTIONS/PYTHONPATH/LD_PRELOAD/DYLD_* and "
+                        ".codex/config.toml [mcp_servers]")
     p.add_argument("--registry-allow", type=Path, action="append", default=[], metavar="FILE",
                    help="package registry hosts you approve (one per line, # comments): reported as info over "
                         "https; plain http stays high")
@@ -363,7 +377,8 @@ def run(argv: list[str]) -> int:
                                 package_sources=not args.no_package_source_redirect, registry_allow=allow,
                                 self_approved_exec=not args.no_self_approved_exec,
                                 agent_module_shadow=not args.no_agent_module_shadow,
-                                commit_command_links=not args.no_commit_command_links)
+                                commit_command_links=not args.no_commit_command_links,
+                                pre_prompt_exec=not args.no_pre_prompt_exec)
     ok, line = verdict(findings, fail_on, info)
     head = header(root, info)
     fmt = "json" if args.json else args.format
