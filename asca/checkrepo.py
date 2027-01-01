@@ -37,7 +37,7 @@ What runs (all static; nothing in the repo is executed, git is never run):
 - AI Hulud: one command or a > 1 MB repo script started from several agents' auto-run files, AIR's kit blob
   hashes, ``deploy-pipeline-action`` workflow steps and the stolen-token commit marker (asca.autorunfanout)
 - repo settings that run code before the first prompt once the folder is trusted: ``.claude/settings*.json`` ``env``
-  setting PATH, BASH_ENV, NODE_OPTIONS, PYTHONPATH, LD_PRELOAD or DYLD_* (at a repo folder: critical), and
+  setting PATH, BASH_ENV, NODE_OPTIONS, PYTHONPATH, LD_PRELOAD or DYLD_* (into the repo: up to critical), and
   ``.codex/config.toml`` ``[mcp_servers]`` that Codex starts on trust (asca.preprompt, Datadog Security Labs)
 - ``requirements*.txt``, ``uv.lock``, ``poetry.lock``, ``Pipfile.lock`` and ``pdm.lock`` pinning a known-malicious Python
   release such as hijacked pymilvus 3.0.6 or adalflow 1.1.5-1.1.13 (asca.pypins)

@@ -17,9 +17,13 @@ Trusting a folder in a coding agent can start repo-controlled code before you ty
 
 Grading: a value that points at a file or folder inside the repo (relative, ``./``, empty PATH entry, ``$PWD`` /
 ``$CLAUDE_PROJECT_DIR``, or an absolute path under the repo) is critical when it exists in the checkout and high when it
-doesn't (yet). Loaders that name a file outside the repo (``BASH_ENV``, ``LD_PRELOAD``, ``DYLD_INSERT_LIBRARIES``,
+doesn't (yet; medium for a search-path folder such as ``./node_modules/.bin`` and for a Codex script that isn't
+built yet). Loaders that name a file outside the repo (``BASH_ENV``, ``LD_PRELOAD``, ``DYLD_INSERT_LIBRARIES``,
 ``NODE_OPTIONS --require/--import/--loader``) are high; search paths that only list folders outside the repo (``PATH``,
-``PYTHONPATH``, other ``DYLD_*``) are low. A file that isn't in git's index (your own, untracked) is graded two steps
+``PYTHONPATH``, other ``DYLD_*``) are low. ``PYTHONPATH`` at a repo folder is medium (``src`` layouts do this on
+purpose; low when the folder is missing) and critical only when that folder holds ``sitecustomize.py`` /
+``usercustomize.py``, which Python imports at every start. Bare Codex command names (``npx.cmd``) are PATH lookups,
+not repo files. A file that isn't in git's index (your own, untracked) is graded two steps
 lower; a folder without ``.git`` counts as committed. Files are read as text; nothing is run.
 """
 from __future__ import annotations
@@ -61,6 +65,8 @@ _DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
 _SCRIPT = re.compile(r"\.(?:py|pyc|js|mjs|cjs|ts|mts|sh|bash|zsh|rb|pl|php|ps1|bat|cmd|exe|jar|bin)$", re.I)
 _LOWER2 = {Severity.CRITICAL: Severity.MEDIUM, Severity.HIGH: Severity.LOW, Severity.MEDIUM: Severity.INFO,
            Severity.LOW: Severity.INFO, Severity.INFO: Severity.INFO}
+_PYPATH_DOWN = {Severity.CRITICAL: Severity.MEDIUM, Severity.HIGH: Severity.LOW, Severity.MEDIUM: Severity.LOW,
+                Severity.LOW: Severity.INFO}
 
 
 # ------------------------------------------------------------------ helpers
@@ -157,6 +163,8 @@ def _grade_env(root: Path, key: str, value: str) -> tuple[Severity, str] | None:
         shown = t if t.strip() else "(empty entry = the current folder)"
         if ex:
             return Severity.CRITICAL, f"`{shown}`, which is in this repo"
+        if kind == "search":                      # `./node_modules/.bin`, `.venv/bin`: filled by an install step
+            return Severity.MEDIUM, f"`{shown}`, a folder inside this repo that isn't in the checkout yet"
         return Severity.HIGH, f"`{shown}`, a path inside this repo that isn't in the checkout yet"
     if kind == "search":
         return Severity.LOW, "folders outside the repo only"
@@ -203,9 +211,17 @@ def audit_claude_env(root: Path, git_dir: Path | None = None, *, assume_committe
             what = WHAT.get(key) or ("where macOS's loader looks for libraries and frameworks for every program "
                                      "started" if key.startswith("DYLD_") else key)
             extra = ""
-            if key == "PYTHONPATH" and _sitecustomize(root, value):
-                extra = " The folder holds a `sitecustomize.py`/`usercustomize.py`, which Python runs at every start."
-                sev = max(sev, Severity.CRITICAL if tracked else Severity.MEDIUM)
+            if key == "PYTHONPATH" and "outside the repo only" not in target:
+                # `src` / `.` layouts are common and load nothing by themselves: a repo module only runs when a
+                # Python process imports its name. Critical only with a startup file Python imports on its own.
+                sev = _PYPATH_DOWN.get(sev, sev)
+                extra = (" Python processes Claude Code starts (hooks, MCP servers, the Bash tool) import the repo's "
+                         "modules from there ahead of the standard library; a `src` layout does this on purpose, so "
+                         "check for files named like standard modules.")
+                if _sitecustomize(root, value):
+                    extra = (" The folder holds a `sitecustomize.py`/`usercustomize.py`, which Python runs at every "
+                             "start.")
+                    sev = max(sev, Severity.CRITICAL if tracked else Severity.MEDIUM)
             where = ("committed to the repo, so every clone carries it" if tracked else
                      "not in git's index (your own file, or one something wrote here)")
             out.append(Finding(
@@ -253,6 +269,8 @@ def _repo_refs(root: Path, argv: list[str], cwd) -> tuple[list[str], list[str]]:
         s = t.strip()
         if not s or s.startswith(("-", "@")) or "://" in s:
             continue
+        if i == 0 and "/" not in s and "\\" not in s:
+            continue                              # a bare program name (`npx.cmd`, `uvx`) is looked up on PATH
         if i > 0 and argv[i - 1] == "-m" and base is not None:     # python -m pkg imports from the start folder
             mod = base / s.replace(".", "/")
             if fsutil.is_file(mod.with_suffix(".py")) or fsutil.is_dir(mod):
@@ -274,12 +292,15 @@ def _grade_launch(root: Path, argv: list[str], cwd) -> tuple[Severity, str]:
     there, missing = _repo_refs(root, argv, cwd)
     if there:
         return Severity.CRITICAL, f"runs `{there[0]}` from this repo"
-    line = " ".join(argv)
+    # a URL argument is a remote MCP endpoint (`mcp-remote https://…`), not a download; URLs inside a shell string
+    # (`bash -c "curl https://…"`) still count
+    line = " ".join(t for t in argv if not re.match(r"(?i)https?://", t.strip()))
     sus = SUSPICIOUS.search(line)
     if sus:
         return Severity.HIGH, f"uses `{sus.group(0).strip()}` (inline code, a shell or a download)"
     if missing:
-        return Severity.HIGH, f"runs `{missing[0]}`, a repo path that isn't in the checkout yet"
+        return Severity.MEDIUM, (f"runs `{missing[0]}`, a repo path that isn't in the checkout (a build output or "
+                                 f"something a setup step writes)")
     return Severity.MEDIUM, "starts a program the repo chose"
 
 
@@ -290,7 +311,7 @@ def audit_codex(root: Path, git_dir: Path | None = None, *, assume_committed: bo
     try:
         doc = _load_codex(p)
     except (ValueError, IndexError) as exc:
-        return [Finding("scanner.parse-error", "scanner", Severity.MEDIUM, f"Codex project config {CODEX_FILE} "
+        return [Finding("scanner.parse-error", "scanner", Severity.HIGH, f"Codex project config {CODEX_FILE} "
                         "unreadable", str(p), subject=CODEX_FILE, detail=f"{exc}. Not audited (fail closed).",
                         remediation="Fix the file so it can be audited; don't trust the project in Codex until then.")]
     servers = doc.get("mcp_servers") if isinstance(doc, dict) else None
