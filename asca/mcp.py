@@ -71,6 +71,16 @@ ARCHIVED_SOURCES: dict[str, tuple[str, str]] = {
               "@agent-infra/mcp-server-browser")}
 # Local additions (`--known-archived FILE`): one package name per line, `#` comments.
 EXTRA_ARCHIVED: set[str] = set()
+# Archived in their own GitHub repo (not servers-archived): package -> (repo, last npm release and date, the CVE
+# ranges that have no fix, what the CVE says). Read from the GitHub API (`archived: true`) and the npm registry.
+ARCHIVED_UPSTREAM: dict[str, tuple[str, str, str, str]] = {
+    "@gongrzhe/server-gmail-autoauth-mcp": (
+        "GongRzhe/Gmail-MCP-Server", "1.1.11 (6 Aug 2025)", ">= 1.1.10, <= 1.1.11",
+        "CVE-2026-161558 (path traversal in download_attachment: an emailed attachment named with ../ is written "
+        "outside savePath, e.g. over shell startup files) affects 1.1.10 and 1.1.11, and no fixed release exists "
+        "under this name. The CVE record's patch is a commit in a fork (ArtyMcLabin/Gmail-MCP-Server, published "
+        "as another package); asca hasn't reviewed that fork"),
+}
 
 
 def load_known_archived(path) -> set[str]:
@@ -106,6 +116,31 @@ def _archived(location: str, name: str, pkg: str) -> list[Finding]:
                      + (f" and use {repl} instead." if repl else
                         " and use the service's own maintained MCP server, if it has one.")
                      + " Tell your agent to check a server's maintenance status before installing one."),
+    )]
+
+
+def _archived_upstream(location: str, name: str, spec: str) -> list[Finding]:
+    """mcp.archived-server for packages whose own repo is archived (ARCHIVED_UPSTREAM). High unless the launch
+    pins a version below the CVE's range (that copy still gets no fixes)."""
+    from . import agentvers
+    pkg = _npm_name(spec)
+    key = pkg.lower()
+    if key not in ARCHIVED_UPSTREAM or key in EXTRA_ARCHIVED or key in ARCHIVED_SERVERS:
+        return []
+    repo, last, rng, why = ARCHIVED_UPSTREAM[key]
+    ver = spec[len(pkg):].lstrip("@")
+    older = bool(_EXACT_VERSION.match(ver)) and not agentvers.in_range(ver.lstrip("v"), rng) \
+        and agentvers.in_range(ver.lstrip("v"), "< " + rng.split(",")[0].lstrip(">= ").strip())
+    return [Finding(
+        rule="mcp.archived-server", category="pinning", severity=Severity.MEDIUM if older else Severity.HIGH,
+        title=f"MCP server `{name}` runs an archived package that will never be patched",
+        location=location, subject=f"{name}:{key}",
+        detail=(f"`{pkg}` is unmaintained: its GitHub repository, {repo}, is archived, and npm's latest release is "
+                f"{last}. {why}."
+                + (f" The pinned {ver} predates that range, but gets no fixes either." if older else "")
+                + " Pinning a version doesn't help here, because no fixed version will be published."),
+        remediation=("Remove this server from the config and use the service's own maintained MCP server, if it "
+                     "has one. Tell your agent to check a server's maintenance status before installing one."),
     )]
 
 
@@ -181,6 +216,7 @@ def _audit_command(location: str, name: str, argv: list[str]) -> list[Finding]:
                                 takes_value={"-p", "--package", "--registry", "--cache", "--prefix"})
         if pkg:
             out.extend(_archived(location, name, _npm_name(pkg)))
+            out.extend(_archived_upstream(location, name, pkg))
         if pkg and not _npm_pinned(pkg):
             n = _npm_name(pkg)
             out.append(_unpinned(location, name, pkg, f"{exe} fetches the latest matching release from the npm "

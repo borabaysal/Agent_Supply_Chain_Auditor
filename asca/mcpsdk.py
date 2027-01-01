@@ -18,6 +18,7 @@ asca reads the version from package metadata:
 | ``@modelcontextprotocol/client`` (npm) | ``>= 2.0.0, < 2.3.0`` | CVE-2026-111769 / GHSA-6prh-2h8m-c8cw |
 | ``mcp-server-git`` (PyPI) | ``< 2026.11.27`` | GHSA-6663-fm5v-gqm5 (no CVE): Git LFS runs programs named by a repository's .git/config |
 | ``mcp-server-git`` (PyPI) | ``< 2026.12.5`` | 20 advisories (servers v2.7.0), incl. GHSA-j4hr-p3xr-v32q |
+| ``mcp-server-git`` (PyPI) | ``<= 2026.12.18`` | GHSA-wmqp-mjqx-wrvr (no CVE): git errors return remote-URL tokens; GHSA-3vc8-qc33-7g2j (low) |
 | ``mcp-server-fetch`` (PyPI) | ``< 2026.12.5`` | 4 advisories |
 | ``@modelcontextprotocol/server-filesystem`` (npm) | ``< 2.4.2`` | 5 advisories, incl. 3 ``--read-only-dir`` bypasses |
 | ``@modelcontextprotocol/server-memory`` (npm) | ``< 2.2.3`` | 3 advisories |
@@ -96,7 +97,17 @@ TABLE: dict[tuple[str, str], list[dict]] = {
                                               "read-only git_status tool runs code in a hostile repository; no CVE",
         "extra": "Docker images don't move with PyPI: rebuild `mcp/git` after upgrading.",
         "url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5"},
-        {'ids': ['GHSA-j4hr-p3xr-v32q', 'GHSA-3r4g-w7c3-fqrx', 'GHSA-72h3-v69g-xwxj', 'GHSA-crwj-9h86-9238', 'GHSA-pjvq-3c9r-6h2q', 'GHSA-xg98-h8vw-5545'], 'ranges': ['< 2026.12.5'], 'fixed': {'': '2026.12.5'}, 'severity': 'critical', 'summary': "20 advisories fixed in 2026.12.5 (servers v2.7.0, 5 Dec 2026), 5 critical and 10 high: hooks a repository defines in its .git/config (Git 2.54+) run on the read-only git_status (GHSA-j4hr-p3xr-v32q); the repo's gpg.program runs via git_merge/git_branch; submodule filter drivers, a hidden .git's filter and core.worktree filters run; a filter in an include file runs; several ways to write or read outside --repository", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories', 'label': 'mcp-server-git', 'extra': "Docker images don't move with PyPI: rebuild `mcp/git` after upgrading."}],
+        {'ids': ['GHSA-j4hr-p3xr-v32q', 'GHSA-3r4g-w7c3-fqrx', 'GHSA-72h3-v69g-xwxj', 'GHSA-crwj-9h86-9238', 'GHSA-pjvq-3c9r-6h2q', 'GHSA-xg98-h8vw-5545'], 'ranges': ['< 2026.12.5'], 'fixed': {'': '2026.12.5'}, 'severity': 'critical', 'summary': "20 advisories fixed in 2026.12.5 (servers v2.7.0, 5 Dec 2026), 5 critical and 10 high: hooks a repository defines in its .git/config (Git 2.54+) run on the read-only git_status (GHSA-j4hr-p3xr-v32q); the repo's gpg.program runs via git_merge/git_branch; submodule filter drivers, a hidden .git's filter and core.worktree filters run; a filter in an include file runs; several ways to write or read outside --repository", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories', 'label': 'mcp-server-git', 'extra': "Docker images don't move with PyPI: rebuild `mcp/git` after upgrading."},
+        {"ids": ["GHSA-3vc8-qc33-7g2j"], "ranges": [">= 2026.11.4, < 2026.12.18"], "fixed": {"": "2026.12.18"},
+         "severity": "low", "label": "mcp-server-git",
+         "summary": "git_remote shows credentials written into ext:: remote-helper commands; no CVE",
+         "url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-3vc8-qc33-7g2j"},
+        {"ids": ["GHSA-wmqp-mjqx-wrvr"], "ranges": ["<= 2026.12.18"], "fixed": {"": "2026.12.25"},
+         "severity": "high", "label": "mcp-server-git",
+         "summary": "git error text goes back to the caller unredacted, so a token in a remote URL's user name, "
+                    "query or fragment reaches the model when a partial clone's lazy fetch fails; no CVE",
+         "extra": "Docker images don't move with PyPI: rebuild `mcp/git` after upgrading.",
+         "url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-wmqp-mjqx-wrvr"}],
     ("PyPI", "mcp-server-fetch"): [{'ids': ['GHSA-3xw7-4r9f-3qf8', 'GHSA-8hv3-6wmw-hg7m', 'GHSA-ggc4-rvqq-2xjh', 'GHSA-m4f6-xq5r-g74q'], 'ranges': ['< 2026.12.5'], 'fixed': {'': '2026.12.5'}, 'severity': 'medium', 'summary': "a small page or robots.txt can exhaust the server's memory or hang it for minutes, and robots.txt is ignored when it starts with a UTF-8 BOM (fixed in 2026.12.5)", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories', 'label': 'mcp-server-fetch'}],
     ("npm", "@modelcontextprotocol/server-filesystem"): [{'ids': ['GHSA-74fx-4rhc-wgcp', 'GHSA-wvx6-97c6-mr3g', 'GHSA-xchx-7969-4mm4', 'GHSA-v9mf-5f74-gfqh', 'GHSA-6ffx-f875-85xq'], 'ranges': ['< 2.4.2'], 'fixed': {'2': '2.4.2', '1': '2.4.2'}, 'severity': 'high', 'summary': '5 advisories fixed in 2.4.2 (5 Dec 2026): --read-only-dir can be bypassed on case-insensitive Linux mounts (high), through move_file with intermediate symlinks, and by create_directory with an NFC-twin symlink; a non-UTF-8 allowed directory resolves to a sibling symlink; symlink errors leak outside paths', 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories', 'label': 'MCP filesystem server'}],
     ("npm", "@modelcontextprotocol/server-memory"): [{'ids': ['GHSA-72p8-6x4x-6673', 'GHSA-48j5-hj63-c82c', 'GHSA-8qfg-5898-h84g'], 'ranges': ['< 2.2.3'], 'fixed': {'2': '2.2.3', '1': '2.2.3'}, 'severity': 'medium', 'summary': "symlink races: a planted symlink at the memory file leaks its target on save, saveGraph's temp path exposes protected files (fixed in 2.2.2), refreshLock touches any file the server user owns (fixed in 2.2.3)", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories', 'label': 'MCP memory server'}],
@@ -170,7 +181,7 @@ TABLE: dict[tuple[str, str], list[dict]] = {
         {"ids": ["GHSA-c2xp-w798-5c6j"], "ranges": [">= 3.3.0b1, < 3.4.17", ">= 4.0.0a1, < 4.2.11"], "fixed": {"3": "3.4.17", "4": "4.2.11"}, "severity": "high", "label": "FastMCP", "summary": "a malicious MCP server's JSON schema makes the client call one of its own internal functions with server-chosen data (a `$ref: \"#\"` resolved by the schema title), shown to run code on 4.1.8 and later; reached from tool results with an output schema and from elicitation requests, which a `create_proxy()` proxy relays from its upstream by default; bypasses the GHSA-gpgx-58w2-xwwf fix", "url": "https://github.com/PrefectHQ/fastmcp/security/advisories/GHSA-c2xp-w798-5c6j", "extra_by_branch": {"2": "There is no patched 2.x release, so 2.x users need to upgrade to 3.4.17 or newer."}, "extra": "Until then, connect FastMCP clients and proxies only to MCP servers you fully trust.", "proxy": True},
     ],
 }
-REVIEWED_AT = "2026-12-26"
+REVIEWED_AT = "2027-01-01"
 GLOBAL_NPM = True                     # tests switch this off
 _SEV = {"critical": Severity.CRITICAL, "high": Severity.HIGH, "medium": Severity.MEDIUM, "low": Severity.LOW}
 NPM_PACKAGES = ("@modelcontextprotocol/sdk", "@modelcontextprotocol/client",

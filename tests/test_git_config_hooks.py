@@ -124,7 +124,7 @@ def vuln(argv):
 
 
 @pytest.mark.parametrize("argv,sev,fix", [
-    (["uvx", "mcp-server-git==2026.11.27"], Severity.CRITICAL, "mcp-server-git==2026.12.5"),
+    (["uvx", "mcp-server-git==2026.11.27"], Severity.CRITICAL, "mcp-server-git==2026.12.25"),   # newest fix (GHSA-wmqp)
     (["npx", "-y", "@modelcontextprotocol/server-filesystem@2.4.1"], Severity.HIGH,
      "@modelcontextprotocol/server-filesystem@2.4.2"),
     (["npx", "-y", "@modelcontextprotocol/server-memory@2.2.2"], Severity.MEDIUM, "server-memory@2.2.3"),
@@ -135,7 +135,7 @@ def test_december_advisories(argv, sev, fix):
     assert f.rule == "mcp.vulnerable-version" and f.severity == sev and fix in f.remediation
 
 
-@pytest.mark.parametrize("argv", [["uvx", "mcp-server-git==2026.12.5"], ["uvx", "mcp-server-fetch==2026.12.5"],
+@pytest.mark.parametrize("argv", [["uvx", "mcp-server-git==2026.12.25"], ["uvx", "mcp-server-fetch==2026.12.5"],
                                   ["npx", "-y", "@modelcontextprotocol/server-filesystem@2.4.2"],
                                   ["npx", "-y", "@modelcontextprotocol/server-memory@2.2.3"]])
 def test_fixed_releases_are_quiet(argv):
