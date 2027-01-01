@@ -32,6 +32,10 @@ _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.interna
 ARCHIVE_URL = "https://github.com/modelcontextprotocol/servers-archived"
 MCPHANTOM_URL = ("https://www.glow.io/blogs/mcphantom-ai-coding-agents-are-installing-vulnerable-deprecated-"
                  "mcp-servers-from-training-data")
+_UITARS_SRC = ('npm marks its releases deprecated because bytedance/UI-TARS-desktop "has been archived and is no '
+               'longer maintained"')
+_UITARS_WHY = ('Its HTTP mode has no authentication and accepts DNS rebinding (GHSA-h392-jwjc-v348, reported by Pluto '
+               'Security, unfixed); see mcp.uitars-http-exposed for CVE-2026-81735.')
 # package -> (severity, why, maintained replacement or "")
 ARCHIVED_SERVERS: dict[str, tuple[Severity, str, str]] = {
     "@modelcontextprotocol/server-puppeteer": (
@@ -52,7 +56,19 @@ ARCHIVED_SERVERS: dict[str, tuple[Severity, str, str]] = {
     "@modelcontextprotocol/server-aws-kb-retrieval": (Severity.MEDIUM, "", ""),
     "@modelcontextprotocol/server-everart": (Severity.MEDIUM, "", ""),
     "mcp-server-sqlite": (Severity.MEDIUM, "", ""),
+    # ByteDance's UI-TARS-desktop MCP servers: npm deprecates every release but 1.2.30 because the repo "has been
+    # archived and is no longer maintained" (registry, Dec 2026); 1.2.30 fixed CVE-2026-81735's default only.
+    "@agent-infra/mcp-server-commands": (Severity.MEDIUM, _UITARS_WHY, ""),
+    "@agent-infra/mcp-server-filesystem": (
+        Severity.MEDIUM, _UITARS_WHY, "the maintained reference server, `@modelcontextprotocol/server-filesystem`"),
+    "@agent-infra/mcp-server-browser": (Severity.MEDIUM, _UITARS_WHY, "Microsoft's maintained Playwright server, "
+                                                                     "`@playwright/mcp`"),
 }
+# per-package source line and closing sentence, where the servers-archived wording doesn't fit
+ARCHIVED_SOURCES: dict[str, tuple[str, str]] = {
+    p: (_UITARS_SRC, "A late release fixed one bug (1.2.30 binds 127.0.0.1 by default); nobody maintains the rest.")
+    for p in ("@agent-infra/mcp-server-commands", "@agent-infra/mcp-server-filesystem",
+              "@agent-infra/mcp-server-browser")}
 # Local additions (`--known-archived FILE`): one package name per line, `#` comments.
 EXTRA_ARCHIVED: set[str] = set()
 
@@ -68,9 +84,13 @@ def load_known_archived(path) -> set[str]:
 
 def _archived(location: str, name: str, pkg: str) -> list[Finding]:
     key = pkg.lower()
+    tail = ("Pinning a version doesn't help here, because no fixed version will ever exist. Coding agents "
+            f"still pick these names from their training data (Glow Labs, MCPhantom: {MCPHANTOM_URL}).")
     if key in ARCHIVED_SERVERS:
         sev, why, repl = ARCHIVED_SERVERS[key]
         src = f"Listed in {ARCHIVE_URL}"
+        if key in ARCHIVED_SOURCES:
+            src, tail = ARCHIVED_SOURCES[key]
     elif key in EXTRA_ARCHIVED:
         sev, why, repl, src = Severity.MEDIUM, "", "", "Listed in your --known-archived file"
     else:
@@ -81,8 +101,7 @@ def _archived(location: str, name: str, pkg: str) -> list[Finding]:
         location=location, subject=f"{name}:{key}",
         detail=(f"`{pkg}` is unmaintained: no security fixes or releases will come. {src}. "
                 + (why + " " if why else "")
-                + "Pinning a version doesn't help here, because no fixed version will ever exist. Coding agents "
-                  f"still pick these names from their training data (Glow Labs, MCPhantom: {MCPHANTOM_URL})."),
+                + tail),
         remediation=("Remove this server from the config"
                      + (f" and use {repl} instead." if repl else
                         " and use the service's own maintained MCP server, if it has one.")

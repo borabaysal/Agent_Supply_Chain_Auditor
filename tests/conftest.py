@@ -274,6 +274,21 @@ def _no_host_known_malicious(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_uitars_copies(monkeypatch):
+    """mcp.uitars-vulnerable-build reads npx's cache under the home folder and $npm_config_cache / LOCALAPPDATA:
+    tests see neither the real home nor the machine's environment unless they pass their own."""
+    from asca import uitarsmcp
+    real = uitarsmcp.audit_installs
+
+    def isolated(home, stats, *, npm_roots=(), repos=(), env=None):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, stats, npm_roots=npm_roots, repos=repos, env={} if env is None else env)
+
+    monkeypatch.setattr(uitarsmcp, "audit_installs", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_model_cache(monkeypatch):
     """The model check reads HF_HOME/HF_HUB_CACHE/OLLAMA_MODELS and /usr/share/ollama. Tests see none of the
     host's unless they pass their own env/root."""

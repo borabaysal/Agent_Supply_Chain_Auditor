@@ -231,6 +231,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-mcp-sdk", action="store_true",
                    help="skip MCP SDKs / servers installed as libraries (mcp, @modelcontextprotocol/sdk|client, "
                         "mcp-server-git, fastmcp) in venvs and node_modules")
+    p.add_argument("--no-uitars-mcp", action="store_true",
+                   help="skip mcp.uitars-vulnerable-build: reading mcp-http-server's startServer.js (UI-TARS, "
+                        "CVE-2026-81735) as text in global npm folders, npx's cache and --repos")
     p.add_argument("--no-persona-iocs", action="store_true",
                    help="skip matching Hermes personas against known-jailbreak IOC packs (SOCRadar built in)")
     p.add_argument("--persona-iocs", type=Path, action="append", default=[], metavar="FILE",
@@ -723,6 +726,13 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         roots = agentvers._npm_roots(Path.home(), {} if args.home_only else dict(os.environ)) if mcpsdk.GLOBAL_NPM else []
         findings += _guard(mcpsdk.audit)(Path.home(), stats, sites=msites, npm_roots=roots, repos=repos,
                                  online=args.online_advisories)
+
+    if not args.no_uitars_mcp:                # CVE-2026-81735: mcp-http-server builds that listen on '::' by default
+        from . import uitarsmcp
+        uroots = agentvers._npm_roots(Path.home(), {} if args.home_only else dict(os.environ)) \
+            if mcpsdk_global_npm() else []
+        findings += _guard(uitarsmcp.audit_installs)(Path.home(), stats, npm_roots=uroots, repos=repos,
+                                                     env=env_or_none)
 
     if not args.no_known_malicious:           # zotero-mcp-server 0.18.1/0.18.2: installs, uv's cache, dropper marks
         ksites = sites if sites is not None else pystartup.discover(
