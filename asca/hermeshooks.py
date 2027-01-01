@@ -453,12 +453,15 @@ def _changed_findings(name: str, d: Path, hooks: list[dict], status: tuple[str, 
                   "unknown": "asca couldn't tell whether this Hermes has the fix (PR #160265); without it the new "
                              "code runs on the old approval. "}[state]
         revoke = "hermes " + (f"-p {name} " if name != "default" else "") + "hooks revoke " + fsutil.shq(e["command"])
+        # Built outside the f-string: a string literal split across lines inside a replacement field is
+        # only valid on Python 3.12+ (PEP 701), and asca supports 3.10.
+        approved = e.get("approved_at") or "(date not recorded)"
         out.append(Finding(
             rule="agent.hermes-hook-changed-since-approval", category="integrity", severity=sev,
             title=f"{_label(name)} {kind} changed since you approved it",
             location=str(target), subject=f"{e['event']}:{_h(e['command'])[:12]}",
-            detail=(f"`{userhooks.mask(e['command'])[:160]}` was approved {e.get('approved_at') or '(date not '
-                    f'recorded)'} in {al}; the file it runs no longer matches: {why}. {effect}({how}; {PR})"),
+            detail=(f"`{userhooks.mask(e['command'])[:160]}` was approved {approved}"
+                    f" in {al}; the file it runs no longer matches: {why}. {effect}({how}; {PR})"),
             remediation=(f"Check what changed in {target} (your edit, a plugin or dotfiles update, a `git pull`?). "
                          f"If you don't recognise it, restore the file and treat the machine as compromised. If the "
                          f"change is yours, approve it again: `{revoke}`, then approve it at a `hermes chat` prompt."
