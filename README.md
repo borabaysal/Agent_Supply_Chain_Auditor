@@ -231,7 +231,7 @@ asca 0.18.0: FAIL (fail-on high)
     ✅ Meta Muse 14.1 (1124369063) (desktop app): no known vulnerabilities
 ```
 
-It covers Hermes Agent, Claude Code, Codex CLI, Gemini CLI, goose, OpenCode, Continue CLI, Pi and Claude Desktop (every copy, e.g. two npm prefixes give two rows) and, on macOS, the ChatGPT, Codex and Meta Muse apps. The same table is the "Agents on this host" section of the Markdown report and the `agents` list in the JSON (`name`, `version`, `kind`, `where`, `known_vulnerabilities`, `worst`). The vulnerability count comes from the same run's version checks, so it's 0 when `--no-agent-versions` is set. A host with none says so. Telegram alerts carry it as one line (`🤖 Agents: Hermes Agent 0.23.4 ✅ · Claude Code 2.1.128 ⚠️ 6`). `asca demo` plants an outdated Claude Code in its fake home so the section has something to show; with `--home-only` (which the demo uses) only installs inside the home folder are listed.
+It covers Hermes Agent, Claude Code, Codex CLI, Gemini CLI, goose, OpenCode, Continue CLI, Pi, Claude Desktop and the Cursor (Grok Build) app (every copy, e.g. two npm prefixes give two rows) and, on macOS, the ChatGPT, Codex and Meta Muse apps. The same table is the "Agents on this host" section of the Markdown report and the `agents` list in the JSON (`name`, `version`, `kind`, `where`, `known_vulnerabilities`, `worst`). The vulnerability count comes from the same run's version checks, so it's 0 when `--no-agent-versions` is set. A host with none says so. Telegram alerts carry it as one line (`🤖 Agents: Hermes Agent 0.23.4 ✅ · Claude Code 2.1.128 ⚠️ 6`). `asca demo` plants an outdated Claude Code in its fake home so the section has something to show; with `--home-only` (which the demo uses) only installs inside the home folder are listed.
 
 **Long scans.** In a terminal, asca shows one updating line on stderr while it works, so a long run doesn't look hung:
 
@@ -751,6 +751,7 @@ On by default (`--no-agent-versions` to skip). asca reads each agent's installed
 | OpenCode | `opencode-ai/package.json` (1.x) and `@opencode/cli/package.json` (2.x) in the npm folders above; Homebrew `opencode` / `opencode-v2` (the curl installer's `~/.opencode/bin` keeps no version) |
 | Continue CLI (`cn`) | `@continuedev/cli/package.json` in the npm folders above (npm's unrelated `cn` and `continue-cli` packages aren't read) |
 | Claude Desktop | `Claude.app/Contents/Info.plist` (macOS) |
+| Cursor (Grok Build) | `Cursor.app` or `Grok Build.app` `Contents/Info.plist` (macOS, bundle id `com.todesktop.230313mzl4w4u92`); `resources/app/product.json` in `/usr/share/cursor` (.deb), `/opt/Cursor`, `/opt/cursor`, `%LOCALAPPDATA%\Programs\cursor` and `%ProgramFiles%\cursor`; the version in a `Cursor-<version>-<arch>.AppImage` file name in `~/Applications`, `~/.local/bin`, `~/Downloads` or home (`--no-cursor-version` skips only Cursor) |
 
 Each version is matched against a bundled table (`asca/agentadv_data.py`) built from the GitHub Advisory Database **and each vendor's own repository advisories**. The second source matters: some advisories are published only in the vendor's repo and never reach the global database or OSV. In November 2026 that was 6 for Claude Code and Claude Desktop (including the symlink file write GHSA-5j29-h97v-84ch) and goose's CVE-2026-72718; in December, OpenCode's GHSA-6rrh-crf8-pfvx (CVE-2026-154438, high: remote code execution through the 2.x web UI's `/api/fs/read`, `@opencode/cli` 2.0.0 to 2.2.5, fixed in 2.2.6). With `--online-advisories`, OSV.dev, the GitHub Advisory Database and the vendor's repository advisories are queried live as well, and duplicates are merged by alias.
 
@@ -771,6 +772,20 @@ The fix, [continuedev/continue#13597](https://github.com/continuedev/continue/pu
 2026, so there is **no fixed release**: the finding's fix says so and, instead of an upgrade, tells you not to run `cn`
 (or its Search tool) in repos you didn't write and to check them first with the
 [`.gitignore` rule](#gitignore-lines-that-run-as-shell-commands-repogitignore-shell-substitution-on-by-default---no-gitignore-shell-substitution-to-skip) (`asca check-repo`).
+
+The Cursor desktop app (renamed **Grok Build** on 30 Nov 2026; new installs land at `/Applications/Grok Build.app`, the
+bundle id and `product.json` still say Cursor) is checked against 25 curated rows in `asca/cursor_data.py`: 24 of the
+[cursor/cursor repository advisories](https://github.com/cursor/cursor/security/advisories) that name the desktop app
+(none is in the global GitHub Advisory Database; `--online-advisories` reads the vendor's list live), including **GHSA-9c7f-cw7v-hw39** (extension signature check not enforced for
+extensions from outside the marketplace, high, fixed in 3.32.25), plus
+**[CVE-2026-156671](https://www.cve.org/CVERecord?id=CVE-2026-156671)** (AISLE CNA record, high: `command:` links in
+a commit's author name, email or message run editor commands from the Git blame, timeline and graph hovers; every
+version **through 3.35.11**, and the record says the fixed version is pending vendor confirmation, so the fix says to
+update past 3.35.11 and to check repos with the [commit-link rule](#command-links-in-commit-metadata-repocommit-command-link-on-by-default---no-commit-command-links-to-skip)).
+Where a vendor advisory names a tested build instead of a range ("1.7.52", patched 2.0) the row covers that build up
+to the fix; the original text is kept in each row's `range_note`. Left out: the Cursor CLI, API, billing and cloud
+agent advisories, GHSA-rmj9-23rg-gr67 (fixed server-side for every version) and GHSA-r22h-5wp2-2wfv (its affected
+version "1.17" doesn't exist).
 
 OpenCode's own settings get two more checks (`--no-opencode` to skip):
 
@@ -2159,6 +2174,28 @@ from local projects (5,293 pattern lines in all): 0 findings. 29 lines there use
 (`*$py.class`, `$RECYCLE.BIN/`, `~$*.doc*`, `*.$$$`) and none is reported; the 14 template comments that quote commands
 in Markdown backticks are skipped like all comments.
 
+### `command:` links in commit metadata (`repo.commit-command-link`; on by default, `--no-commit-command-links` to skip)
+
+[CVE-2026-156671](https://www.cve.org/CVERecord?id=CVE-2026-156671) (AISLE, CVSS 3.1 8.8): Cursor through 3.35.11
+shows a commit's **author name, author email and message** as trusted Markdown in the Git blame, timeline and
+source-control graph hovers, so a `command:` link there runs an editor command on one click, without a prompt, and
+editor commands drive the integrated terminal. The code is VS Code's (fixed in 1.106 by
+[microsoft/vscode#271530](https://github.com/microsoft/vscode/pull/271530)); AISLE found it in Google Antigravity too.
+In `--repos` and `asca check-repo`, asca reads every commit object in `.git/objects` (loose and packed, deltas
+resolved) with its own reader, never git, up to 2,000,000 objects per repo (the AI Hulud commit-marker limit; info
+finding when cut), and reports the number of commits read in the finding and in `stats.commit_link_commits`.
+
+| Finding | Severity |
+|---|---|
+| a Markdown link, autolink or (in the message) reference link to `workbench.action.terminal.*` or `runCommands` in the author name, email or message | critical |
+| the same shapes to any other command | high |
+| an HTML `href="command:…"` in those fields, or a link only in the committer (the hover doesn't show it) | medium |
+
+HTML character references and backslash escapes are decoded first, as Markdown does. One finding per repo names the
+commits (12-character ids), the field and the command id; the link's arguments aren't shown. A bare `command:x` in
+prose isn't a link and isn't reported. **Tested** on every repo in the local projects folder plus local public clones
+(38 repos, 4,166 commits): 0 findings.
+
 ### Who answers Claude Code's permission prompts (on by default; `--no-permission-hooks` to skip)
 
 "When Answering Is Administering" ([arXiv 2611.32195](https://arxiv.org/abs/2611.32195)): whatever answers a permission prompt (a plugin's `PermissionRequest` hook, an SDK host, a remote relay) can attach `updatedPermissions` to an "allow", and Claude Code accepts updates that **remove deny rules**. The removal is saved to your settings, outlives the plugin and looks like your own edit. Managed settings can't be changed this way.
@@ -3089,7 +3126,7 @@ The verdict and exit code are the worst of them. `--no-recurse` checks the top f
 `--format json` such a run adds `is_repo: false`, `repos` and a `repo` field per finding; a run on a repo prints
 the same JSON as before.
 
-**What it checks:** git config that runs programs; [remotes, submodules and clone logs on the FBI-named CITA Lab fake-recruiter hosts](#repos-cloned-from-fake-recruiter-hosts-repoknown-lure-remote-on-by-default---no-known-lure-remote-to-skip); IDE and agent hooks that run on open; [AI Hulud's kit: one loader started from several agents' auto-run files, a > 1 MB repo script behind a hook, `deploy-pipeline-action` steps](#one-loader-behind-several-agent-auto-run-files-ai-hulud-on-by-default---no-agent-autorun-fanout-to-skip); project MCP configs (incl. OpenCode's and Pi's); unpinned Pi packages in `.pi/settings.json`; [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); [`.gitignore` lines that run as shell commands in Continue CLI ≤ 1.5.47 and similar tools (CVE-2026-156922)](#gitignore-lines-that-run-as-shell-commands-repogitignore-shell-substitution-on-by-default---no-gitignore-shell-substitution-to-skip); [a `hermes_bootstrap.py` or `hermes_cli/` that Hermes ≤ 0.23.6's Kanban worker runs (GHSA-48fj-w457-wgp8)](#repos-that-ship-a-hermes-module-the-kanban-worker-imports-ghsa-48fj-w457-wgp8); saved allow rules; [settings that pre-approve MCP tools for whoever opens the repo](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip); [agent instructions hidden in README/LICENSE comments (CopyPasta)](#agent-instructions-hidden-in-readme-and-license-files-repodoc-hidden-agent-prompt-on-by-default---no-doc-hidden-prompts-to-skip); [`.claude/` skills and commands that pre-approve node, npx or a shell for themselves](#skills-and-commands-that-pre-approve-a-code-runner-for-themselves-skillself-approved-exec); [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); [lockfiles and requirements that pin a known-malicious Python release](#python-startup-hooks) (hijacked pymilvus 3.0.6, [AdalFlow](#python-startup-hooks) 1.1.5-1.1.13); [package-manager configs and requirements files that point installs at another registry](#package-managers-pointed-at-another-registry-configpackage-source-redirect-on-by-default---no-package-source-redirect-to-skip); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; symlinks; and npm lifecycle scripts:
+**What it checks:** git config that runs programs; [remotes, submodules and clone logs on the FBI-named CITA Lab fake-recruiter hosts](#repos-cloned-from-fake-recruiter-hosts-repoknown-lure-remote-on-by-default---no-known-lure-remote-to-skip); IDE and agent hooks that run on open; [AI Hulud's kit: one loader started from several agents' auto-run files, a > 1 MB repo script behind a hook, `deploy-pipeline-action` steps](#one-loader-behind-several-agent-auto-run-files-ai-hulud-on-by-default---no-agent-autorun-fanout-to-skip); project MCP configs (incl. OpenCode's and Pi's); unpinned Pi packages in `.pi/settings.json`; [PolinRider's padded loaders, fake font scripts and `node init &&` script prefixes](#loaders-in-build-configs-fake-fonts-and-the-editor-polinrider-on-by-default---no-build-configs-to-skip); [`.env` files that are committed or not ignored](#env-files-nothing-guards-on-by-default---no-env-guard-to-skip); [`.gitignore` lines that run as shell commands in Continue CLI ≤ 1.5.47 and similar tools (CVE-2026-156922)](#gitignore-lines-that-run-as-shell-commands-repogitignore-shell-substitution-on-by-default---no-gitignore-shell-substitution-to-skip); [a `hermes_bootstrap.py` or `hermes_cli/` that Hermes ≤ 0.23.6's Kanban worker runs (GHSA-48fj-w457-wgp8)](#repos-that-ship-a-hermes-module-the-kanban-worker-imports-ghsa-48fj-w457-wgp8); saved allow rules; [settings that pre-approve MCP tools for whoever opens the repo](#mcp-tools-that-run-without-asking-mcpeffective-approval-on-by-default---no-mcp-approval-to-skip); [agent instructions hidden in README/LICENSE comments (CopyPasta)](#agent-instructions-hidden-in-readme-and-license-files-repodoc-hidden-agent-prompt-on-by-default---no-doc-hidden-prompts-to-skip); [`.claude/` skills and commands that pre-approve node, npx or a shell for themselves](#skills-and-commands-that-pre-approve-a-code-runner-for-themselves-skillself-approved-exec); [Vite dev servers set to listen on the network on a vulnerable Vite](#vite-dev-servers-on-the-network-cve-2026-140097-on-by-default---no-vite-to-skip); [lockfiles and requirements that pin a known-malicious Python release](#python-startup-hooks) (hijacked pymilvus 3.0.6, [AdalFlow](#python-startup-hooks) 1.1.5-1.1.13); [package-manager configs and requirements files that point installs at another registry](#package-managers-pointed-at-another-registry-configpackage-source-redirect-on-by-default---no-package-source-redirect-to-skip); agent instruction files (AGENTS.md, CLAUDE.md, .cursorrules, Copilot instructions, `.claude/` commands and skills) against the skill-content rules; coding agents in `.github/workflows`; [`command:` links in commit metadata](#command-links-in-commit-metadata-repocommit-command-link-on-by-default---no-commit-command-links-to-skip); symlinks; and npm lifecycle scripts:
 - **LOW:** a build tool such as `husky` or `only-allow`.
 - **MEDIUM:** runs a file from the repo, or downloads something.
 - **HIGH:** runs a hidden file or hides its output, pipes a download to a shell, decodes or `eval`s, or the file it runs both runs commands and reaches the network, or uploads data. The last one is stricter than the daily audit, which treats it as medium in your own repos because binary downloaders look the same.
