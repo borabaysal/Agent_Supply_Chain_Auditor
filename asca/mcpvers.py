@@ -22,6 +22,9 @@ advisories, and with ``--online-advisories`` against OSV and GitHub advisories f
 | ``@modelcontextprotocol/server-memory`` (npm) | ``< 2.2.3`` | 3 advisories (symlink races) |
 | ``@circleci/mcp-server-circleci`` (npm) | ``< 0.19.2`` | 5 advisories, CVE-2026-95854 to -95858 (command injection, DNS rebinding, file write, unauthenticated shared-token mode) |
 | ``mcp-shell-server`` (PyPI) | ``< 1.1.14`` | 15 advisories, incl. CVE-2026-85735 / GHSA-56qh-7rgp-wfgr: an allowed ``git`` runs any command (critical when ``ALLOW_COMMANDS``/``ALLOW_PATTERNS`` allow git) |
+| ``mcp-server-git`` (PyPI) | ``<= 2026.12.18`` | GHSA-wmqp-mjqx-wrvr (no CVE): git error text returns remote-URL credentials to the caller; GHSA-3vc8-qc33-7g2j (low): ``ext::`` remotes |
+| ``@pulumi/mcp-server`` (npm) | ``>= 0.1.6, < 0.3.0``; ``< 0.3.0`` | CVE-2026-82515: no authentication on the HTTP transport + a provider name that ``pulumi package get-schema`` fetches and runs (critical when the launch line starts ``http``/``sse``, high on stdio); CVE-2026-82516: argument injection (medium) |
+| ``@gongrzhe/server-gmail-autoauth-mcp`` (npm) | ``>= 1.1.10, <= 1.1.11`` | CVE-2026-161558: path traversal in ``download_attachment``; no fixed release (the repo is archived and npm's latest is 1.1.11) |
 
 The npm servers used date versions (``2026.8.31``) before restarting at 1.0.0, and npm ranks those above 2.x: a
 pinned date release gets its own medium finding (``mcp.date-version-trap``), because no range matches it and no
@@ -33,6 +36,12 @@ it when you can't upgrade, so a set value lowers the finding to medium, and ``/`
 For mcp-shell-server, a vulnerable version whose config allows ``git`` is raised to critical when one of the matching
 advisories is a git bypass, and ``git`` on the allowlist is reported on any version (``mcp.shell-allows-git``,
 ``asca/mcpshell.py``).
+
+For the Pulumi server the launch line's subcommand decides the severity: ``http`` (0.1.8 and later) and ``sse``
+(0.1.3 to 0.1.7) listen without authentication, on all interfaces unless ``MCP_HTTP_HOST`` is loopback (read by
+0.1.8 and later). Docker's ``mcp/pulumi`` image has one tag, ``latest``, last pushed 2025-09-23, fifteen months
+before 0.3.0, so a launch of that image (untagged, ``latest`` or one of its digests) is reported as predating the
+fix; other tags and digests aren't judged.
 """
 from __future__ import annotations
 
@@ -44,6 +53,15 @@ from pathlib import Path
 from .model import Finding, Severity
 
 DEPRECATED_CIRCLECI = "CircleCI has deprecated this package (its README says the repository will be archived) and recommends its hosted MCP server or the CircleCI CLI MCP: https://circleci.com/docs/guides/toolkit/circleci-mcp-overview/"
+
+DEPRECATED_PULUMI = ('npm marks every @pulumi/mcp-server release deprecated: "Replaced by the hosted Pulumi MCP '
+                     'server: https://www.pulumi.com/docs/ai/guides/set-up-mcp-server/".')
+PULUMI_RCE_URL = ("https://www.vulncheck.com/advisories/pulumi-mcp-server-0.3.0-unauthenticated-remote-code-execution-"
+                  "via-http-transport")
+GMAIL_MITIGATION = ("There is no fixed release under this name: GongRzhe/Gmail-MCP-Server is archived on GitHub and "
+                    "npm's latest release, 1.1.11, is affected. Remove this server from the config and use the "
+                    "service's own maintained MCP server, if it has one; until then, don't let the agent download "
+                    "attachments from mail you don't trust.")
 
 ADVISORIES: dict[tuple[str, str], list[dict]] = {
     ("PyPI", "awslabs-document-loader-mcp-server"): [{
@@ -58,7 +76,15 @@ ADVISORIES: dict[tuple[str, str], list[dict]] = {
                    "smudge, lfs.customtransfer.<name>.path with lfs.standaloneTransferAgent), so the read-only "
                    "git_status tool runs code in a hostile repository when Git LFS is installed; no CVE",
         "url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-6663-fm5v-gqm5"},
-        {'ids': ['GHSA-j4hr-p3xr-v32q', 'GHSA-3r4g-w7c3-fqrx', 'GHSA-72h3-v69g-xwxj', 'GHSA-crwj-9h86-9238', 'GHSA-pjvq-3c9r-6h2q', 'GHSA-xg98-h8vw-5545'], 'ranges': ['< 2026.12.5'], 'fixed': '2026.12.5', 'severity': 'critical', 'summary': "20 advisories fixed in 2026.12.5 (servers v2.7.0, 5 Dec 2026), 5 critical and 10 high: hooks a repository defines in its .git/config (Git 2.54+) run on the read-only git_status (GHSA-j4hr-p3xr-v32q); the repo's gpg.program runs via git_merge/git_branch; submodule filter drivers, a hidden .git's filter and core.worktree filters run; a filter in an include file runs; several ways to write or read outside --repository", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories'}],
+        {'ids': ['GHSA-j4hr-p3xr-v32q', 'GHSA-3r4g-w7c3-fqrx', 'GHSA-72h3-v69g-xwxj', 'GHSA-crwj-9h86-9238', 'GHSA-pjvq-3c9r-6h2q', 'GHSA-xg98-h8vw-5545'], 'ranges': ['< 2026.12.5'], 'fixed': '2026.12.5', 'severity': 'critical', 'summary': "20 advisories fixed in 2026.12.5 (servers v2.7.0, 5 Dec 2026), 5 critical and 10 high: hooks a repository defines in its .git/config (Git 2.54+) run on the read-only git_status (GHSA-j4hr-p3xr-v32q); the repo's gpg.program runs via git_merge/git_branch; submodule filter drivers, a hidden .git's filter and core.worktree filters run; a filter in an include file runs; several ways to write or read outside --repository", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories'},
+        {"ids": ["GHSA-3vc8-qc33-7g2j"], "ranges": [">= 2026.11.4, < 2026.12.18"], "fixed": "2026.12.18", "severity": "low",
+         "summary": "git_remote shows credentials written into ext:: remote-helper commands; no CVE",
+         "url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-3vc8-qc33-7g2j"},
+        {"ids": ["GHSA-wmqp-mjqx-wrvr"], "ranges": ["<= 2026.12.18"], "fixed": "2026.12.25", "severity": "high",
+         "summary": "git error text goes back to the caller unredacted: in a partial clone whose lazy fetch fails, a "
+                    "token in the remote URL's user name, query or fragment is returned to the model (and to "
+                    "anyone calling an opt-in streamable-http server); no CVE",
+         "url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-wmqp-mjqx-wrvr"}],
     ("PyPI", "mcp-server-fetch"): [{'ids': ['GHSA-3xw7-4r9f-3qf8', 'GHSA-8hv3-6wmw-hg7m', 'GHSA-ggc4-rvqq-2xjh', 'GHSA-m4f6-xq5r-g74q'], 'ranges': ['< 2026.12.5'], 'fixed': '2026.12.5', 'severity': 'medium', 'summary': "a small page or robots.txt can exhaust the server's memory or hang it for minutes, and robots.txt is ignored when it starts with a UTF-8 BOM (fixed in 2026.12.5)", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories'}],
     ("npm", "@modelcontextprotocol/server-filesystem"): [{'ids': ['GHSA-74fx-4rhc-wgcp', 'GHSA-wvx6-97c6-mr3g', 'GHSA-xchx-7969-4mm4', 'GHSA-v9mf-5f74-gfqh', 'GHSA-6ffx-f875-85xq'], 'ranges': ['< 2.4.2'], 'fixed': '2.4.2', 'severity': 'high', 'summary': '5 advisories fixed in 2.4.2 (5 Dec 2026): --read-only-dir can be bypassed on case-insensitive Linux mounts (high), through move_file with intermediate symlinks, and by create_directory with an NFC-twin symlink; a non-UTF-8 allowed directory resolves to a sibling symlink; symlink errors leak outside paths', 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories'}],
     ("npm", "@modelcontextprotocol/server-memory"): [{'ids': ['GHSA-72p8-6x4x-6673', 'GHSA-48j5-hj63-c82c', 'GHSA-8qfg-5898-h84g'], 'ranges': ['< 2.2.3'], 'fixed': '2.2.3', 'severity': 'medium', 'summary': "symlink races: a planted symlink at the memory file leaks its target on save, saveGraph's temp path exposes protected files (fixed in 2.2.2), refreshLock touches any file the server user owns (fixed in 2.2.3)", 'url': 'https://github.com/modelcontextprotocol/servers/security/advisories'}],
@@ -124,8 +150,42 @@ ADVISORIES: dict[tuple[str, str], list[dict]] = {
         {"ids": ["GHSA-x97g-5v53-g5cq"], "ranges": [">= 1.0.4, <= 1.1.13"], "fixed": "1.1.14", "severity": "high", "git": False,
          "summary": "the safe child PATH was ignored when the process was created",
          "url": "https://github.com/tumf/mcp-shell-server/security/advisories/GHSA-x97g-5v53-g5cq"}],
+    # Pulumi: CVE records (VulnCheck, 29 Dec 2026); 0.3.0 (22 Dec 2026) adds a bearer token, a 127.0.0.1 default and
+    # `--` before the provider. "http_rce" rows are raised to critical when the launch line starts http/sse.
+    ("npm", "@pulumi/mcp-server"): [
+        {"ids": ["CVE-2026-82515"], "ranges": [">= 0.1.6, < 0.3.0"], "fixed": "0.3.0", "severity": "high",
+         "http_rce": True,
+         "summary": "the HTTP transport needs no credential and listens on all interfaces by default, and the "
+                    "registry tools pass a caller-chosen provider to `pulumi package get-schema`, which fetches and "
+                    "runs it: code runs as the server, with its Pulumi access token and cloud credentials",
+         "url": PULUMI_RCE_URL, "extra": DEPRECATED_PULUMI},
+        {"ids": ["CVE-2026-82516"], "ranges": ["< 0.3.0"], "fixed": "0.3.0", "severity": "medium",
+         "summary": "argument injection: the provider value reaches `pulumi package get-schema` without `--`, so a "
+                    "value starting with `-` is read as a pulumi CLI flag (e.g. profiling output written to a path "
+                    "the caller picks)",
+         "url": "https://www.vulncheck.com/advisories/pulumi-mcp-server-0.3.0-argument-injection-via-provider-parameter",
+         "extra": DEPRECATED_PULUMI}],
+    # CVE record (VulnCheck, 29 Dec 2026, "unsupported-when-assigned"); the GitHub repo is archived, npm latest 1.1.11
+    ("npm", "@gongrzhe/server-gmail-autoauth-mcp"): [
+        {"ids": ["CVE-2026-161558"], "ranges": [">= 1.1.10, <= 1.1.11"], "fixed": "", "severity": "high",
+         "summary": "path traversal in download_attachment: an emailed attachment whose filename holds ../ is written "
+                    "outside savePath, so the agent can overwrite files such as shell startup scripts (code "
+                    "execution)",
+         "url": "https://www.vulncheck.com/advisories/gmail-mcp-server-1.1.10-through-1.1.11-path-traversal-via-"
+                "download-attachment", "mitigation": GMAIL_MITIGATION}],
 }
-REVIEWED_AT = "2026-12-14"
+REVIEWED_AT = "2027-01-01"
+
+# Docker's mcp/pulumi image (docker/mcp-registry servers/pulumi, run command `stdio`): one tag, `latest`, last pushed
+# 2025-09-23; 0.3.0 was published 2026-12-22. Its index and per-platform digests (Docker Hub, 1 Jan 2027).
+PULUMI_IMAGE = "mcp/pulumi"
+PULUMI_IMAGE_PUSHED = "2025-09-23"
+PULUMI_IMAGE_DIGESTS = {
+    "sha256:06ba14e1f542b18d843834974b93c140a5a6b9e3afe68f5b4defc5898bcebfef",     # index (latest)
+    "sha256:5907142b571dff901030669d08b52d84f47e2d14aa753899ae76cf6e82aa202d",     # linux/amd64
+    "sha256:8536675b822c9c8833f8401d2a8faf69139c06d6b38dac5e3b778c571a67b02d",     # linux/arm64
+}
+_LOOPBACK = {"127.0.0.1", "localhost", "::1", "[::1]"}
 
 # The official npm servers were published with date versions (2025.x, 2026.x) until 2026.8.31, then restarted at
 # 1.0.0 (11 Oct 2026). Semver ranks 2026.8.31 above 2.4.2, so no advisory range ("< 2.4.2") matches it, and `npm
@@ -230,7 +290,8 @@ def pinned_launch(argv: list[str]) -> dict | None:
         ver = pkg[len(name):].lstrip("@")
         if mcp._EXACT_VERSION.match(ver):
             return {"runner": exe, "ecosystem": "npm", "package": name, "version": ver.lstrip("v"), "frozen": frozen,
-                    "token": pkg, "new": lambda fixed, _n=name: f"{_n}@{fixed}"}
+                    "token": pkg, "new": lambda fixed, _n=name: f"{_n}@{fixed}",
+                    "after": rest[rest.index(pkg) + 1:] if pkg in rest else []}
         return None
     if exe in mcp._PY_RUNNERS:
         sub = rest[1:] if exe == "pipx" and rest[:1] == ["run"] else rest
@@ -254,6 +315,44 @@ def _root(v) -> bool:
     return isinstance(v, str) and v.strip().rstrip("/\\") in ("", "C:", "c:") and v.strip() not in ("",)
 
 
+def pulumi_transport(args: list[str]) -> str | None:
+    """The Pulumi server's subcommand (`stdio`, `http`, `sse`): its first positional argument (yargs; `--port`
+    takes a value). None when there's none (the server then exits without starting)."""
+    skip = False
+    for a in args:
+        if skip:
+            skip = False
+        elif a == "--port":
+            skip = True
+        elif not a.startswith("-"):
+            return a.lower()
+    return None
+
+
+def _pulumi_grade(rows, transport, local=None):
+    """(severity, note) for @pulumi/mcp-server rows, or None to keep the rows' own severity. Only rows tagged
+    http_rce are raised. `local`: why an HTTP listener isn't reachable from the network (None = it is)."""
+    if not any(r.get("http_rce") for r in rows):
+        return None
+    if transport in ("http", "sse"):
+        after = (" 0.3.0 requires a bearer token in HTTP mode (`MCP_HTTP_AUTH_TOKEN`, or one it prints at startup) "
+                 "and listens on 127.0.0.1 unless `MCP_HTTP_HOST` says otherwise."
+                 + (" It has no `sse` subcommand: change `sse` to `stdio` (or `http`) when you pin it." if transport == "sse"
+                    else ""))
+        if local:
+            return Severity.HIGH, (f" The launch line starts the `{transport}` transport, which takes no "
+                                   f"credential; {local}, so local programs and the agent's callers can reach "
+                                   f"it." + after)
+        return Severity.CRITICAL, (f" The launch line starts the `{transport}` transport, which takes no credential "
+                                   f"and listens on all interfaces: anyone who can reach the port can run code "
+                                   f"as the server. Treat the Pulumi access token and the cloud credentials it "
+                                   f"could read as exposed." + after)
+    if transport == "stdio":
+        return Severity.HIGH, (" It runs over stdio here, so only the agent reaches the tools, but a prompt "
+                               "injection can still pick the provider it runs.")
+    return None
+
+
 def _vuln_finding(location, name, launch, rows, env) -> Finding:
     from . import agentvers
     pkg, ver = launch["package"], launch["version"]
@@ -272,11 +371,20 @@ def _vuln_finding(location, name, launch, rows, env) -> Finding:
         esc = mcpshell.escalation(rows, env)
         if esc:
             sev, note = esc
+    if pkg.lower() == "@pulumi/mcp-server" and launch["ecosystem"] == "npm":
+        host = (env or {}).get("MCP_HTTP_HOST")
+        transport = pulumi_transport(launch.get("after", []))
+        local = (f"MCP_HTTP_HOST={host.strip()} keeps it on loopback" if transport == "http" and isinstance(host, str)
+                 and host.strip().lower() in _LOOPBACK and agentvers.in_range(ver, ">= 0.1.8") else None)
+        esc = _pulumi_grade(rows, transport, local)
+        if esc:
+            sev, note = esc
     # the newest fix of every bundled advisory for the package, so the pin doesn't land on a release that an
     # advisory starting later (e.g. CircleCI's 0.16.1..0.19.1) still covers
     every = rows + ADVISORIES.get((launch["ecosystem"], norm(launch["ecosystem"], pkg)), [])
     fixed = sorted({r["fixed"] for r in every if r.get("fixed")}, key=lambda v: agentvers.parse(v) or ())
     extra = " ".join(dict.fromkeys(r["extra"] for r in rows if r.get("extra")))
+    mitigation = " ".join(dict.fromkeys(r["mitigation"] for r in every if r.get("mitigation")))
     return Finding(
         rule="mcp.vulnerable-version", category="mcp", severity=sev,
         title=f"MCP server `{name}` runs {pkg} {ver}, which has {len(rows)} known "
@@ -285,6 +393,7 @@ def _vuln_finding(location, name, launch, rows, env) -> Finding:
         detail="; ".join(f"{'/'.join(r['ids'])}: {r['summary']}" + (f" ({r['url']})" if r.get("url") else "")
                          for r in rows)[:900] + "." + note + " Pinning kept this version in place.",
         remediation=(pin_fix(location, name, launch["token"], launch["new"](fixed[-1])) if fixed and launch.get("token")
+                     else mitigation if not fixed and mitigation
                      else f"Pin a fixed release: `{pkg}{'==' if launch['ecosystem'] == 'PyPI' else '@'}"
                           f"{fixed[-1] if fixed else '<fixed-version>'}`, then restart the agent.")
                     + (" " + extra if extra else ""))
@@ -294,6 +403,7 @@ def audit(location: str, name: str, argv: list[str], env: dict | None = None) ->
     from . import agentvers
     out: list[Finding] = []
     launch = pinned_launch(argv)
+    out.extend(pulumi_image(location, name, argv))     # mcp/pulumi predates 0.3.0
     if (env or {}).get("DOCUMENT_BASE_DIR") is not None and _root((env or {}).get("DOCUMENT_BASE_DIR")) \
             and "document-loader" in " ".join(argv):
         out.append(Finding(
@@ -336,6 +446,77 @@ def audit(location: str, name: str, argv: list[str], env: dict | None = None) ->
             remediation=f"Freeze it: run the server from {how}, and point the agent config at that. Someone then "
                         f"owns updates on purpose."))
     return out
+
+
+def _published(run_args: list[str]) -> bool | None:
+    """True when a `docker run` publishes a port beyond loopback (or uses the host network), None when it
+    publishes on loopback only, False when it publishes nothing."""
+    vals, i, loop = [], 0, False
+    while i < len(run_args):
+        a = run_args[i]
+        if a in ("-P", "--publish-all"):
+            return True
+        if a in ("-p", "--publish", "--network", "--net") and i + 1 < len(run_args):
+            vals.append((a, run_args[i + 1]))
+            i += 1
+        elif a.startswith(("--publish=", "--network=", "--net=")) or (a.startswith("-p") and len(a) > 2):
+            k, _, v = a.partition("=") if a.startswith("--") else ("-p", "", a[2:])
+            vals.append((k, v))
+        i += 1
+    for k, v in vals:
+        if k in ("--network", "--net"):
+            if v == "host":
+                return True
+            continue
+        host = v.rsplit(":", 2)[0] if v.count(":") >= 2 and not v.startswith("[") else (
+            v[:v.index("]") + 1] if v.startswith("[") else "")
+        if host.lower() in _LOOPBACK:
+            loop = True
+        else:
+            return True
+    return None if loop else False
+
+
+def pulumi_image(location: str, name: str, argv: list[str]) -> list[Finding]:
+    """`docker run ... mcp/pulumi[:latest|@<known digest>] <transport>`: every published build predates 0.3.0."""
+    from . import mcp
+    exe = argv[0].replace("\\", "/").rsplit("/", 1)[-1].lower() if argv else ""
+    exe = exe[:-4] if exe.endswith(".exe") else exe
+    if exe not in ("docker", "podman") or "run" not in argv[1:]:
+        return []
+    run = argv[argv.index("run", 1) + 1:]
+    image = mcp._docker_image(run)
+    if not image:
+        return []
+    ref = re.sub(r"^(?:docker\.io|index\.docker\.io|registry-1\.docker\.io)/", "", image.lower())
+    repo, _, digest = ref.partition("@")
+    repo, _, tag = repo.partition(":") if ":" in repo.rsplit("/", 1)[-1] else (repo, "", "")
+    if repo != PULUMI_IMAGE or (digest and digest not in PULUMI_IMAGE_DIGESTS) or (tag and tag != "latest"):
+        return []
+    rows = ADVISORIES[("npm", "@pulumi/mcp-server")]
+    after = run[run.index(image) + 1:]
+    transport = pulumi_transport(after)
+    sev = max(_SEV[r["severity"]] for r in rows)
+    pub = _published(run[:run.index(image)])
+    graded = _pulumi_grade(rows, transport, None if pub else "the container publishes no port" if pub is False
+                           else "the container publishes its port on loopback only")
+    note = ""
+    if graded:
+        sev, note = graded
+    ids = sorted({i for r in rows for i in r["ids"]})
+    shown = image if digest else f"{PULUMI_IMAGE}:{tag or 'latest'}"
+    return [Finding(
+        rule="mcp.vulnerable-version", category="mcp", severity=sev,
+        title=f"MCP server `{name}` runs the {PULUMI_IMAGE} image, which predates the fix for {len(rows)} known "
+              f"vulnerabilities",
+        location=location, subject=f"{name}:docker:{PULUMI_IMAGE}@{digest or tag or 'latest'}:{','.join(ids)}",
+        detail=(f"`{shown}`: Docker Hub's {PULUMI_IMAGE} has one tag, latest, last pushed {PULUMI_IMAGE_PUSHED}; "
+                f"the fix, @pulumi/mcp-server 0.3.0, was published on 2026-12-22, so no build of this image has "
+                f"it. " + "; ".join(f"{'/'.join(r['ids'])}: {r['summary']} ({r['url']})" for r in rows) + "."
+                + note + " If the image was rebuilt after 2026-12-22, check the version inside it."),
+        remediation=("Stop using this image. Pulumi replaced the package with its hosted MCP server "
+                     "(https://www.pulumi.com/docs/ai/guides/set-up-mcp-server/); if you need the local server, "
+                     "run `npx -y @pulumi/mcp-server@0.3.0 stdio` instead, then restart the agent."))]
 
 
 def online(launches=None, *, osv=None, ghsa=None, timeout: float = 20.0) -> tuple[list[Finding], list[str]]:
