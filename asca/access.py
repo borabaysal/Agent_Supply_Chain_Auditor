@@ -738,12 +738,16 @@ def _shell(home: Path, root: Path, env: dict, now: datetime, short, include_env:
 # ------------------------------------------------------------------ collect + render
 def collect(home: Path, *, env: dict | None = None, root: Path = Path("/"), include_env: bool = True,
             now: datetime | None = None, reach_out: dict | None = None, boundaries: bool = False,
-            repos: list[Path] | None = None, sbx_installs: list[dict] | None = None) -> dict:
+            repos: list[Path] | None = None, sbx_installs: list[dict] | None = None,
+            runtime_risk: dict | None = None) -> dict:
     """reach_out: filled with {agent: {"uses": [Cred], "reach": [Cred]}} for ``--state`` (access drift).
 
     boundaries: also read each agent's execution boundary (dev containers under the known projects and ``repos``,
     Claude Code / Codex sandbox settings, Docker Sandboxes) and say, per credential, whether it's still reachable
-    inside it; adds ``boundaries`` / ``boundary_findings`` keys only when something was found."""
+    inside it; adds ``boundaries`` / ``boundary_findings`` keys only when something was found.
+
+    runtime_risk: ``asca.sysbox.boundary_risk(...)``; a container on a Sysbox affected by SyncJack isn't shown as
+    keeping unmounted credentials out (those become ``unknown`` and the boundary gets an ``escape`` key)."""
     env = dict(os.environ) if env is None else env
     now = now or datetime.now(timezone.utc)
     short = _Short(home)
@@ -804,7 +808,8 @@ def collect(home: Path, *, env: dict | None = None, root: Path = Path("/"), incl
          "agents": rows, "any_process_as_you": [asdict(c) for c in _sorted(shared)],
          "any_process_counts": _counts(shared), "limits": LIMITS}
     if boundaries:
-        _boundaries(d, home, env, short, root, repos or [], sbx_installs, totals, _dedupe(shared + readable))
+        _boundaries(d, home, env, short, root, repos or [], sbx_installs, totals, _dedupe(shared + readable),
+                    runtime_risk)
     from . import keycustody          # third parties that hold or receive these keys (PromptLayer, Dec 2026)
     hh = Path(env["HERMES_HOME"]).expanduser() if env.get("HERMES_HOME") else home / ".hermes"
     if fsutil.HOME_ONLY and not fsutil.inside(hh, home):    # --home-only: a $HERMES_HOME elsewhere isn't read
@@ -815,9 +820,10 @@ def collect(home: Path, *, env: dict | None = None, root: Path = Path("/"), incl
 
 
 def _boundaries(d: dict, home: Path, env: dict, short, root: Path, repos: list[Path], sbx_installs, totals: dict,
-                everything: list[Cred]) -> None:
+                everything: list[Cred], runtime_risk: dict | None = None) -> None:
     from . import accesssandbox as sb
-    bounds, findings = sb.collect(home, env, short, repos=repos, root=root, sbx_installs=sbx_installs)
+    bounds, findings = sb.collect(home, env, short, repos=repos, root=root, sbx_installs=sbx_installs,
+                                  runtime_risk=runtime_risk)
     if not bounds and not findings:
         return
     out = []
@@ -835,6 +841,8 @@ def _boundaries(d: dict, home: Path, env: dict, short, root: Path, repos: list[P
                     "mounts": [m.to_dict() for m in b.mounts],
                     "env": [{"name": k, "from": h, "line": ln} for k, h, ln in b.env],
                     "reach": reach, "reach_counts": counts})
+        if b.escape:
+            out[-1]["escape"] = b.escape
     d["boundaries"] = out
     d["boundary_findings"] = [f.to_dict() for f in findings]
     for r in d["agents"]:
@@ -1047,12 +1055,13 @@ def main(argv: list[str]) -> int:
         a.state = ""
         tracking = True
     reach: dict = {}
-    installs = None
+    installs = risk = None
     if not a.no_sandbox_boundary:
-        from . import sbx
+        from . import sbx, sysbox
         installs = sbx.installed()
+        risk = sysbox.boundary_risk(sysbox.state(Path.home()))    # SyncJack: is the container runtime holding?
     d = collect(Path.home(), include_env=not a.no_env, reach_out=reach, boundaries=not a.no_sandbox_boundary,
-                repos=a.repos, sbx_installs=installs)
+                repos=a.repos, sbx_installs=installs, runtime_risk=risk)
     if not tracking:
         sys.stdout.write(json.dumps(d, indent=1) + "\n" if a.format == "json" else
                          markdown(d) if a.format == "markdown" else text(d))

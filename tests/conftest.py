@@ -400,6 +400,28 @@ def _no_host_key_custody(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_sandbox_runtimes(monkeypatch):
+    """host.sandbox-runtime-vulnerable and asca access read dpkg's status file, sysbox-deploy-k8s's version file,
+    /usr/bin/sysbox-mgr, /etc/docker/daemon.json, Docker.app in /Applications, Program Files and admin-settings.json:
+    tests see none of the host's (CI images carry real dpkg databases, macOS runners may have Docker.app) unless they
+    pass their own paths."""
+    import functools
+    from asca import sysbox
+    real = sysbox.state
+    n = _fsutil.NO_ROOT
+
+    @functools.wraps(real)
+    def isolated(home, *, env=None, platform=None, dpkg_status=None, k8s_file=None, bin_dirs=None, app_dirs=None,
+                 admin_file=None, win_dirs=None, daemon_json=None):
+        return real(home, env={} if env is None else env, platform=platform,
+                    dpkg_status=n if dpkg_status is None else dpkg_status, k8s_file=n if k8s_file is None else k8s_file,
+                    bin_dirs=[] if bin_dirs is None else bin_dirs, app_dirs=[] if app_dirs is None else app_dirs,
+                    admin_file=n if admin_file is None else admin_file, win_dirs=[] if win_dirs is None else win_dirs,
+                    daemon_json=n if daemon_json is None else daemon_json)
+    monkeypatch.setattr(sysbox, "state", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_localappdata(monkeypatch):
     """host.leaderboardcoup reads %LOCALAPPDATA% on Windows: tests see only their own home unless they pass env."""
     from asca import hostmalware

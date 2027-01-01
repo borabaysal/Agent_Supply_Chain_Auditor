@@ -32,6 +32,10 @@ Sources (fields used, checked Dec 2026):
   sandboxes "Host filesystem access outside explicitly mounted workspaces"; ``sbx run`` mounts the current folder;
   proxy-managed keys stay outside the VM; SSH agent forwarding is on by default. Installs and stored approvals are
   read with ``asca.sbx``.
+- Container runtimes (``asca.sysbox``): under Docker Desktop's Enhanced Container Isolation every container runs on
+  Sysbox; on a Sysbox host, containers started with ``--runtime sysbox-runc`` (``runArgs``, compose ``runtime:``) or
+  under ``default-runtime: sysbox-runc``. When that Sysbox is affected by CVE-2026-138002 (SyncJack: container to
+  host/VM root), the boundary gets a note and "not reachable" becomes "unknown".
 """
 from __future__ import annotations
 
@@ -241,6 +245,8 @@ class Boundary:
     docker_sock: bool = False
     claude: dict = field(default_factory=dict)
     sbx_bindings: int = 0
+    runtime: str = ""            # --runtime / compose runtime: (e.g. sysbox-runc)
+    escape: str = ""             # why the container runtime doesn't hold (asca.sysbox.boundary_risk)
 
     @property
     def id(self) -> str:
@@ -320,7 +326,7 @@ def _run_args(b: Boundary, args: list, text: str, home: Path, base: Path, projec
             flag, val = "-e", a[2:]
         elif a.startswith("-e="):
             flag, val = "-e", a[3:]
-        if flag in ("-v", "--volume", "--mount", "-e", "--env", "--env-file") and val is None:
+        if flag in ("-v", "--volume", "--mount", "-e", "--env", "--env-file", "--runtime") and val is None:
             val = args[i + 1] if i + 1 < len(args) else ""
             i += 1
         line = _line(text, val or a)
@@ -342,6 +348,8 @@ def _run_args(b: Boundary, args: list, text: str, home: Path, base: Path, projec
             b.unknown.append(f"--env-file {val} passes a file's variables (not read)")
         elif flag == "--privileged":
             b.unknown.append("runs privileged (--privileged): it can reach host devices")
+        elif flag == "--runtime":
+            b.runtime = val.strip()
         i += 1
 
 
@@ -459,6 +467,8 @@ def _compose(b: Boundary, cp: Path, svc: str, home: Path, project: Path, short) 
         b.unknown.append("env_file passes a file's variables into the service (not read)")
     if s.get("privileged") is True:
         b.unknown.append("the service runs privileged: it can reach host devices")
+    if isinstance(s.get("runtime"), str):
+        b.runtime = s["runtime"].strip()
 
 
 def _finish_container(b: Boundary) -> None:
@@ -876,7 +886,14 @@ def verdict(b: Boundary, c, home: Path) -> dict:
             return {"inside": NO, "why": "host files outside the mounted workspace are blocked; unless you start "
                                          "sbx run in a folder that contains it (never in ~)"}
         return {"inside": UNK, "why": "depends on the workspace you mount"}
-    # dev container / compose
+    v = _container_verdict(b, c, path)
+    if b.escape and v["inside"] == NO:
+        return {"inside": UNK, "why": f"{v['why']}; but {b.escape}"}
+    return v
+
+
+def _container_verdict(b: Boundary, c, path: str | None) -> dict:
+    """dev container / compose"""
     passed = {h for _k, h, _l in b.env} | set(b.env_passthrough_all)
     if c.name in passed:
         return {"inside": YES, "why": "passed into the container's environment"}
@@ -900,14 +917,30 @@ def verdict(b: Boundary, c, home: Path) -> dict:
     return {"inside": NO, "why": "not mounted into the container"}
 
 
+def apply_runtime_risk(b: Boundary, risk: dict | None) -> None:
+    """Mark a container boundary whose runtime is a Sysbox affected by SyncJack (see asca.sysbox.boundary_risk)."""
+    if not risk or b.type not in ("devcontainer", "compose"):
+        return
+    why = risk.get("eci") or ""
+    if not why and risk.get("sysbox") and (b.runtime == "sysbox-runc" or (not b.runtime and risk.get("sysbox_default"))):
+        why = risk["sysbox"]
+    if why:
+        b.escape = why
+        b.notes.append(why)
+    elif risk.get("eci_unknown"):
+        b.notes.append(risk["eci_unknown"])
+
+
 def collect(home: Path, env: dict, short, *, repos: list[Path] | None = None, root: Path = Path("/"),
-            sbx_installs: list[dict] | None = None) -> tuple[list[Boundary], list[Finding]]:
+            sbx_installs: list[dict] | None = None,
+            runtime_risk: dict | None = None) -> tuple[list[Boundary], list[Finding]]:
     projects = project_roots(home, env, repos or [])
     bounds: list[Boundary] = []
     findings: list[Finding] = []
     for pr in projects:
         for f in devcontainer_files(pr):
             for b in parse_devcontainer(f, home, pr, short):
+                apply_runtime_risk(b, runtime_risk)
                 bounds.append(b)
                 findings += container_findings(b, short(f))
     bounds += claude_boundaries(home, env, projects, short, root)
