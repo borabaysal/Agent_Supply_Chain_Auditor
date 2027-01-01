@@ -9,7 +9,7 @@ feedback in public.
 
 ```
 $ asca --repos ~/Projects --telegram fail --env-file ~/.hermes/.env
-asca 0.17.0: FAIL (fail-on high)
+asca 0.18.0: FAIL (fail-on high)
   critical=1  high=2  medium=1  low=5  info=2  suppressed=0
   agents on this host:
     ✅ Hermes Agent 0.23.4 (agent): no known vulnerabilities
@@ -170,7 +170,7 @@ python3 -m asca doctor --format json
 
 ```
 asca doctor: read-only, folder names and counts only (no file contents, no network)
-asca 0.17.0, Python 3.12.8, macOS 15.6
+asca 0.18.0, Python 3.12.8, macOS 15.6
 
 Agents:
   Hermes Agent    found, readable  1204 history file(s)  [~/.hermes]
@@ -223,7 +223,7 @@ Output formats, NDJSON/OCSF fields and SIEM forwarding: [Output formats](#output
 Every audit starts by listing the agents it found and their versions, read from files only, whatever checks you switched off. For example:
 
 ```text
-asca 0.17.0: FAIL (fail-on high)
+asca 0.18.0: FAIL (fail-on high)
   critical=0  high=2  medium=1  low=3  info=1  suppressed=0
   agents on this host:
     ✅ Hermes Agent 0.23.4 (agent): no known vulnerabilities
@@ -281,8 +281,8 @@ and `verdict`, `asca-skills` adds `blocked`). Under `--format ndjson`, Telegram 
 stream stays pure. Exit codes don't change.
 
 ```text
-{"type":"finding","time":"2026-12-22T07:00:12.481Z","host":"build-01","asca_version":"0.17.0","tool":"agent-supply-chain-auditor","rule":"git.fsmonitor","category":"repo-config","severity":"critical","title":"core.fsmonitor names a program git runs on every index refresh","location":"/home/demo/work/take-home/.git/config:3","subject":"core.fsmonitor",…,"fingerprint":"03f141d7baaf4472","baseline":null}
-{"type":"summary","time":"2026-12-22T07:00:12.481Z","host":"build-01","asca_version":"0.17.0","tool":"agent-supply-chain-auditor","scan_start":"2026-12-22T07:00:11.196Z","scan_end":"2026-12-22T07:00:12.481Z","duration_s":1.285,"result":"FAIL","fail_on":"high","findings":16,"counts":{"critical":2,"high":9,"medium":4,"low":0,"info":1,"suppressed":0},"suppressed":0,"baseline":false}
+{"type":"finding","time":"2026-12-22T07:00:12.481Z","host":"build-01","asca_version":"0.18.0","tool":"agent-supply-chain-auditor","rule":"git.fsmonitor","category":"repo-config","severity":"critical","title":"core.fsmonitor names a program git runs on every index refresh","location":"/home/demo/work/take-home/.git/config:3","subject":"core.fsmonitor",…,"fingerprint":"03f141d7baaf4472","baseline":null}
+{"type":"summary","time":"2026-12-22T07:00:12.481Z","host":"build-01","asca_version":"0.18.0","tool":"agent-supply-chain-auditor","scan_start":"2026-12-22T07:00:11.196Z","scan_end":"2026-12-22T07:00:12.481Z","duration_s":1.285,"result":"FAIL","fail_on":"high","findings":16,"counts":{"critical":2,"high":9,"medium":4,"low":0,"info":1,"suppressed":0},"suppressed":0,"baseline":false}
 ```
 
 **`--ocsf`** maps each finding to the OCSF Detection Finding class, schema version 1.10.0 (`asca/ndjson.py`
