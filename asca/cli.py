@@ -206,6 +206,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "sent only to that token's own GitHub host)")
     p.add_argument("--no-sbx", action="store_true",
                    help="skip Docker Sandboxes (sbx) version and credential approvals (CVE-2026-136998)")
+    p.add_argument("--no-sysbox", action="store_true",
+                   help="skip Sysbox / Docker Desktop Enhanced Container Isolation versions (SyncJack, CVE-2026-138002)")
     p.add_argument("--no-ide-extensions", action="store_true",
                    help="skip known-vulnerable AI coding extensions in VS Code/Cursor/Windsurf (e.g. Bito)")
     p.add_argument("--no-jetbrains", action="store_true",
@@ -767,6 +769,10 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     if not args.no_sbx:                       # Docker Sandboxes credential approvals (CVE-2026-136998)
         from . import sbx
         findings += _guard(sbx.audit)(Path.home(), stats, env=env_or_none)
+
+    if not args.no_sysbox:                    # SyncJack: Sysbox / Docker Desktop ECI container escape (CVE-2026-138002)
+        from . import sysbox
+        findings += _guard(sysbox.audit)(Path.home(), stats, env=env_or_none)
 
     if not args.no_package_source_redirect:   # SkillSpector SC10: pip/uv/npm/Yarn/Cargo pointed at another registry
         from . import pkgsource
