@@ -425,6 +425,24 @@ def _no_host_permission_surface(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_module_shadow(monkeypatch):
+    """repo.agent-module-shadow reads the Hermes install's version (the CLI and check-repo find /opt/hermes on their
+    own) and, on the host, the Kanban databases of the Hermes home plus $HERMES_KANBAN_HOME / $HERMES_KANBAN_DB: tests
+    see no install, no environment and never the machine's own Hermes home unless they pass their own."""
+    from asca import modshadow
+    monkeypatch.setattr(modshadow, "default_hermes_install", lambda: None)
+    real = modshadow.audit_host
+
+    def isolated(home, *, version=None, install=None, env=None, stats=None):
+        real_hermes = {REAL_HOME / ".hermes"} | ({pathlib.Path(_REAL_HERMES).resolve()} if _REAL_HERMES else set())
+        if pathlib.Path(home).resolve() in real_hermes:
+            return []
+        return real(home, version=version, install=install, env={} if env is None else env, stats=stats)
+
+    monkeypatch.setattr(modshadow, "audit_host", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_apps_in_discovery(monkeypatch):
     """The "agents on this host" section reads /Applications; tests see only apps they plant in their home."""
     from asca import discovery

@@ -160,6 +160,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-doc-hidden-prompts", action="store_true",
                    help="skip hidden agent instructions (HTML comments, invisible characters) in README, LICENSE, "
                         "COPYING and CONTRIBUTING files of --repos (CopyPasta)")
+    p.add_argument("--no-agent-module-shadow", action="store_true",
+                   help="skip hermes_bootstrap.py / hermes_cli/ at the top of --repos repos and Hermes Kanban task "
+                        "workspaces, which Hermes <= 0.23.6's Kanban worker imports (GHSA-48fj-w457-wgp8)")
     p.add_argument("--no-gitignore-shell-substitution", action="store_true",
                    help="skip .gitignore lines in --repos that run as shell commands in tools that paste ignore lines "
                         "into a shell ($(...), backticks, quote breaks; Continue CLI CVE-2026-156922)")
@@ -513,6 +516,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     stats["git_repos"] = len(repos)
     from . import githistory
     gh_budget = githistory.Budget(total_bytes=max(1, args.git_history_budget_mb) * githistory.MiB)
+    from . import modshadow
+    ms_install = ms_version = None
+    if not args.no_agent_module_shadow:        # GHSA-48fj-w457-wgp8: the installed Hermes decides critical vs not
+        ms_install = args.hermes_install or (None if args.home_only else modshadow.default_hermes_install())
+        ms_version = modshadow.installed_version(ms_install) if ms_install else None
     for n, r in enumerate(repos, 1):
         progress.phase("checking repos", f"{n}/{len(repos)}")
         findings += _guard(discover.audit_repo)(r)
@@ -558,6 +566,8 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         if not args.no_gitignore_shell_substitution:   # CVE-2026-156922: Continue CLI runs .gitignore lines in sh
             from . import gitignoreshell
             findings += _guard(gitignoreshell.audit_repo)(r, discover.resolve_git_dir(r))
+        if not args.no_agent_module_shadow:   # GHSA-48fj-w457-wgp8: a repo's hermes_bootstrap.py runs as Hermes
+            findings += _guard(modshadow.audit_repo)(r, version=ms_version, install=ms_install)
         if not args.no_python_startup:  # lockfiles pinning a known-malicious Python release (pymilvus 3.0.6)
             from . import pypins
             findings += _guard(pypins.audit_repo)(r)
@@ -575,6 +585,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
 
     if not args.no_git_history:
         findings += _guard(githistory.budget_finding)(gh_budget)
+    if home is not None and not args.no_agent_module_shadow:   # the same test on every Kanban task workspace
+        findings = modshadow.merge(findings, _guard(modshadow.audit_host)(home, version=ms_version, install=ms_install,
+                                                                          env=env_or_none, stats=stats))
 
     if not args.no_session_history:
         if min(args.session_budget_mb, args.session_file_cap_mb, args.session_max_files) < 1:
