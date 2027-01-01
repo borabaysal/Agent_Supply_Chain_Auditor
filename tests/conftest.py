@@ -446,6 +446,22 @@ def _no_host_localappdata(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_wallet_mcp(monkeypatch):
+    """The wallet-MCP trace check reads the home folder, %APPDATA% and the HKCU Run key: tests never see the real home
+    or registry, and see %APPDATA% only when they pass env."""
+    from asca import hostmalware
+    real = hostmalware.audit_wallet_mcp
+
+    def isolated(home, *, env=None, run_keys=None, now=None):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, env={} if env is None else env, run_keys=[] if run_keys is None else run_keys, now=now)
+
+    isolated.__wrapped__ = real
+    monkeypatch.setattr(hostmalware, "audit_wallet_mcp", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_permission_surface(monkeypatch):
     """inventory.upgrade-permission-diff reads the Hermes install (/opt/hermes, $HERMES_INSTALL_DIR), Claude Code
     managed settings and the process environment ($CODEX_HOME, $KIROCREW_HOME ...): tests see none of the host's

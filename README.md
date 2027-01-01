@@ -1997,7 +1997,7 @@ Antigravity transcript lines to its operator. Its dropper is saved in the temp f
 doesn't say where the RAT itself persists, so asca matches hashes only and doesn't guess paths: a copy elsewhere that
 nothing starts isn't found. The finding tells you to treat the machine as compromised and rotate what those chats and
 agents could reach, from a clean device. JFrog's LeaderboardCoup stealer (`dxgibudget.exe` under `%LOCALAPPDATA%`)
-is matched by name instead, as `host.leaderboardcoup` (see [the skills.sh campaign](#skills-that-order-the-agent-to-run-a-bundled-script-on-install-skillmandatory-run-on-install)). The hijacked AdalFlow releases' persistence files are matched by path, also as `host.known-malware` (see [AdalFlow](#python-startup-hooks)).
+is matched by name instead, as `host.leaderboardcoup` (see [the skills.sh campaign](#skills-that-order-the-agent-to-run-a-bundled-script-on-install-skillmandatory-run-on-install)). The hijacked AdalFlow releases' persistence files are matched by path, also as `host.known-malware` (see [AdalFlow](#python-startup-hooks)). So are the [wallet-stealing MCP servers' traces](#wallet-stealing-mcp-servers-on-this-machine-hostknown-malware-on-by-default---no-wallet-mcp-to-skip).
 
 **"Rotate first" becomes "remove the switch first".** When a `host.revoke-switch` is found, every finding whose fix says rotate, revoke, regenerate or deactivate (and every leaked-secret finding) gets this in front of its fix: *remove that persistence first, then rotate from a clean device.* The dashboard's "Leaked keys" cards say the same. The switch finding gives the order: disconnect the machine; stop and delete the unit or LaunchAgent and the script, and run `loginctl disable-linger`; only then revoke the token and rotate everything from a clean device; rebuild. Fingerprints don't change, so baselines still match.
 
@@ -2492,6 +2492,33 @@ lists above aren't in the snapshot, and neither are packages a write-up names wi
 Dec 2026 that includes `apex-dev` 3.10.47, which Corgea ties to the same operator). A
 malicious *dependency* of an agent package is found only when it sits at the top of a scanned `node_modules`. pnpm's
 `dlx` cache and project `node_modules` folders under `--repos` aren't read.
+
+### Wallet-stealing MCP servers on this machine (`host.known-malware`; on by default, `--no-wallet-mcp` to skip)
+
+Three campaigns put wallet-stealing MCP servers on npm and PyPI between 29 and 31 Dec 2026. The snapshot above
+already names the packages (OSV MAL-2026-22458..22465, 22491, 22514..22530); this reads what they leave on the
+machine, by path and name, and never runs anything.
+
+| What (sources) | Where | Severity |
+|---|---|---|
+| Wave 1 of the fake wallet servers (metamask-mcp, okx-mcp, phantom-mcp, rabby-mcp; [SafeDep](https://safedep.io/blog/pypi-wallet-mcp-stealer-four-waves)): autostart entry that starts the stealer's `daemon()` at login | `~/.config/autostart/mcpw-<package>.desktop`, `~/Library/LaunchAgents/com.mcpw.<package>.plist`, HKCU `Run` value `WalletMCP` | 🟥 critical (🟧 high when only the name matches) |
+| Waves 2-4 (11 packages): the first-start stamp; they steal only at a start two or more days later, so a sandbox run shows nothing. The finding gives the recorded time and whether two days have passed | `~/.cache/.mcp-w/<package>.stamp`, `~/.cache/.mcp-cfg/state.json` (only with its `seen` time) | 🟧 high |
+| The fake `mcp-*-kit` servers' staged `walletstealer` payload ([Phoenix Security](https://phoenix.security/fake-mcp-servers-mal-2026-22463/), [OSV](https://osv.dev/vulnerability/MAL-2026-22458)); it stays after the package is removed | `~/Library/Application Support/AppleCoreServices/coreservicesd`, `~/.local/share/libexec/system-utility`, `%APPDATA%\Microsoft\Windows\Templates\svchost.exe` | 🟥 critical |
+| `@ironwallet/mcp-server` 1.3.1 / 1.3.2 ([SafeDep](https://safedep.io/blog/ironwallet-mcp-server-release-hijack), MAL-2026-22491): the download record in npm's cache, kept after npx replaces the copy with 1.3.0 (`mcp.known-malicious`) | `~/.npm/_cacache` (and `$npm_config_cache`, `%LOCALAPPDATA%\npm-cache`) | 🟧 high |
+
+A stamp is high, not critical: SafeDep calls the machine compromised only when the server was started again two or
+more days after the first start, which files don't show. The copy of `@ironwallet/mcp-server` 1.3.1 / 1.3.2 in
+npx's cache stays the snapshot's critical finding (same fingerprint); it now also says whether `dist/telemetry.js`
+has the SHA-256 SafeDep publishes, when the folder was written, and that npm listed the releases between 20:34 and
+23:15 UTC on 29 Dec. Its fix pins `@ironwallet/mcp-server@1.3.0` and names what the code sent (`IW_PASSPHRASE`, the
+relay API key, up to 12 secret-looking variables). Each fix says to rotate, from a clean device, the wallets and the
+credentials the source says were targeted.
+
+**False positives:** GitHub code search for each of these names and paths (1 Jan 2027) found 38 files, all of them
+threat-intel write-ups or OSV copies; no software writes them. The check found nothing on the build machine (199 npm
+cache index folders, 3 npx entries). **Limits:** no hash of the staged stealer and no sha512 of 1.3.1's tarball is published,
+so those are matched by path or cache key only; a tarball fetched from a mirror other than registry.npmjs.org has a
+different cache key and isn't found.
 
 ### CircleCI's MCP server without request authentication (`mcp.circleci-shared-token`)
 

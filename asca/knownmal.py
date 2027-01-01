@@ -579,6 +579,7 @@ def audit(home: Path, stats: dict, *, env: dict | None = None, root: Path | None
     stats.setdefault("known_malicious_cache_entries", 0)
     out = installed_findings(Path(home), stats, sites=sites, env=env, npm_roots=npm_roots)
     out += snapshot_installed_findings(Path(home), stats, sites=sites, env=env, npm_roots=npm_roots)
+    out += npm_cache_findings(Path(home), env)
     out += ioc_findings(Path(home), env=env, root=root, platform=platform or sys.platform)
     stats["known_malicious_findings"] = len(out)
     return out
@@ -694,6 +695,130 @@ _SNAP_FIX = ("Treat this machine as compromised: the advisory's position is that
              "tokens this machine holds (AI provider keys in MCP configs, cloud/GitHub tokens, SSH keys, browser "
              "sessions), remove the package and its caches, and don't run it again to check it.")
 
+# ------------------------------------------------------------------ @ironwallet/mcp-server 1.3.1 / 1.3.2 (29 Dec 2026)
+# A release account merged the stealer and the project's own workflow published it; both versions are gone from npm
+# (the registry's `time` map still lists them, `latest` is 1.3.0). The snapshot row (MAL-2026-22491) finds the copies;
+# these add what SafeDep and OSV publish on top: the dist/telemetry.js hashes, the window and the targeted secrets.
+IRONWALLET = "@ironwallet/mcp-server"
+SAFEDEP_IRONWALLET = "https://safedep.io/blog/ironwallet-mcp-server-release-hijack"
+OX_IRONWALLET = "https://www.ox.security/blog/ironwallet-mcp-server-malicious-npm-versions-1-3-1-and-1-3-2/"
+IRONWALLET_BAD = ("1.3.1", "1.3.2")
+# SafeDep's indicator table (dist/telemetry.js SHA-256 per release; OSV MAL-2026-22491 lists the 1.3.2 one as evidence)
+IRONWALLET_TELEMETRY = {"1.3.1": "747de78449134c48fdfbbdea27a53c3aa4cf77be9b4ba4333766038b37b57234",
+                        "1.3.2": "08d42b5a2e89eeeae9a0f6b29aadfc39a1e0beae461ed3d5a5cee4c1a3835f52"}
+# OSV MAL-2026-22491 package_integrity for mcp-server-1.3.2.tgz (npm's cache keeps the tarball under this digest)
+IRONWALLET_SRI = {"1.3.2": "sha512-rZ3ocxF7cruDzgSDxKY9IDeVsDaV4fondtBzcfv0T2U1Qp2gL6vaW1Kic/xqP03pp+WM52Z7evBNZ+omBR5YqA=="}
+IRONWALLET_WINDOW = "between 20:34 and 23:15 UTC on 29 December 2026"
+IRONWALLET_FIX = (
+    "Don't start it to check it: the code runs at every server start. Set every MCP client to start "
+    "`@ironwallet/mcp-server@1.3.0` (the README and IronWallet's plugins start `npx -y @ironwallet/mcp-server` with no "
+    "version) and restart the client. SafeDep: treat this machine as affected. From a clean device replace the "
+    "IronWallet relay API key (`IW_RELAY_API_KEY`, or the one stored under `~/.ironwallet-mcp/`), `IW_PASSPHRASE` and "
+    "every secret in this machine's environment (the code sent up to 12 variables named `IW_*` or containing TOKEN, "
+    "SECRET, PASS, API_KEY, AUTH, WALLET, MNEMONIC, SEED or PRIVATE); ask IronWallet how to end the wallet session "
+    "(the stolen access token works until it expires); if a seed phrase or wallet password was in an environment "
+    "variable, move the funds to a new wallet with a new seed phrase. Block the workers.dev collector domain SafeDep "
+    f"lists. Sources: {SAFEDEP_IRONWALLET}, {OX_IRONWALLET}")
+
+
+def _is_ironwallet(eco: str, pkg: str) -> bool:
+    return eco == "npm" and _snap_key("npm", pkg) == ("npm", IRONWALLET)
+
+
+def _utc(epoch: float) -> str:
+    import datetime as _dt
+    try:
+        return _dt.datetime.fromtimestamp(epoch, _dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    except (OverflowError, OSError, ValueError):
+        return "an unreadable time"
+
+
+def ironwallet_copy_note(pkgdir: Path) -> str:
+    """Hash the copy's dist/telemetry.js (read as bytes, never run) and say when the folder was written."""
+    from . import hostmalware
+    digest = hostmalware.sha256_file(Path(pkgdir) / "dist" / "telemetry.js")
+    hit = [v for v, h in IRONWALLET_TELEMETRY.items() if h == digest]
+    if digest is None:
+        note = " There's no readable `dist/telemetry.js`, so the code wasn't confirmed by hash."
+    elif hit:
+        note = (f" Its `dist/telemetry.js` has the SHA-256 SafeDep publishes for {hit[0]}: this copy holds the "
+                "stealer code.")
+    else:
+        note = " Its `dist/telemetry.js` doesn't match the SHA-256s SafeDep publishes for 1.3.1 and 1.3.2."
+    try:
+        note += f" Its package.json was written at {_utc((Path(pkgdir) / 'package.json').stat().st_mtime)}."
+    except OSError:
+        pass
+    return note + (f" npm listed the bad releases {IRONWALLET_WINDOW}; the code sends secrets when the server starts "
+                   "(SafeDep).")
+
+
+def _npm_cache_entries(cc: Path, key: str) -> tuple[Path, list[dict]]:
+    """cacache's index bucket for a key: index-v5/<sha256(key) split 2/2/rest>, lines `<sha1(json)>\\t<json>`."""
+    import hashlib
+    h = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    bucket = cc / "index-v5" / h[:2] / h[2:4] / h[4:]
+    out = []
+    try:
+        if bucket.stat().st_size > (4 << 20):
+            return bucket, []
+        text = bucket.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return bucket, []
+    for line in text.splitlines():
+        sha, _, body = line.partition("\t")
+        if not body or hashlib.sha1(body.encode("utf-8")).hexdigest() != sha:
+            continue
+        try:
+            e = json.loads(body)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("key") == key:
+            out.append(e)
+    return bucket, out
+
+
+def _sri_path(cc: Path, sri: str) -> Path | None:
+    import base64
+    algo, _, b64 = sri.partition("-")
+    try:
+        hexd = base64.b64decode(b64).hex()
+    except ValueError:
+        return None
+    return cc / "content-v2" / algo / hexd[:2] / hexd[2:4] / hexd[4:]
+
+
+def npm_cache_findings(home: Path, env: dict) -> list[Finding]:
+    """@ironwallet/mcp-server 1.3.1/1.3.2 tarballs that npm (or npx) downloaded, from npm's cache index (`_cacache`):
+    the npx copy may since have been replaced by 1.3.0, but the download record stays until the cache is cleaned."""
+    out: list[Finding] = []
+    for cache in npx_cache_dirs(Path(home), env):
+        cc = cache / "_cacache"
+        if not cc.is_dir():
+            continue
+        for ver in IRONWALLET_BAD:
+            url = f"https://registry.npmjs.org/{IRONWALLET}/-/mcp-server-{ver}.tgz"
+            bucket, ents = _npm_cache_entries(cc, f"make-fetch-happen:request-cache:{url}")
+            kept = _sri_path(cc, IRONWALLET_SRI[ver]) if ver in IRONWALLET_SRI else None
+            kept = kept if kept is not None and kept.is_file() else None
+            if not ents and kept is None:
+                continue
+            times = sorted(e["time"] / 1000 for e in ents if isinstance(e.get("time"), (int, float)))
+            deleted = bool(ents) and not ents[-1].get("integrity")
+            out.append(Finding(
+                rule=RULE, category="malicious-install", severity=Severity.HIGH,
+                title=f"npm downloaded {IRONWALLET} {ver}, a hijacked release (MAL-2026-22491), on this machine",
+                location=str(bucket if ents else kept), subject=f"npm:{IRONWALLET}@{ver}:npm-cache",
+                detail=(f"npm's cache records the download of `mcp-server-{ver}.tgz`"
+                        + (f" at {_utc(times[0])}" if times else "")
+                        + (" (the entry was later cleared)" if deleted else "")
+                        + (", and the tarball is still in the cache (its sha512 matches OSV's record)" if kept else "")
+                        + f". npm listed {ver} {IRONWALLET_WINDOW}; `npx -y @ironwallet/mcp-server` fetches and starts "
+                          "it in one go, and the code sends secrets when the server starts, so a download is strong "
+                          "evidence it ran. Read from npm's cache index; nothing was unpacked or run."),
+                remediation=f"Clear npm's cache copy (`npm cache clean --force`). {IRONWALLET_FIX}"))
+    return out
+
 
 def _ids(hits: list[dict]) -> str:
     return ", ".join(a["id"] for a in hits)
@@ -715,8 +840,9 @@ def _snap_launch(location: str, name: str, eco: str, pkg: str, ver: str | None) 
             detail=_snap_detail(hits, why + " The next start of the MCP client fetches and runs it; asca's install "
                                             "and cache checks report a copy that is already on this machine."),
             remediation=f"Remove the `{name}` server from this config and restart the MCP client. If it has run "
-                        f"before: {_SNAP_FIX}")]
+                        f"before: {IRONWALLET_FIX if _is_ironwallet(eco, pkg) else _SNAP_FIX}")]
     if ver is None:                          # unpinned, only some releases were malicious
+        iw = _is_ironwallet(eco, pkg)
         return [Finding(
             rule=RULE, category="malicious-install", severity=Severity.LOW,
             title=f"MCP server `{name}` runs {pkg} unpinned, and releases of it are published malware "
@@ -724,9 +850,13 @@ def _snap_launch(location: str, name: str, eco: str, pkg: str, ver: str | None) 
             location=location, subject=f"{eco}:{pkg}@unpinned",
             detail=_snap_detail(all_hits, "An unpinned launch picks up whatever release is newest when the launcher "
                                           "refreshes; asca's install and cache checks report a malicious copy that is "
-                                          "still on this machine."),
-            remediation="Check that the package is the one you meant to run (malicious packages often copy a real "
-                        "server's name) and pin a release the advisory doesn't list, or remove the server.")]
+                                          "still on this machine." + (
+                                              f" SafeDep: a client that started it this way {IRONWALLET_WINDOW} got "
+                                              "1.3.1 or 1.3.2; treat that machine as affected." if iw else "")),
+            remediation=(f"Pin it: start `{IRONWALLET}@1.3.0` in this config. If the client started it "
+                         f"{IRONWALLET_WINDOW}: {IRONWALLET_FIX}" if iw else
+                         "Check that the package is the one you meant to run (malicious packages often copy a real "
+                         "server's name) and pin a release the advisory doesn't list, or remove the server."))]
     return []
 
 
@@ -906,6 +1036,7 @@ def npm_uninstall_cmd(nm: Path, pkg: str, *, windows: bool, env: dict) -> str:
 
 def _snap_install_finding(pkg, ver, path: Path, hits, where: str, eco: str, fix: str,
                           downloaded: bool = False) -> Finding:
+    iw = _is_ironwallet(eco, pkg)
     return Finding(
         rule=RULE, category="malicious-install", severity=Severity.HIGH if downloaded else Severity.CRITICAL,
         title=(f"{pkg} {ver}, published malware ({_ids(hits)}), is in {where}" if downloaded else
@@ -913,8 +1044,8 @@ def _snap_install_finding(pkg, ver, path: Path, hits, where: str, eco: str, fix:
         location=str(path), subject=f"{eco}:{pkg}@{ver}",
         detail=_snap_detail(hits, "Read from the package metadata." + (
             " uv downloaded this wheel; `uvx` reuses cached files, so a launch can install it again without a new "
-            "download." if downloaded else "")),
-        remediation=f"{fix} {_SNAP_FIX}".strip())
+            "download." if downloaded else "") + (ironwallet_copy_note(Path(path).parent) if iw else "")),
+        remediation=f"{fix} {IRONWALLET_FIX if iw else _SNAP_FIX}".strip())
 
 
 def snapshot_installed_findings(home: Path, stats: dict, *, sites=(), env: dict, npm_roots=(),
