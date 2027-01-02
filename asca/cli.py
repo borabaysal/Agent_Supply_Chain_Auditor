@@ -200,6 +200,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-workflow-run-fork-checkout", action="store_true",
                    help="skip repo.workflow-run-fork-checkout: workflow_run / pull_request_target jobs that check out a "
                         "fork pull request's code and run it with secrets or a write token")
+    p.add_argument("--no-pre-prompt-exec", action="store_true",
+                   help="skip --repos settings that run code once the folder is trusted, before the first prompt: "
+                        ".claude/settings*.json env PATH/BASH_ENV/NODE_OPTIONS/PYTHONPATH/LD_PRELOAD/DYLD_* "
+                        "(repo.claude-settings-env-exec) and .codex/config.toml [mcp_servers] "
+                        "(repo.codex-mcp-servers)")
     p.add_argument("--no-repo-hooks", action="store_true",
                    help="skip repo-supplied agent hooks (.claude/settings.json, .cursor/hooks.json, folder-open tasks)")
     p.add_argument("--no-leaderboardcoup", action="store_true",
@@ -581,6 +586,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         if not args.no_mcp_approval:    # repo files that pre-approve MCP tools for whoever opens the repo
             from . import mcpapproval
             findings += _guard(mcpapproval.audit_repo)(r)
+        if not args.no_pre_prompt_exec:   # Datadog: env PATH/BASH_ENV, Codex project MCP servers start on trust
+            from . import preprompt
+            findings += _guard(preprompt.audit_repo)(r, discover.resolve_git_dir(r))
         if not args.no_pi:              # a repo's .pi/settings.json packages install when you trust it in Pi
             from . import pi
             findings += _guard(pi.audit_repo)(r)
