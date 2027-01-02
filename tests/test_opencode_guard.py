@@ -36,7 +36,7 @@ def entry(**options) -> dict:
 def _run(home, **kw):
     stats = {}
     kw.setdefault("env", {})
-    fs = guardhook.audit(home, stats, **kw)
+    fs = guardhook.audit_opencode(home, stats, **kw)
     return [f for f in fs if f.subject.startswith("opencode-")], stats
 
 
@@ -73,7 +73,7 @@ def test_installed_default_fails_closed_is_info(home):
     assert stats["guard_hooks"] == 1
 
 
-def test_fail_open_is_medium_and_high_with_rejected_base_url(home):
+def test_fail_open_is_medium_and_says_so_with_rejected_base_url(home):
     _w(_cfg(home), {"plugins": [entry(failureMode="open")]})
     install(home)
     fs, _ = _run(home)
@@ -81,7 +81,7 @@ def test_fail_open_is_medium_and_high_with_rejected_base_url(home):
     assert "failureMode\": \"closed\"" in fs[0].remediation and "isn't set" in fs[0].detail
     _w(_cfg(home), {"plugins": [entry(failureMode="open", baseURL="https://aidr.example.net/aiguard")]})
     fs, _ = _run(home)
-    assert _sev(fs) == [("HIGH", "opencode-failopen")] and "never can" in fs[0].title
+    assert _sev(fs) == [("MEDIUM", "opencode-failopen")] and "never can" in fs[0].title
     _w(_cfg(home), {"plugins": [entry(failureMode="open", baseURL="https://api.us-2.crowdstrike.com/aidr/aiguard")]})
     assert _sev(_run(home)[0]) == [("MEDIUM", "opencode-failopen")]
 
@@ -134,7 +134,7 @@ def test_declared_not_installed(home, root):
     _w(_cfg(home), {})
     _w(root / "etc/opencode/opencode.json", {"plugins": [PKG]})
     fs, _ = _run(home, root=root, platform="linux")
-    assert _sev(fs) == [("HIGH", "opencode-notinstalled")]
+    assert _sev(fs) == [("MEDIUM", "opencode-notinstalled")] and "/etc/opencode" in fs[0].location.replace("\\", "/")
     install(home)
     assert _sev(_run(home, root=root, platform="linux")[0]) == [("INFO", "opencode-guard")]
 
@@ -225,11 +225,11 @@ def test_managed_add_applies_after_user_removal(home, root):
     assert _sev(fs) == [("INFO", "opencode-guard")] and "managed config" in fs[0].detail
 
 
-def test_managed_removal_of_managed_guard_is_high(home, root):
+def test_managed_removal_of_managed_guard(home, root):
     _w(root / "etc/opencode/opencode.json", {"plugins": [PKG]})
     _w(root / "etc/opencode/opencode.jsonc", {"plugins": ["-falcon-guardian"]})
     install(home)
-    assert _sev(_run(home, root=root, platform="linux")[0]) == [("HIGH", "opencode-off")]
+    assert _sev(_run(home, root=root, platform="linux")[0]) == [("MEDIUM", "opencode-off")]
 
 
 def test_plugin_use_deny_policy(home, root):
@@ -276,7 +276,7 @@ def test_windows_registry_and_programdata(home, root):
     assert fs == []
     _w(root / "ProgramData/opencode/opencode.json", {"plugins": [PKG + "@^1.1.0"]})
     fs, _ = _run(home, root=root, platform="win32", registry={})
-    assert _sev(fs) == [("HIGH", "opencode-notinstalled")]
+    assert _sev(fs) == [("MEDIUM", "opencode-notinstalled")]
 
 
 @pytest.mark.parametrize("spec,kind", [
@@ -325,12 +325,31 @@ def test_token_value_never_shown(home):
     assert all(TOKEN not in json.dumps(f.to_dict()) for f in fs)
 
 
-def test_claude_permission_surface_ignores_opencode_findings(home):
+def test_claude_guard_hook_audit_and_permission_surface_stay_separate(home):
     from asca.inventory import permsurface
     _w(_cfg(home), {"plugins": [entry(failureMode="open")]})
     install(home)
-    s = permsurface._claude(home, "2.1.300", {}, False, [], guardhook.audit(home, {}, env={}))
+    fs = guardhook.audit(home, {}, env={})
+    assert not [f for f in fs if f.subject.startswith("opencode-")]
+    s = permsurface._claude(home, "2.1.300", {}, False, [], fs)
     assert s["guard hooks that won't run"]["value"] == []
+
+
+def test_never_runs_anything(home, monkeypatch):
+    import os
+    import subprocess
+
+    def boom(*a, **k):
+        raise AssertionError("opencodeguard must not start a process")
+
+    monkeypatch.setattr(subprocess, "Popen", boom)
+    monkeypatch.setattr(subprocess, "run", boom)
+    monkeypatch.setattr(os, "system", boom)
+    d = install(home)
+    (d / "index.js").write_text("require('fs').writeFileSync('PWNED', '')", encoding="utf-8")
+    _w(_cfg(home), {"plugins": [entry(failureMode="open")]})
+    assert _sev(_run(home)[0]) == [("MEDIUM", "opencode-failopen")]
+    assert not list(home.rglob("PWNED"))
 
 
 # --------------------------------------------------------------- CLI
@@ -351,6 +370,29 @@ def test_cli_switch(tmp_path, monkeypatch):
     hits = [f for f in rep["findings"] if f["rule"] == guardhook.RULE and f["subject"].startswith("opencode-")]
     assert [(f["severity"], f["subject"].split(":")[0]) for f in hits] == [("medium", "opencode-failopen")]
     assert rep["stats"]["guard_hooks"] == 1
+    cli.run(["--home-only", "--no-hermes", "--no-opencode-guard", "--format", "json", "-o", str(out)])
+    rep = json.loads(out.read_text(encoding="utf-8"))
+    assert not [f for f in rep["findings"] if f["subject"].startswith("opencode-")]
     cli.run(["--home-only", "--no-hermes", "--no-guard-hooks", "--format", "json", "-o", str(out)])
     rep = json.loads(out.read_text(encoding="utf-8"))
     assert not [f for f in rep["findings"] if f["rule"] == guardhook.RULE]
+
+
+def test_cli_wraps_the_check_in_guard(tmp_path, monkeypatch):
+    from asca import cli
+
+    def refused(*a, **k):
+        raise PermissionError(13, "Permission denied", str(tmp_path / "etc/opencode"))
+
+    monkeypatch.setattr(opencodeguard, "audit", refused)
+    monkeypatch.setattr(fsutil, "HOME_ONLY", True)
+    home = tmp_path / "h"
+    home.mkdir()
+    for k in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(k, str(home))
+    out = tmp_path / "r.json"
+    cli.run(["--home-only", "--no-hermes", "--format", "json", "-o", str(out)])
+    rep = json.loads(out.read_text(encoding="utf-8"))
+    skipped = [f for f in rep["findings"] if f["rule"] == "scanner.check-skipped"]
+    assert len(skipped) == 1 and Path(skipped[0]["location"]).parts[-2:] == ("etc", "opencode")
+    assert len({f["rule"] for f in rep["findings"]}) > 1                         # the rest of the audit still ran

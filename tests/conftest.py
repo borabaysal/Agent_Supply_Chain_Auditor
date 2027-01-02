@@ -193,6 +193,19 @@ def _no_host_guard_hooks(monkeypatch, tmp_path_factory):
 
     monkeypatch.setattr(guardhook, "audit", isolated)
 
+    real_oc = guardhook.audit_opencode
+
+    def isolated_oc(home, stats, *, env=None, root=None, platform=None, registry=None):
+        """OpenCode guard plugins: /etc/opencode, /Library/Application Support/opencode, Managed Preferences,
+        ProgramData, HKLM\\SOFTWARE\\Policies\\opencode and the real XDG/OPENCODE_* environment stay unread."""
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real_oc(home, stats, env={} if env is None else env,
+                       root=empty if root == pathlib.Path("/") else root, platform=platform,
+                       registry={} if registry is None else registry)
+
+    monkeypatch.setattr(guardhook, "audit_opencode", isolated_oc)
+
 
 @pytest.fixture(autouse=True)
 def _no_host_skill_shell(monkeypatch):

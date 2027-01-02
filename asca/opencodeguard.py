@@ -22,11 +22,13 @@ verdict (no token, service down, timeout). Invalid options or a ``baseURL`` outs
 
 | finding | severity |
 |---|---|
-| the guard is switched off by a ``-`` entry or a ``plugin.use`` deny, or declared but not installed, in managed config | high |
-| ``failureMode: "open"`` with a ``baseURL`` the plugin rejects (the guard never checks anything) | high |
-| the same in user config; ``failureMode: "open"`` | medium |
+| the guard is switched off by a later ``-`` entry, blocked by a ``plugin.use`` deny, or declared but not installed | medium |
+| ``failureMode: "open"`` (the title says so when a rejected ``baseURL`` means it never gets a verdict) | medium |
 | invalid plugin options (the guard blocks every prompt and tool call) | low |
-| the guard is declared, installed and fails closed | info |
+| the guard is declared, installed and fails closed (explicitly or by the plugin's ``"closed"`` default) | info |
+
+No known guard plugin fails open by default (Falcon Guardian's default is ``"closed"``), so a missing ``failureMode``
+is reported as closed; a guard with an open default would be added here with its own documented default.
 
 Read-only and offline: config files, the plist and the registry value are read as text, the plugin is never loaded
 or run, and ``CS_AIDR_TOKEN`` is reported as set or not set only.
@@ -65,6 +67,21 @@ def _win_system_dir(env: dict) -> Path:
     """``C:\\ProgramData\\opencode`` on the drive Windows runs from (OpenCode ignores ``%ProgramData%``)."""
     drive = PureWindowsPath(env.get("SystemRoot") or env.get("windir") or "C:\\Windows").drive or "C:"
     return Path(drive + "\\", "ProgramData", "opencode")
+
+
+def read_registry() -> dict:
+    """{"OPENCODE": str|None}: the ``Config`` REG_SZ under ``HKLM\\SOFTWARE\\Policies\\opencode`` in the 64-bit view
+    (anomalyco/opencode ``config/host.ts`` ``registryConfig``). Windows only."""
+    import winreg  # type: ignore
+    out: dict = {"OPENCODE": None}
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Policies\opencode", 0,
+                            winreg.KEY_READ | getattr(winreg, "KEY_WOW64_64KEY", 0)) as k:
+            val = winreg.QueryValueEx(k, "Config")[0]
+            out["OPENCODE"] = val if isinstance(val, str) else None
+    except OSError:
+        pass
+    return out
 
 
 def _load_text(text: str):
@@ -391,8 +408,7 @@ def audit(home: Path, *, env: dict, root: Path | None, platform: str, registry: 
     out: list[Finding] = []
     if not packages or not enabled:
         last = declared[-1]
-        managed = any(o["scope"] == "managed" for o in declared)
-        sev = Severity.HIGH if managed else Severity.MEDIUM
+        sev = Severity.MEDIUM
         if off_by is not None and packages:
             out.append(_f(sev, f"OpenCode {VENDOR} plugin is switched off by a `-{off_by['sel']}` entry",
                           off_by["where"], f"opencode-off:{last['g']['target']}",
@@ -422,8 +438,7 @@ def audit(home: Path, *, env: dict, root: Path | None, platform: str, registry: 
                   f"It is declared in user config: a project's opencode.json with `\"-{PLUGIN_ID}\"` in `plugins` "
                   f"switches it off in that project.")
     if not installed:
-        out.append(_f(Severity.HIGH if managed else Severity.MEDIUM,
-                      f"OpenCode {VENDOR} plugin is declared but not installed",
+        out.append(_f(Severity.MEDIUM, f"OpenCode {VENDOR} plugin is declared but not installed",
                       o["where"], f"opencode-notinstalled:{subj}",
                       f"{o['where']} loads `{o['spec']}`, but OpenCode's plugin cache has no installed copy "
                       f"(`{where}`). At startup OpenCode loads cached plugins and installs missing ones in the "
@@ -436,8 +451,7 @@ def audit(home: Path, *, env: dict, root: Path | None, platform: str, registry: 
     mode = opts.get("failureMode") if opts.get("failureMode") in ("open", "closed") else None
     ver = f" {version}" if version else ""
     if mode == "open":
-        sev = Severity.HIGH if bad_url else Severity.MEDIUM
-        out.append(_f(sev, f"OpenCode {VENDOR} plugin lets everything through when it can't get a verdict"
+        out.append(_f(Severity.MEDIUM, f"OpenCode {VENDOR} plugin lets everything through when it can't get a verdict"
                       + (" (and it never can)" if bad_url else ""),
                       o["where"], f"opencode-failopen:{subj}",
                       f"The {VENDOR} plugin{ver} (`{where}`) sets `\"failureMode\": \"open\"`: when Falcon Guardian "
