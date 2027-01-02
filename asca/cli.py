@@ -158,6 +158,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-plugin-spoof", action="store_true",
                    help="skip Hermes plugins whose dashboard manifest claims another plugin's name "
                         "(GHSA-rfch-f32v-386j) and unattended plugin updates on affected Hermes")
+    p.add_argument("--no-hermes-hooks", action="store_true",
+                   help="skip Hermes shell hooks (hooks: in config.yaml and profiles), switches that approve every "
+                        "hook (hooks_auto_accept, HERMES_ACCEPT_HOOKS, --accept-hooks), approved hook scripts changed "
+                        "since approval, and gateway hooks (hooks/*/handler.py)")
     p.add_argument("--no-persona", action="store_true",
                    help="skip checking Hermes SOUL.md / memories and gateway access settings for tampering")
     p.add_argument("--no-doc-hidden-prompts", action="store_true",
@@ -492,6 +496,10 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
             stats["online_advisories"] = len(result.advisories)
             findings += _guard(advisories.feed_findings)(result, package="hermes-agent", version=version, known_ids=known,
                                                  location="osv.dev+github-advisories")
+        if not args.no_hermes_hooks:          # hooks: + allowlist drift (PR #160265), auto-accept, gateway hooks
+            from . import hermeshooks
+            findings += (_guard(hermeshooks.audit)(home, stats, install=install, root=fsutil.NO_ROOT, env={})
+                         if args.home_only else _guard(hermeshooks.audit)(home, stats, install=install))
         if not args.no_persona:
             from .skillscan import official as _official
             off = _official.load(hermes_home=home)

@@ -323,6 +323,34 @@ def _no_host_ai_stack(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_hermes_hooks(monkeypatch, tmp_path_factory):
+    """hermeshooks reads the Hermes home it's given, plus systemd units / plists / crontabs under root, compose files
+    under the home folder, /opt and /srv, the Hermes install's hook code and PATH. Tests see none of the host's: the
+    machine's own Hermes home gives [], root/compose/env default to empty, and an install outside the pytest temp
+    dir is dropped."""
+    from asca import hermeshooks
+    real = hermeshooks.audit
+    empty = tmp_path_factory.mktemp("no-host-root")
+    base = pathlib.Path(tmp_path_factory.getbasetemp()).resolve()
+    real_hermes = {REAL_HOME / ".hermes"} | ({pathlib.Path(_REAL_HERMES).resolve()} if _REAL_HERMES else set())
+
+    def isolated(home, stats, *, install=None, user_home=None, root=None, compose_dirs=None, env=None, official=None):
+        if pathlib.Path(home).resolve() in real_hermes:
+            return []
+        if install is not None:
+            try:
+                pathlib.Path(install).resolve().relative_to(base)
+            except ValueError:
+                install = None
+        return real(home, stats, install=install, user_home=pathlib.Path(home) if user_home is None else user_home,
+                    root=empty if root is None else root, compose_dirs=[] if compose_dirs is None else compose_dirs,
+                    env={} if env is None else env, official=official)
+
+    isolated.__wrapped__ = real
+    monkeypatch.setattr(hermeshooks, "audit", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_autostart(monkeypatch, tmp_path_factory):
     """Never read the test machine's autostart entries (user and system units, LaunchAgents/Daemons, crontabs, linger files, Windows Run keys, Startup folders)."""
     real = autostart.audit
