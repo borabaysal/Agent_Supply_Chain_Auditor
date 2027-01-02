@@ -146,6 +146,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-mops", action="store_true",
                    help="skip the Mops bot's install folder, registry values and scheduled tasks (Windows), whose "
                         "stealer copies the .claude, .codex and .gemini folders")
+    p.add_argument("--no-digger", action="store_true",
+                   help="skip host.digger: the rogue ScreenConnect client in fake Visual C++ folders, its services, "
+                        "and Digger's folders, Run value, Startup shortcut and tasks (Windows; Unit 42 CL-CRI-1313, "
+                        "steals Claude Code and Cursor logins)")
     p.add_argument("--no-rogue-agents", action="store_true",
                    help="skip coding agents installed outside their usual folders with an allow-all config (ClickFix "
                         "PDFViewer), its published hashes and extension ID, and OPENCODE_CONFIG set in the registry or "
@@ -732,6 +736,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         findings += _guard(mops.audit)(Path.home(), stats, env=env_or_none,
                                registry={} if args.home_only else None,
                                windows=False if args.home_only else None)
+    if not args.no_digger:                    # Unit 42 CL-CRI-1313: rogue ScreenConnect + Digger (Windows)
+        from . import digger
+        findings += _guard(digger.audit)(Path.home(), env=env_or_none,
+                                 registry={} if args.home_only else None,
+                                 windows=False if args.home_only else None)
     if not args.no_build_configs:             # PolinRider's second stage writes into the editor itself
         findings += _guard(buildconfig.audit_ide)(Path.home(), stats, env_or_none, system=not args.home_only)
 

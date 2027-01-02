@@ -180,6 +180,21 @@ def _no_host_mops(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_digger(monkeypatch):
+    """host.digger reads Program Files (x86), %ProgramData%, HKLM services, Run values, Startup folders and
+    System32\\Tasks: tests see none of the machine's unless they pass their own env/registry/windows."""
+    from asca import digger
+    real = digger.audit
+
+    def isolated(home, *, env=None, registry=None, windows=None):
+        return real(home, env={} if env is None else env, registry={} if registry is None else registry,
+                    windows=False if windows is None else windows)
+
+    isolated.__wrapped__ = real                  # tests of the real-registry path call the unwrapped check
+    monkeypatch.setattr(digger, "audit", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_trace_export(monkeypatch):
     """agent.trace-export reads the process environment and managed settings: tests see neither unless they pass env,
     and nothing from the real home."""
