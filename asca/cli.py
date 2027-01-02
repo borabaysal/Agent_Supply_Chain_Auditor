@@ -133,7 +133,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-guard-hooks", action="store_true",
                    help="skip checking whether agent guard hooks (Snyk Agent Guard, Numbat, SideGuard, Sage) load: "
                         "Claude Code managed-source precedence, disableAllHooks, allowManagedHooksOnly, and Cursor "
-                        "hooks without failClosed")
+                        "hooks without failClosed; and whether OpenCode's Falcon Guardian plugin is switched off, "
+                        "not installed or set to failureMode \"open\"")
     p.add_argument("--no-skill-shell-unrestricted", action="store_true",
                    help="skip checking whether Claude Code managed settings set disableSkillShellExecution or "
                         "allowManagedPermissionRulesOnly (agent.skill-shell-unrestricted)")

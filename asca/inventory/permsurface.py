@@ -217,7 +217,7 @@ def _claude(home: Path, version: str, env: dict, managed: bool, hooks: list[dict
         "hooks": _entry(sorted(f"{h['scope']}:{h['loc']}#{_sha(h['cmd'])}" for h in hooks
                                if h["client"] == "Claude Code" and (managed or h["scope"] != "managed")), "explicit"),
         "guard hooks that won't run": _entry(sorted({f.title for f in guard if f.severity > Severity.INFO
-                                                     and not f.subject.startswith("cursor-")}), "explicit"),
+                                                     and not f.subject.startswith(("cursor-", "opencode-"))}), "explicit"),
     }
 
 

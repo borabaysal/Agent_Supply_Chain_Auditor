@@ -1,4 +1,5 @@
-"""Is the agent guard hook actually on? Claude Code managed-source precedence and Cursor fail-open guard hooks.
+"""Is the agent guard hook actually on? Claude Code managed-source precedence, Cursor fail-open guard hooks, and
+OpenCode guard plugins (``asca.opencodeguard``: switched off, not installed, or ``failureMode: "open"``).
 
 Security vendors ship "agent guards" as agent hooks. A hook that is installed is not always a hook that runs:
 
@@ -117,6 +118,13 @@ def read_registry() -> dict:
                 out[name] = val if isinstance(val, str) else ""
         except OSError:
             pass
+    try:                                               # OpenCode managed config (64-bit view, `Config` REG_SZ)
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Policies\opencode", 0,
+                            winreg.KEY_READ | getattr(winreg, "KEY_WOW64_64KEY", 0)) as k:
+            val = winreg.QueryValueEx(k, "Config")[0]
+            out["OPENCODE"] = val if isinstance(val, str) else None
+    except OSError:
+        pass
     return out
 
 
@@ -430,7 +438,11 @@ def audit(home: Path, stats: dict, *, env: dict | None = None, root: Path | None
                           f"its service or is killed doesn't block anything.",
                           "If the guard must block, add `\"failClosed\": true` to its entry (expect blocked actions when "
                           "the guard's service is down); otherwise accept this finding in the baseline."))
-    # 6. summary of which Claude Code managed source applies
+    # 6. OpenCode guard plugins (Falcon Guardian): switched off, not installed, failureMode "open"
+    from . import opencodeguard
+    oc, oc_guards = opencodeguard.audit(home, env=env, root=root, platform=platform, registry=registry)
+    out += oc
+    # 7. summary of which Claude Code managed source applies
     if any(s.docs or s.unreadable for s in sources) or any(g["scope"] != "legacy" for g in guards):
         parts = [f"applies: {', '.join(s.label for s in applied) or 'no device-managed source'}"
                  + (" (merged)" if res["merge"] and len(applied) > 1 else "")]
@@ -445,7 +457,7 @@ def audit(home: Path, stats: dict, *, env: dict | None = None, root: Path | None
                       + (f" Guard hooks found: {', '.join(loaded)}." if loaded else ""),
                       "Run `/status` in Claude Code to confirm: it names the managed source in use and the ones it "
                       "skipped."))
-    stats["guard_hooks"] = len([g for g in guards]) + cur_guards
+    stats["guard_hooks"] = len([g for g in guards]) + cur_guards + oc_guards
     return out
 
 
