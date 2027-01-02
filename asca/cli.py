@@ -133,7 +133,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-guard-hooks", action="store_true",
                    help="skip checking whether agent guard hooks (Snyk Agent Guard, Numbat, SideGuard, Sage) load: "
                         "Claude Code managed-source precedence, disableAllHooks, allowManagedHooksOnly, and Cursor "
-                        "hooks without failClosed")
+                        "hooks without failClosed; also skips the OpenCode guard plugin check (--no-opencode-guard)")
+    p.add_argument("--no-opencode-guard", action="store_true",
+                   help="skip checking whether OpenCode's guard plugin (CrowdStrike Falcon Guardian collector) is "
+                        "switched off, blocked, declared but not installed, or set to failureMode \"open\"")
     p.add_argument("--no-skill-shell-unrestricted", action="store_true",
                    help="skip checking whether Claude Code managed settings set disableSkillShellExecution or "
                         "allowManagedPermissionRulesOnly (agent.skill-shell-unrestricted)")
@@ -704,6 +707,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         findings += _guard(guardhook.audit)(Path.home(), stats, env=env_or_none,
                                     root=None if args.home_only else Path("/"),
                                     registry={} if args.home_only or os.name != "nt" else None)
+    if not (args.no_guard_hooks or args.no_opencode_guard):   # OpenCode guard plugin: off, missing, fail open
+        from . import guardhook
+        findings += _guard(guardhook.audit_opencode)(Path.home(), stats, env=env_or_none,
+                                                     root=None if args.home_only else Path("/"),
+                                                     registry={} if args.home_only or os.name != "nt" else None)
     if not args.no_skill_shell_unrestricted:  # skills' `!` commands and allowed-tools left on by managed settings
         from . import skillshell
         findings += _guard(skillshell.audit)(Path.home(), stats, env=env_or_none,

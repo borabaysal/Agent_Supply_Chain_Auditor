@@ -1,4 +1,5 @@
-"""Is the agent guard hook actually on? Claude Code managed-source precedence and Cursor fail-open guard hooks.
+"""Is the agent guard hook actually on? Claude Code managed-source precedence, Cursor fail-open guard hooks, and
+OpenCode guard plugins (``asca.opencodeguard``: switched off, not installed, or ``failureMode: "open"``).
 
 Security vendors ship "agent guards" as agent hooks. A hook that is installed is not always a hook that runs:
 
@@ -446,6 +447,24 @@ def audit(home: Path, stats: dict, *, env: dict | None = None, root: Path | None
                       "Run `/status` in Claude Code to confirm: it names the managed source in use and the ones it "
                       "skipped."))
     stats["guard_hooks"] = len([g for g in guards]) + cur_guards
+    return out
+
+
+def audit_opencode(home: Path, stats: dict, *, env: dict | None = None, root: Path | None = None,
+                   platform: str | None = None, registry: dict | None = None) -> list[Finding]:
+    """OpenCode guard plugins under the same rule (``asca.opencodeguard``): the Falcon Guardian collector switched
+    off, blocked by a policy, declared but not installed, or set to ``failureMode: "open"``. Its own entry point so
+    the CLI can skip it (``--no-opencode-guard``) and run it in its own ``_guard``."""
+    from . import opencodeguard
+    env = dict(os.environ) if env is None else env
+    platform = platform or sys.platform
+    if registry is None and platform.startswith("win"):
+        try:
+            registry = opencodeguard.read_registry()
+        except Exception:                              # noqa: BLE001 - no winreg or a registry error: no registry sources
+            registry = {}
+    out, n = opencodeguard.audit(Path(home), env=env, root=root, platform=platform, registry=registry)
+    stats["guard_hooks"] = stats.get("guard_hooks", 0) + n
     return out
 
 
