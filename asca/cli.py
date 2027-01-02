@@ -170,6 +170,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-agent-module-shadow", action="store_true",
                    help="skip hermes_bootstrap.py / hermes_cli/ at the top of --repos repos and Hermes Kanban task "
                         "workspaces, which Hermes <= 0.23.6's Kanban worker imports (GHSA-48fj-w457-wgp8)")
+    p.add_argument("--no-mcp-tool-descriptions", action="store_true",
+                   help="skip MCP tool descriptions already on disk (Hermes and Codex tool caches; tool snapshots "
+                        "in --repos): hidden instructions, invisible Unicode, shadowed tool names")
     p.add_argument("--no-gitignore-shell-substitution", action="store_true",
                    help="skip .gitignore lines in --repos that run as shell commands in tools that paste ignore lines "
                         "into a shell ($(...), backticks, quote breaks; Continue CLI CVE-2026-156922)")
@@ -587,6 +590,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         if not args.no_doc_hidden_prompts:   # CopyPasta: agent instructions hidden in README/LICENSE comments
             from . import dochidden
             findings += _guard(dochidden.audit_repo)(r, discover.resolve_git_dir(r))
+        if not args.no_mcp_tool_descriptions:   # committed MCP tool snapshots (tool poisoning)
+            from . import tooldesc
+            findings += _guard(tooldesc.audit_repo)(r)
         if not args.no_gitignore_shell_substitution:   # CVE-2026-156922: Continue CLI runs .gitignore lines in sh
             from . import gitignoreshell
             findings += _guard(gitignoreshell.audit_repo)(r, discover.resolve_git_dir(r))
@@ -668,6 +674,9 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
     if not args.no_mcp_approval:              # which MCP tools run without asking, and which setting causes it
         from . import mcpapproval
         findings += _guard(mcpapproval.audit)(Path.home(), home, stats, env=env_or_none)
+    if not args.no_mcp_tool_descriptions:     # tool descriptions the agents cached: poisoning, shadowing, drift
+        from . import tooldesc
+        findings += _guard(tooldesc.audit)(Path.home(), home, stats, env=env_or_none)
     custody = None
     if not args.no_key_custody:               # PromptLayer (22 Dec 2026): third parties that hold or proxy your keys
         from . import keycustody

@@ -115,6 +115,25 @@ def _no_host_agent_accounts(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_tool_caches(monkeypatch):
+    """mcp.tool-description-* reads the Hermes and Codex ($CODEX_HOME) tool caches: tests see neither the real home,
+    the machine's own Hermes home nor the machine's environment unless they pass their own."""
+    from asca import tooldesc
+    real = tooldesc.audit
+
+    def isolated(home, hermes_home, stats, *, env=None):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        real_hermes = {REAL_HOME / ".hermes"} | ({pathlib.Path(_REAL_HERMES).resolve()} if _REAL_HERMES else set())
+        if hermes_home is not None and pathlib.Path(hermes_home).resolve() in real_hermes:
+            hermes_home = None
+        return real(home, hermes_home, stats, env={} if env is None else env)
+
+    isolated.__wrapped__ = real
+    monkeypatch.setattr(tooldesc, "audit", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_vite_kit(monkeypatch, tmp_path_factory):
     """host.vite-kit reads /root, /home, /etc/sudoers.d, /tmp and /dev/shm: tests see an empty root and no real home
     unless they pass their own."""
