@@ -485,6 +485,24 @@ def _no_host_sandbox_runtimes(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_host_revoked_skills(monkeypatch):
+    """skill.revoked reads the real home's agent skill folders, $XDG_STATE_HOME's skills-CLI lock and the installed
+    Hermes' shipped list (/opt/hermes): tests see only their own home and env, and no install unless they call
+    ``skillrevoked.audit.__wrapped__``."""
+    from asca import skillrevoked
+    real = skillrevoked.audit
+
+    def isolated(home, hermes_home, stats, *, install=None, hermes_version=None, env=None, snapshot=None,
+                 scan_roots=None):
+        if pathlib.Path(home).resolve() == REAL_HOME:
+            return []
+        return real(home, hermes_home, stats, install=None, hermes_version=hermes_version,
+                    env={} if env is None else env, snapshot=snapshot, scan_roots=scan_roots)
+    isolated.__wrapped__ = real
+    monkeypatch.setattr(skillrevoked, "audit", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _no_host_localappdata(monkeypatch):
     """host.leaderboardcoup reads %LOCALAPPDATA% on Windows: tests see only their own home unless they pass env."""
     from asca import hostmalware

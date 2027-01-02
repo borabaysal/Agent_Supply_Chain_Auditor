@@ -214,6 +214,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip the wallet-stealing MCP servers' host traces (host.known-malware): SafeDep's fake wallet "
                         "servers' mcpw autostart entries, Run value WalletMCP and delayed-start stamps, and the "
                         "mcp-*-kit servers' staged stealer")
+    p.add_argument("--no-skill-revoked", action="store_true",
+                   help="skip skill.retired-source / skill.revoked: Hermes skills still installed from skills.sh or "
+                        "ClawHub (no longer updated since Hermes 1.1.0), and skills on Hermes' revoked list in any "
+                        "agent's skill folder")
     p.add_argument("--no-agent-autorun-fanout", action="store_true",
                    help="skip AI Hulud checks: one command or a >1 MB repo script started from several agent "
                         "auto-run files, AIR's kit hashes, deploy-pipeline-action steps and the commit marker in "
@@ -727,6 +731,11 @@ def _audit(args, fail_on, env_or_none, started: float) -> int:
         findings += _guard(rogueagent.audit)(Path.home(), stats, env=env_or_none, registry="" if args.home_only else None)
     if not args.no_skill_binaries:            # TrojanPony: signed exe + malicious DLL in a skill folder
         findings += _guard(skillbin.audit)(Path.home(), home, stats)
+    if not args.no_skill_revoked:             # Hermes 1.1.0: retired registries, revoked skills list (PR #175314)
+        from . import skillrevoked
+        findings += _guard(skillrevoked.audit)(
+            Path.home(), home, stats, env=env_or_none, hermes_version=stats.get("hermes_version"),
+            install=Path(targets["hermes_install"]) if targets.get("hermes_install") else None)
     if not args.no_mops:                      # Mops bot (Socket, AIR, Huntress): ProgramData, WinRAR\Libs, EventSystem
         from . import mops
         findings += _guard(mops.audit)(Path.home(), stats, env=env_or_none,

@@ -1,0 +1,2119 @@
+{
+ "schema": 1,
+ "generated": "2027-01-01",
+ "source": {
+  "repo": "NousResearch/hermes-agent",
+  "path": "hermes_cli/data/revoked-skills.json",
+  "pull": "https://github.com/NousResearch/hermes-agent/pull/175314",
+  "published": "https://hermes-assets.nousresearch.com/api/revoked-skills.json",
+  "ref": "main",
+  "commit": "277133addbdfa8baf0656a6e93d4950abab96a09",
+  "commit_date": "2026-12-23T20:03:58Z"
+ },
+ "license": "MIT",
+ "license_text": "MIT License\n\nCopyright (c) 2025 Nous Research\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+ "attribution": "Hermes Agent's revoked skills list, Copyright (c) 2025 Nous Research, MIT License (https://github.com/NousResearch/hermes-agent/blob/main/LICENSE). Rows reduced to the fields Hermes matches on and shows. Not endorsed by Nous Research.",
+ "count": 350,
+ "revoked": [
+  {
+   "repo": "aaronspencer649/drizzle-deployment-graphql-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "adaezenoble202/deforum-zoom-prompts-cinematic-camera-prompts-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "adityarhodes/ai-image-code-review-langchain-code-review-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "alanholman230/tailwind-github-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "alderscaffold/supabase-performance-windsurf-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "andre5502/sharp-napi-addons-signalr-realtime-hubs-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "andrespatton5928/graphql-architecture-rust-architecture-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "ansible43/cursor-notepads-guide-cursor-typescript-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "anthonyhester1488/shopify-commerce-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "antonioshields780/auth-deployment-security-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "artifactprairie/r3f-drei-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "assertioncassandra860/gcp-typeorm-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "astrid896/seo-scraping-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "azure8687/documentation-windows-desktop-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "backtrack68/cloudflare-custom-hostnames-cloudflare-ssl-saas-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "bakertart302/testing-crawl-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "balancer7244/pytorch-ml-training-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "bashkubernetes/grafana-cline-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "bazelvector/image-generation-shadcn-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "benceadeyemi38/happyhorse-1-0-higgsfield-generate-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "betty4631/ai-agents-mcp-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "beverlymcgee/browser-automation-storybook-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "blockpepper807/cloudflare-waf-rate-limit-cloudflare-zero-trust-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "bramble-coffee/writing-plans-wslconfig-memory-tuning-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "breakpoint20/cloudflare-ddos-mitigation-cloudflare-bot-management-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "breakpoint4414/expo-router-native-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "brewer21/azure-validate-box2d-jolt-physics-cpp-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "brewershepherd/openapi-spec-netlify-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "brobbins485/domain-driven-architecture-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "bruce1248/cursor-ai-pair-programming-postgres-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "butteremacs14/blockchain-openai-api-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "callback22/solana-anchor-rust-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "canyon82/gsap-framer-motion-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cedar4520/sentry-error-monitoring-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cellar7405/video-extend-video-inpainting-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cemm6342/trpc-graphql-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "certchain961/graphql-performance-docker-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cerulean755/openapi-mobile-app-design-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cerulean80/handoff-implement-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "chaddad21/subagent-webhooks-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "chadmoon82/posthog-unity-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "changelog90/remotion-performance-ai-video-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cherrypickhotfix/loop-me-masstransit-rabbitmq-saga-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cherylh986/azure-deploy-azure-enterprise-infra-planner-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "chisel81524/unity-netcode-gameobjects-websocket-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cipher320/langchain-performance-rag-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cipher350/flutter-systematic-debugging-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "circuitzenith238/opencode-agent-workflow-cursor-mdc-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cirque147/claude-coding-agent-loop-claude-git-workflow-agent-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "claypitsignal/cursor-prisma-rules-cursor-drizzle-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "clickhouse981/shadcn-radix-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cmclean5217/oauth-bun-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cobaltendpoint/codex-openai-agents-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "coffeexenon14/cloudflare-presigned-r2-urls-cloudflare-multipart-r2-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "coil692/llamaindex-vitest-testing-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "consulstrait/multi-stage-dockerfile-open-webui-local-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "container15/design-tokens-accessibility-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "coopernuthatch/video-outpainting-wan-2-7-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "covehypervisor/playwright-testing-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "coverageruntime9286/video-generation-figma-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "crane921/skill-creator-remotion-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "crustorbit4893/windows-powershell-dotnet-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "crystalmoss873/cursor-playwright-rules-cursor-vitest-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "cypress42928/electron-forge-squirrel-enet-gamenetworking-sockets-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "dagster920/ui-pr-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "dagstertimeout/onnxruntime-directml-pdf-extraction-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "dbtauk/anthropic-sdk-python-claude-tool-use-patterns-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "deltaopenapi/ai-image-automation-redis-automation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "dempsey15/elevenlabs-music-generation-face-swap-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "dijkstrabronzework/ai-video-deployment-rag-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "dixongarrett680/viem-wagmi-web3-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "diyawilkinson38/cursor-agent-workflow-cursor-composer-tips-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "docker80/tailwind-performance-react-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "dockerfiletimber/browser-agent-performance-ai-image-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "dockerfileworker484/agent-browser-skills-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "donaldmoss/rails-crewai-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "dovegable/security-audit-docx-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "driftquic/rag-automation-cursor-automation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "duneyew/zed-assistant-claude-api-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "dvaitreddy8095/javascript-nuxt-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "dwarren939/commit-playwright-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "dwayne3677/fastapi-async-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "egret543/cloudflare-snippets-rules-cloudflare-redirects-bulk-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "elbertkidd/cpp-cmake-systems-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "elinp48447/python-cli-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "eltoneverett402/kubernetes-deployment-ci-cd-pipeline-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "embersocket/docs-ai-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "emitterdart217/prisma-performance-drizzle-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "envoy326/resend-transactional-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "estebanhartman68/solana-security-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "estrada8434/kysely-monorepo-turborepo-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "eszterm2999/rust-performance-golang-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "failover70/brainstorming-cavecrew-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "falconer1340/vector-search-rag-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "fhudson68/astro-svelte-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "fixturemockup41/azure-prepare-azure-quotas-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "fjord83/browser-agent-architecture-firecrawl-architecture-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "flagstone498/tauri-app-terraform-aws-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "flagstone87/cursor-rules-workflows-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "flink776/clean-code-codebase-design-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "flint480/edge-nextjs-on-cloudflare-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "forrestcummings53290/cursor-graphql-rules-cursor-trpc-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "forthwright25/react-three-fiber-copywriting-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "frances3012/prisma-automation-drizzle-automation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "frederick659/code-review-debugging-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "fuserustlang/opencode-performance-shadcn-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "gablemonoid171/claude-citations-grounding-claude-json-mode-schema-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "gasket4305/remotion-media-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "gasketgable161/sentry-changelog-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "gatewaygoldleaf22/windsurf-deployment-claude-code-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "glade2059/godot-gdscript-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "gossipcache2281/cursor-django-rules-cursor-testing-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "graphqlelastic/using-superpowers-writing-great-skills-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "guadalupedelacruz2748/ux-resend-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "guillermo21215/playwright-e2e-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "gustavo6888/cloudflare-analytics-engine-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "gustavoshelton75/cursor-docs-generation-cursor-api-design-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "hammerfen/supabase-postgres-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "hamza3437/remotion-programmatic-video-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "hannah858/cloudflare-architecture-codex-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "haproxycourtyard/cloudflare-ab-testing-edge-cloudflare-jwt-verify-edge-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "harbor403/cloudflare-vitest-pool-workers-cloudflare-miniflare-local-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "hendricks9491/cursor-git-commit-rules-cursor-pr-review-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "henryk149/langchain-ai-sdk-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "hicks102/swift-refactor-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "hotfixgrafana55/tailwind-v4-tokens-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "iclayton74114/python-uv-ruff-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "immutabilitycrystal91/technical-docs-markdown-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "index2596/fly-web3-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "indexercider178/eslint-selenium-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "ironwoodistio65/solidity-performance-nodejs-automation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "jackdawprotobuf791/cursor-performance-nodejs-architecture-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "jarvis2142/ai-image-generation-ai-avatar-video-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "jesuswilliams452/gemini-git-commit-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "jetty58/domain-modeling-duckdb-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "jlloyd7217/python-security-audit-rust-security-audit-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "jordan4391/supabase-edge-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "journald59/claude-prefill-assistant-claude-stop-sequences-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "jwtbacktrack/opentelemetry-observability-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kaseymoss70/unreal-cpp-blueprint-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kennyhosseini35/prisma-architecture-ai-video-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kestrelgrove/fastapi-architecture-trpc-architecture-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kettle849/claude-extended-thinking-claude-computer-use-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "keystorecobalt/cloudflare-workers-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kidd256/django-rest-vim-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kiln52/cursor-supabase-rules-cursor-fastapi-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kilnwork765/workers-best-practices-wrangler-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kindle-bracket/backend-windows-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kitebitset/vercel-ai-performance-firecrawl-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kjefferson69/nextjs-slack-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "knoll66328/claude-handoff-agent-tools-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "knoll71/ace-step-active-directory-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "knowles7778/rust-api-design-graphql-api-design-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kotlin57/kubernetes-helm-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kubernetes75/windsurf-cascade-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "kubernetesclojure/faceless-video-automation-ai-music-suno-prompts-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "lambda-scaffold/wdk-kmdf-umdf-xaudio2-spatial-sound-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "lathe77/turborepo-nx-monorepo-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "laurencec86/cloudflare-drizzle-d1-cloudflare-prisma-d1-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "laverneoneil/image-edit-image-inpainting-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "lionelroberts30/cursor-refactoring-guide-cursor-monorepo-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "ljones1691/windsurf-automation-fastapi-automation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "loaf775/frontend-azure-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "loafmint/prisma-drizzle-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "lock2049/nextjs-app-router-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "lockfileverdigris15783/electron-windows-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "lockgraphql8717/lut-color-grading-ffmpeg-background-removal-rembg-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "lockredis/ruby-php-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "loon5979/cli-developer-tools-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "loon9685/claude-opus-reasoning-claude-sonnet-coding-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "louiesantiago/landing-page-macos-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "louieturner29/cursor-docker-rules-cursor-sql-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "louisbradley137/cloudflare-hyperdrive-pg-cloudflare-turnstile-captcha-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "lucene496/android-dotnet-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "lumen160/threejs-gamedev-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "lund76025/claude-parallel-workers-claude-memory-persistence-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "makefilehaproxy/xlsx-mongodb-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "malcolmcline/trpc-performance-auth-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "mann81/docker-architecture-typescript-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "manuelm21742/cursor-nextjs-rules-cursor-python-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "marckohler/nx-gsap-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "marvinjacobson83/webpack-nextauth-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "memoize12/rust-deployment-opencode-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "memoize783/nestjs-microservices-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "merle957/ai-video-automation-langchain-automation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "millertmux/astro-github-actions-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "mockup932/stable-video-diffusion-animatediff-pipelines-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "monorepo5595/expo-mobile-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "monteiyer/nano-banana-2-nano-banana-edit-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "montes59/typescript-strict-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "mtls676/typescript-automation-cloudflare-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "murphy11478/postgres-deployment-remotion-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "mutex391/terraform-aws-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "mutextimber/claude-sql-analyst-agent-claude-research-agent-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "nagy688/remix-ansible-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "nectarassembly131/cursorignore-patterns-cursor-mcp-setup-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "neovim-glade/shadcn-automation-nextjs-automation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "nicolas77255/graphql-api-elixir-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "nightjar38/powershell-golang-backend-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "noble79405/firecrawl-deployment-playwright-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "oatjournal9868/cloudflare-pages-nextjs-cloudflare-wrangler-cli-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "openapisable25081/react-native-api-design-react-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "openid9729/auth-better-auth-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "openidumber/tailwind-shadcn-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "orbitgrebe/pika-labs-animation-comfyui-video-workflow-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "orbitwalrusweb8/agent-skills-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "orville95/cloudflare-ai-workers-cloudflare-vectorize-rag-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "oscarjennings32/nuget-cloudflare-d1-sqlite-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "osprey-valley/typescript-nodejs-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "ospreydough442/cloudflare-ci-cd-github-cloudflare-terraform-dns-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "parser473/typescript-code-review-react-native-security-audit-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "pebblelantern49/cogvideox-inference-ffmpeg-video-concat-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "phelps91/lipsync-media-foundation-h264-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "playwright17/cursor-tailwind-rules-cursor-react-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "porfiriolynch/ai-music-codex-pet-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "postgressyscall/nextjs-deployment-typescript-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "potternightjar82/claude-agent-sdk-writing-for-agents-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "preston3773/python-deployment-stripe-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "prochazka114/remotion-architecture-playwright-architecture-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "pulsarselenium3029/claude-pr-review-agent-claude-test-generator-agent-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "pytestforth219/cursor-prompt-engineering-cursor-bug-fixing-loop-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "quail8286/postgres-rls-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "queuedew60/cursor-svelte-rules-cursor-vue-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "quicdough/cloudflare-hibernation-ws-cloudflare-alarms-scheduler-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "quinn803/cloudflare-email-routing-cloudflare-images-transform-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "quorum99/claude-code-audio-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "qusaqehiv50/agent-skills-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rabbitmq2912/video-scene-detection-youtube-shorts-crop-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "raftersmutex/nestjs-csharp-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "redis2150/windsurf-opencode-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "refactor35/implement-spec-improve-codebase-architecture-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "registry96/credential-manager-dpapi-electron-updater-win-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "regression498/claude-code-automation-firecrawl-automation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "renaldo47/readme-linux-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "replicachisel/copilot-cloudflare-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "replicaclickhouse274/analytics-mcp-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "replicalisp/excel-spreadsheet-trpc-nextjs-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rexgould77/cd-ci-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rexmorris4977/cpp-unreal-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "richards901/postgres-tdd-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rinhudson/telegram-bot-performance-postgres-automation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "riverbedmonorepo/auth0-azure-pipelines-yaml-msbuild-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "riverbedswagger13/azure-app-onboard-prereq-azure-cloud-migrate-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rivetwright785/supabase-architecture-postgres-architecture-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "robertortiz110/powershell-automation-markdown-docs-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "robin79537/turborepo-react-native-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rolandhorvath74/sora-video-prompts-video-edit-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rollback220/ffmpeg-audio-muxing-ffmpeg-subtitle-burn-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rosendo268/cursor-error-handling-cursor-performance-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "runtimeacorn14660/browser-agent-security-audit-firecrawl-security-audit-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rupert863/security-auth-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rustlang-yield/cursor-kotlin-android-rules-cursor-terraform-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rustlangcrdt/obs-studio-websocket-plugin-office-js-taskpane-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rye-prometheus/cursor-k8s-rules-cursor-ci-cd-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "rye38/flux-2-klein-flux-kontext-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "saddle40/rules-grill-me-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "salt784/cloudflare-stream-video-cloudflare-websockets-do-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "salvador85260/git-guardrails-claude-code-langgraph-agent-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sandragilbert/hardhat-vector-database-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "santosc550/tracy-frame-profiler-tradingview-pine-script-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sasaki606/ai-agent-deployment-langchain-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "saulolsen693/cursor-security-rules-cursor-clean-code-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sawyer5674/iis-server-k8s-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "scaffoldtraefik/react-automation-security-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "scarter3714/stripe-performance-react-native-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "scheduler410/react-nextjs-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "schultz24/react-compiler-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "scottytakahashi42/remix-react-router-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "scree5909/openapi-rest-design-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "seanwhitfield1150/drizzle-architecture-redis-architecture-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "selector94/fastapi-deployment-nodejs-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "shannontoth912/cloudflare-oauth-worker-cloudflare-cors-proxy-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "shard518/find-skills-ai-video-generation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "shard62/cursor-rules-cursor-best-practices-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sharonwoodard/claude-error-retry-backoff-claude-rate-limit-handling-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "shea70/react-ui-design-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sheldon374/cloudflare-tail-workers-cloudflare-service-bindings-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "shepherd73/svelte-5-runes-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "shirleymarsh/claude-structured-outputs-claude-prompt-caching-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "shofmann89/prisma-client-pdf-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sidecarthrift9294/flutter-riverpod-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sidney49/caveman-caveman-commit-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sienna120/image-outpainting-kling-3-0-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "simmons84/supabase-kubernetes-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "simulatornuthatch67/cloudflare-email-service-cloudflare-one-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "slate7814/codex-cloudflare-workers-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "soldercobalt/security-architecture-playwright-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sotamullins7189/github-turborepo-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "spennington55/better-auth-oauth-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "spinlock31/ffmpeg-hls-transcode-ffmpeg-frame-extract-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sqlite248/motion-brush-control-consistent-character-seed-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "strait4056/claude-router-handoff-claude-evaluator-optimizer-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "straitlintel99/ue5-unreal-build-tool-unity-dots-ecs-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "structdeprecate231/solidity-architecture-nextjs-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "submodulethrottle98/hono-cloudflare-workers-docker-patterns-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sugar8374/cursorrules-best-practices-grill-with-docs-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sutton64/tiktok-vertical-render-batch-video-rendering-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "sweeney55337/cursor-flutter-rules-cursor-swift-ios-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "tariqelliott20496/python-automation-ai-agent-automation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "tart96/cursor-accessibility-rules-cursor-seo-rules-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "tcp47/mcp-automation-seo-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "tcp69858/java-fastify-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "tensor-quiver/trpc-deployment-supabase-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "teodorokaya7605/prisma-deployment-golang-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "teresamelendez/kling-ai-video-luma-dream-machine-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "thatchersage/sam2-video-segmentation-depth-anything-video-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "theodoreharper/claude-code-workflow-visual-studio-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "throttlebigquery14/claude-vision-multimodal-claude-pdf-extraction-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "timberwatermill/webview2-runway-gen3-workflow-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "timeout50/tauri-wasm-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "timeseriesbalancer7807/terminal-web-scraping-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "timeseriesorchard/turnstile-spin-ue5-behavior-trees-eqs-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "timeseriesreplica880/golang-concurrency-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "tmux833/stripe-webhooks-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "trailansible/rust-golang-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "tyrone784/tailwind-deployment-solidity-api-design-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "upland579/pptx-firebase-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "vault8849/agents-animation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "vectorclockrebase/cloudflare-monorepo-wrangler-golang-api-design-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "vellumbuffer/browser-agent-deployment-ai-image-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "vendored883/unity-csharp-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "vendoredverdigris/solidity-foundry-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "vicenteshannon251/seo-architecture-claude-code-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "vimrckestrel/gitlab-bash-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "vimrcsemver/nestjs-backend-electron-app-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "violet-plug/clickhouse-analytics-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "virginiaf84/radix-remotion-video-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "wagonerhawk/docker-multistage-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "waldo86816/opencode-code-review-cursor-code-review-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "wander171/video-ios-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "warblerfuse549/go-code-review-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "watcher923/redis-deployment-codex-deployment-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "watermillbronzework52844/auth-architecture-stripe-architecture-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "whitneygarrison/trpc-api-design-stripe-api-design-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "whoover27493/runcomfy-cli-seedance-v2-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "whunter10/fullstack-electron-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "wilbert390/astro-content-layer-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "willarslan66/auth-api-design-security-api-design-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "willowpaxos9178/laravel-otel-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "wood7949/claude-code-subagents-claude-code-mcp-config-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "wright698/azure-storage-azure-upgrade-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "wrightglade/browser-agent-automation-supabase-automation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "wyattlevine1414/ai-broll-generator-ai-image-architecture-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "xcoverage272/fal-ai-video-sdk-modal-gpu-inference-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "yewvalley3779/codex-automation-tailwind-automation-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "yiannis59/gpu-vram-optimization-replicate-video-api-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "yianniskovacs41718/api-image-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "yogurtharbour7092/mcp-claude-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "zachariah77868/nodejs-performance-fastapi-performance-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  },
+  {
+   "repo": "zgupta424/markdown-clerk-kit",
+   "reason": "Named by public researchers as part of the December 2026 malicious skills campaign.",
+   "date": "2026-12-23",
+   "action": "If this skill ever ran, this computer may be compromised, and removing the skill does not fix that. From a clean device, change your passwords and replace your API keys."
+  }
+ ]
+}
